@@ -1,0 +1,134 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 The sm00Z Authors -->
+
+# 11. Every setting on the radio
+
+**OK**, **7** opens Settings. A change works and is saved at once. Nearly all of these can be set in the CPS too ([chapter 13](13-cps-radio.md)).
+
+## 1 Sound
+
+| Row | Choices | Default | What it does |
+|---|---|---|---|
+| Key tones | On, Off | On | A beep for each key |
+| Tone volume | 0 to 10 | 5 | How loud beeps are |
+| Call end tone | On, Off | On | Beeps when a DMR call ends |
+| Battery tone | On, Off | On | Beeps when the battery is low |
+| Scan stop tone | On, Off | Off | Beeps when a scan stops on a signal |
+| Emergency tone | On, Off | On | The alert of an emergency call |
+| Message / alert tones | On, Off | On | A chime for a text message or a call alert |
+| Digital RX level | 0, -6, -12, -18 dB | 0 dB | Turns digital voice down if it is louder than FM |
+
+![Sound](img/radio-set-sound.webp)
+![Display](img/radio-set-display.webp)
+![Talk and listen](img/radio-set-listen.webp)
+![Keys](img/radio-set-keys.webp)
+![Advanced](img/radio-set-advanced.webp)
+
+## 2 Display
+
+| Row | Choices | Default | What it does |
+|---|---|---|---|
+| Brightness | 10 to 100% | 100% | The screen's light |
+| Backlight Dim/Off | 5 s/20 s to 2 min/8 min, dim only, Never | 30 s/2 min | When it dims, and when it goes off |
+| Theme | Dark, Light, High contrast | Dark | Colors |
+| Highlight color | Default or 7 colors | Default | The selected row |
+| Filled status bar | On, Off | On | Fills the top line (Standard) |
+| Large text | On, Off | Off | A Home with only the essentials, large (Standard) |
+| Hint row | On, Off | On | The bottom line with key hints |
+| Talkgroup name first | On, Off | Off | The name before the number |
+| Status LEDs | Default, Scan amber, Off | Default | The light on top |
+| Zone name on Home | On, Off | On | Shows the zone (Standard) |
+| Home text color | Default or 7 colors | Default | Text on Home |
+| Hide second watch pane | On, Off | Off | Dual watch shows only the selected side |
+| Scan channel number | On, Off | On | Channel numbers while scanning |
+| Display style | Standard, Tactical, Modern, WaveX | Standard | The look |
+| Language | English, Español, Français, Italiano | English | The radio's language |
+
+## 3 Talk & listen
+
+| Row | Choices | Default | What it does |
+|---|---|---|---|
+| Reply window | 0 to 30 s | 10 s | How long a DMR channel stays with the last call's talk group |
+| Default squelch | 0 to 9 | 5 | FM squelch for channels without their own |
+| VFO step | Auto, 2.5 to 100 kHz | Auto | The step in the VFO |
+| FM broadcast step | 200, 100 kHz | 200 kHz | The step between 88 and 108 MHz |
+| Monitor by default | On, Off | Off | Digital monitor on for DMR channels |
+| Show talker alias | On, Off | On | Names sent with DMR calls |
+| Dual watch delay | 0.5 to 5 s | 1 s | How long dual watch waits for an answer |
+| Record calls | All, Priority only, Manual, Off | All | [Chapter 8](08-recordings.md#what-is-recorded) |
+
+## 4 Location
+
+| Row | Choices | Default | What it does |
+|---|---|---|---|
+| GPS | On, Off | On | Off also stops the clock from being set |
+| Position format | Degrees, Deg min sec, Grid, UTM | Degrees | How a position is written |
+| Position source | Auto, GPS, Computer, Fixed | Auto | Where your position comes from |
+| Fixed position | Latitude, longitude | Not set | A position you type |
+
+## 5 Power saving
+
+| Row | Choices | Default | What it does |
+|---|---|---|---|
+| Battery saver | On, Off | Off | On a quiet FM channel the receiver sleeps between short looks |
+| Auto power off | Off, 30 min, 1 h, 2 h | Off | Switches off after no use, with a warning one minute before |
+| Low battery warning | 5 to 30% | 15% | When the warning comes |
+
+After an automatic power off the radio is quiet and dark. Turn the knob off too: only that saves the battery fully.
+
+## 6 Keys
+
+| Row | Choices | Default | What it does |
+|---|---|---|---|
+| Long press time | 400 to 1200 ms | 600 ms | How long a hold is |
+| Key repeat | 60 to 300 ms | 120 ms | How fast a held arrow repeats |
+| Up/Down on Home | Channel, Zone, Pick talk group | Channel | What the arrows change |
+| SK1, SK2, P1, P2 and their holds | See [chapter 5](05-keys-home.md#give-the-keys-other-jobs) | Default | What each key does |
+
+## 7 Key lock
+
+| Row | Choices | Default | What it does |
+|---|---|---|---|
+| Auto lock | Off, 30 s, 1 min, 5 min | Off | Locks the keys after no use |
+
+## 8 My radio
+
+DMR ID, Radio name (8 characters), Boot 1 and Boot 2 (the two start-up lines), Preview splash, and **About**, which shows the version. With a DMR ID set, DMR calls to that number count as calls to you.
+
+### A PIN for the radio
+
+![My radio](img/radio-set-radio.webp)
+
+All of these are off until you set them.
+
+| Row | What it does |
+|---|---|
+| Set startup PIN | Four digits, typed twice. From then on the radio asks for them each time it is turned on, and plays nothing until they are right |
+| Remove startup PIN | Needs the PIN |
+| Set CPS read PIN, Remove CPS read PIN | Six digits the editor asks for before it reads the codeplug |
+| Programming lock | With a startup PIN set: reading and writing over the cable needs **Unlock programming** on the radio first. While it is on, unlock before you use the editor or the flasher's Update |
+
+After three wrong tries the radio waits 20 seconds.
+
+> **Forgotten the startup PIN?** There is no master code, and the editor can't reach a radio that waits for its PIN. Only [Recovery](20-recovery.md#restore) works then, with a full backup made **before** the PIN was set: it puts the radio back to that day, without the PIN. So make a full backup first, and write the PIN down.
+
+The PIN keeps others from using the radio. It doesn't encrypt anything: someone with a cable and the right program can still read the memory.
+
+## 9 Audio
+
+| Row | Choices | Default | What it does |
+|---|---|---|---|
+| Speaker EQ | Flat, Clear voice, Bright, Bass boost, Warm, Low cut | Flat | The tone of digital voice. Not FM or AM. **Warm** makes it less tinny |
+| Receive sensitivity | Normal, Medium, Low, Local | Normal | Turn it down near a strong transmitter |
+
+## 0 Advanced
+
+| Row | What it does |
+|---|---|
+| About | Version and credits |
+| Codeplug | Which codeplug is loaded, and how full it is |
+| Diagnostics | Technical readings, [chapter 22](22-troubleshooting.md#diagnostics) |
+| Factory reset | Puts all settings back. Channels stay |
+| Crash log | "No crash recorded." is good |
+| RX past bands | Receives outside the normal bands. Off unless you turn it on |
+| Freq trim | -10 to +10 ppm. Corrects this one radio's frequency. Never copy it to another radio |

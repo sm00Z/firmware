@@ -1,0 +1,18 @@
+{
+  // sm00Z firmware tasks: Terminal > Run Task (or Ctrl+Shift+B for the build)
+  "version": "2.0.0",
+  "options": { "env": { "PATH": "${env:HOME}/toolchains/csky-elf/bin:${env:PATH}" } },
+  "tasks": [
+    { "label": "sm00Z: build firmware", "type": "shell", "group": { "kind": "build", "isDefault": true },
+      "command": "make BOARD=dm32 VARIANT=scanner -j$(nproc) && make BOARD=dm32 VARIANT=scanner stack-check | tail -3",
+      "problemMatcher": "$gcc" },
+    { "label": "sm00Z: run host tests", "type": "shell", "group": "test",
+      "command": "cd tests/host && for t in uiFlowTest radioCoreTestP25T radioCoreTestP25TRx p25TrunkTest p25CodeplugTest codeplugKvTest mbeTest mbeTestCosTab tzTest; do make -s $t >/dev/null && echo \"== $t: $(./$t 2>&1 | tail -1)\"; done && cd ../.. && python3 sm00z/check-scanner-ui.py",
+      "problemMatcher": [] },
+    { "label": "sm00Z: build simulator", "type": "shell", "command": "sm00z/sim-build.sh", "problemMatcher": "$gcc" },
+    { "label": "sm00Z: release", "type": "shell",
+      "command": "sm00z/release.sh ${input:label} dist",
+      "problemMatcher": [] }
+  ],
+  "inputs": [ { "id": "label", "type": "promptString", "description": "Release label (shown on the radio), e.g. v3.6.9" } ]
+}

@@ -1,0 +1,131 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 The sm00Z Authors -->
+
+# 6. The menu
+
+Press **OK** on Home.
+
+![The menu, WaveX](img/radio-hub.webp)
+![The menu, Standard](img/radio-hub-standard.webp)
+![Tools](img/radio-tools.webp)
+![Settings](img/radio-settings.webp)
+
+| Key | Opens | Chapter |
+|---|---|---|
+| **1** | Contacts: talk groups and people | [Below](#contacts) |
+| **2** | Messages | [Below](#messages) |
+| **3** | Recent: the call log | [8](08-recordings.md#the-call-log) |
+| **4** | Zones | [Below](#zones) |
+| **5** | Channels | [Below](#channels) |
+| **6** | Tools | [Below](#tools) |
+| **7** | Settings | [11](11-radio-settings.md) |
+| **8** | Systems | [7](07-trunking.md#systems-on-the-radio) |
+| **9** | Priority | [7](07-trunking.md#priorities) |
+
+The numbers work in every style, and every style shows them.
+
+## Find: type on Home
+
+Type on Home and the radio searches channels, zones, contacts, menus and settings at once. Letters are on the digit keys. **OK** opens a result, **#** shows more actions. The entry closes after 10 seconds.
+
+| Type | And you can |
+|---|---|
+| A name, such as 7 5 2 8 for "Plat…" | Go to that zone, channel or contact |
+| A number, such as 2255 | Listen to that talk group for now, or save it as a contact |
+| A frequency | Tune the VFO to it |
+| **2 2 5 5** ("CALL") | Open the **Call log** at any time |
+
+## Zones
+
+A zone is a group of channels.
+
+![Zones](img/radio-zones.webp)
+![After a zone was picked by hand](img/radio-zones-resume.webp)
+
+| Row | OK | # |
+|---|---|---|
+| Resume following (only after you picked a zone by hand) | The radio follows the site's zone again | – |
+| VFO | Goes to the VFO | – |
+| A zone | Goes to it | Its channels |
+| Create New Zone | Asks for a name | – |
+
+In a zone's list you can add, move, copy and remove channels. **Zone options** renames, moves, copies or deletes the zone. Its channels stay.
+
+## Channels
+
+![Channels](img/radio-channels.webp)
+
+**OK** opens a channel to edit it. **#** goes to it. **New from current** makes a copy to change. In the editor **OK** changes a row and **hold OK** saves.
+
+You can change the name, mode, frequency, tone, squelch, color code, time slot, talk group and scan settings. The rows Own ID, Direct mode, Talk permit beeps and Talker alias matter only to a transmitter. **TX contact** is different: on DMR it is the talk group the channel plays.
+
+Trunked channels are easier to make with **Systems > Add channel here**, or in the CPS.
+
+## The VFO
+
+The VFO is one channel without a memory place, for trying frequencies. Go there from **Zones**. Type a frequency, or step with the arrows. **\***, **4** changes the mode. **A** before the mode means that it finds the mode by itself.
+
+| MHz | Receives |
+|---|---|
+| 136 to 174, 400 to 480 | Every mode |
+| 66 to 88, 220 to 230, 240 to 270 | FM and digital, receive only by design of the radio |
+| 88 to 108 | Broadcast FM |
+| 108 to 136 | Air band, AM |
+| 16 to 65, 174 to 400, 480 to 1120 | Only with **RX past bands** on. Experimental: the radio may be deaf there |
+
+## Quick settings
+
+Press **\***. The tiles change the channel for now. Places 1 and 6 are empty: they were for transmitting.
+
+![Quick settings on an FM channel](img/radio-quick.webp)
+
+| Key | FM and AM | DMR | P25, NXDN, M17 |
+|---|---|---|---|
+| **2** | Squelch | Time slot | Access code |
+| **3** | Tone | Color code | – |
+| **4** | To the VFO. In the VFO: mode | the same | the same |
+| **5** | Monitor | Digital monitor | Digital monitor |
+| **7** | Dual watch | the same | the same |
+| **8** | Width | Talk group | Talk group |
+| **9** | Brightness | the same | the same |
+| **0** | All settings | the same | the same |
+
+A dot after the channel's name means that something is changed for now. Hold **OK** on Home to save it, or press **Back** to undo it. On a trunked channel the system decides the code and the talk group.
+
+## Contacts
+
+A contact gives a name to a talk group or a person. **OK** listens to a talk group. **#** opens its actions:
+
+![A talk group's actions](img/radio-actions.webp)
+
+| Action | Does |
+|---|---|
+| Priority / lock out | Priority 1, 2 or 3, Lock out, or No priority |
+| Save as contact | Keeps its name |
+| Save to channel | Puts it on the channel, where that is possible |
+| Record its calls | Records this talk group when **Record calls** is **Manual** |
+
+**New contact** asks for a name, an ID and a type. Change or delete contacts in the CPS.
+
+## Messages
+
+DMR text messages the radio hears are listed here, newest first, and a banner shows each one as it arrives. **OK** opens one, and **Delete** removes it.
+
+The radio shows a message that is sent to the channel's talk group, to a talk group in its RX group list, or to the DMR ID in **Settings > My radio**. Private messages between other people aren't shown. It keeps the last 4, until the radio is turned off.
+
+It never answers or confirms a message, so the sender's radio may report that it wasn't delivered.
+
+## Tools
+
+| Key | Tool | Chapter |
+|---|---|---|
+| **1** | Scan | [9](09-scan-vfo.md#scan) |
+| **2** | Position (GPS) | [10](10-gps-aprs.md) |
+| **3** | Recordings | [8](08-recordings.md) |
+| **6** | Roaming (DMR repeaters) | [9](09-scan-vfo.md#dmr-roaming) |
+| **7** | Diagnostics | [22](22-troubleshooting.md#diagnostics) |
+| **8** | APRS | [10](10-gps-aprs.md#aprs) |
+| **9** | Battery | Percent left |
+| – | Zone scan speed, RX past bands, Scan low and Scan high, Tone search, RSSI graph, Monitor Scan, Morse, APRS Map | [9](09-scan-vfo.md), [10](10-gps-aprs.md) |
+
+There is no 4 or 5. Use the arrows for the tools without a number.

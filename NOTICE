@@ -1,0 +1,67 @@
+sm00Z firmware for the Baofeng DM-32UV: credits and licenses
+
+Copyright (c) 2026 The sm00Z Authors, for the sm00Z changes, and the authors below for their work.
+
+THE FIRMWARE AS A WHOLE IS LICENSED UNDER THE GNU GENERAL PUBLIC LICENSE, VERSION 3 OR LATER (LICENSE).
+Many files are under other licenses that are compatible with it. Each file names its own in its SPDX header, and the
+texts are in LICENSES/. There is no warranty. The complete source of a release is the tag of the same name.
+
+sm00Z stands on the work of others. In the order the code came together:
+
+RadioFoundry (formerly OpenDigitalRadio)
+  The firmware everything here is built on: the radio, DMR, P25, NXDN, the screens and the storage. Maintained by
+  Spencer Fowler N4NQV and Alan Barrow KM4BA, with the people in CONTRIBUTORS.
+  Copyright (c) 2026 The RadioFoundry Authors. MIT (LICENSES/MIT.txt).
+  https://github.com/radiofoundry/radiofoundry
+
+Open25-DM32, by tylerwatt12
+  P25 on the DM-32UV.
+  https://github.com/tylerwatt12/Open25-DM32
+
+NXDN-P25-DM32, by lyra XE1POC
+  P25 and NXDN voice and trunking, D-STAR, M17 work and the DM-32UV's flash support.
+  Copyright (c) 2026 lyra XE1POC. GPL-3.0-or-later (LICENSES/GPL-3.0-or-later.txt).
+  https://github.com/donttellmeimcute/DM32-nxdn-p25
+
+RadioWorks, by W2WFP
+  Display styles, scan lists, talk group handling and audio settings.
+  MIT. https://github.com/w2wfp/radioworks
+
+N2UGS firmware, by N2UGS
+  The firmware sm00Z was forked from: Connect Plus, MDC-1200, the APRS map, zone colors and the WaveX-like style.
+  GPL-3.0-or-later. https://github.com/einsteine77/n2ugs-cps (branch firmware-source)
+
+mbelib, by the mbelib author
+  The basis of the P25 (IMBE) voice decoder. ISC (LICENSES/ISC-mbelib.txt). https://github.com/szechyjs/mbelib
+
+DSD, by the DSD author, by way of DSD-FME
+  Tables for the voice frames of DMR and D-STAR. ISC (LICENSES/ISC.txt). https://github.com/lwvmobile/dsd-fme
+
+Codec 2, by David Rowe and contributors
+  M17 voice. LGPL-2.1 (LICENSES/LGPL-2.1-only.txt). https://github.com/drowe67/codec2
+  With KISS FFT by Mark Borgerding: BSD-3-Clause (LICENSES/BSD-3-Clause-KISS-FFT.txt).
+
+FreeRTOS
+  The real-time kernel. Copyright (C) 2021 Amazon.com, Inc. or its affiliates. MIT (LICENSES/FreeRTOS-MIT.txt).
+  https://www.freertos.org
+
+newlib
+  The C library. Several free licenses (LICENSES/newlib.txt). https://sourceware.org/newlib/
+
+Fonts
+  JetBrains Mono (SIL Open Font License 1.1), Spleen by Frederic Cambus (BSD-2-Clause).
+
+In the source, but not in the DM-32UV image: TinyUSB (MIT), Arm CMSIS (Apache-2.0) and the STM32 HAL (BSD-3-Clause),
+which other radios of RadioFoundry use.
+
+Map data for the APRS map comes from OpenStreetMap when you build a map in sm00Z CPS:
+(c) OpenStreetMap contributors, Open Database License, https://www.openstreetmap.org/copyright
+
+NOT INCLUDED
+  No AMBE codec, no Baofeng firmware and no key is part of this project. DMR and NXDN voice are
+  decoded by the codec that is already in the user's own radio. The firmware decodes P25 and D-STAR voice itself.
+  Voice coding methods may be covered by patents in some countries.
+
+NAMES
+  sm00Z is not affiliated with or endorsed by Baofeng, Motorola Solutions, DVSI, RadioReference, or any
+  project named above. Their names are used only to say what sm00Z works with or comes from.

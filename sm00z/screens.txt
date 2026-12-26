@@ -1,0 +1,50 @@
+# The radio pictures of the manual and the releases: sm00z/make-screens.py. <manual's picture>|<name in a release>|<simulator script>
+home-idle|Home - trunked, listening|style:wavex chname:Cedar_All zonename:Cedar gpson p25 p25t:2,0,1,1 wait:300
+home-call|Home - trunked call, Priority 1|style:wavex chname:Cedar_All zonename:Cedar gpson p25 p25t:3,1001,1,1,1,1234567 wait:300
+home-finding|Home - finding the system|style:wavex chname:Cedar_All zonename:Cedar p25 p25t:1,0,1,1 wait:300
+home-nosite|Home - no site of the zone picked|style:wavex chname:Cedar_All zonename:Cedar p25 p25t:1,1 wait:300
+home-patch|Home - trunked patched call|style:wavex chname:Cedar_All zonename:Cedar gpson p25 p25t:3,1001,1,1,1,1234567,123,4001 wait:300
+home-fm|Home - FM|style:wavex up wait:300
+home-fire|Home - fire page|style:wavex fire:ENGINE_1 wait:300
+home-dual|Home - dual watch|style:wavex quick 7 wait:2500
+style-wavex-light|Home - WaveX, light|style:wavex theme:light down wait:300
+style-standard|Home - Standard, dark|style:standard chname:Cedar_All zonename:Cedar p25 p25t:3,1001,1,1,1,1234567 wait:300
+style-standard-light|Home - Standard, light|style:standard theme:light chname:Cedar_All zonename:Cedar p25 p25t:3,1001,1,1,1,1234567 wait:300
+style-tactical|Home - Tactical|style:tactical chname:Cedar_All zonename:Cedar p25 p25t:3,1001,1,1,1,1234567 wait:300
+style-modern|Home - Modern|style:modern chname:Cedar_All zonename:Cedar p25 p25t:3,1001,1,1,1,1234567 wait:300
+style-contrast|Home - High contrast|style:standard theme:high_contrast chname:Cedar_All zonename:Cedar p25 p25t:3,1001,1,1,1,1234567 wait:300
+hub|Menu|style:wavex ok
+hub-standard|Menu - Standard|style:standard ok
+zones|Zones|style:wavex ok 4
+zones-resume|Zones - Resume following|style:wavex chname:Cedar_All p25 p25t:2,0,1,1 wait:300 ok 4 down down ok wait:300 ok 4
+channels|Channels|style:wavex ok 5
+talkgroups|Talkgroups|style:wavex chname:Cedar_Local p25 p25t:2,0,1,1 wait:300 long:ctx
+talkgroups-every|Talkgroups - Every talk group|style:wavex chname:Cedar_All p25 p25t:2,0,1,1 wait:300 long:ctx up
+actions|Talk group menu - Record its calls|style:wavex ok 1 down ctx
+systems|Systems|style:wavex ok 8
+system|System|style:wavex ok 8 ok
+control|System - Control channels|style:wavex ok 8 ok down ok
+priorities|Priorities|style:wavex ok 9
+recordings-list|Recordings|style:wavex calls:3 recordings
+recordings-play|Recordings - playing|style:wavex calls:3 recordings ok wait:2500
+recording-actions|Recording - actions|style:wavex calls:3 recordings ctx
+quick|Quick settings|style:wavex up quick
+tools|Tools|style:wavex down ok 6
+settings|Settings|style:wavex ok 7
+set-sound|Settings - Sound|style:wavex ok 7 1
+set-display|Settings - Display|style:wavex ok 7 2
+set-listen|Settings - Talk & Listen|style:wavex ok 7 3
+set-keys|Settings - Keys|style:wavex ok 7 6
+set-advanced|Settings - Advanced|style:wavex ok 7 up ok
+aprs-radar|APRS radar|style:wavex ok 6 up ok 2 wait:500
+gps-status|GPS - Status|style:wavex gpson ok 6 2
+gps-sky|GPS - Sky|style:wavex gpson ok 6 2 2
+gps-signal|GPS - Signal|style:wavex gpson ok 6 2 3
+gps-clock|GPS - Clock|style:wavex gpson ok 6 2 4
+rssi|RSSI graph|style:wavex ok 6 up up up up ok rssi:-113 wait:800 rssi:-92 wait:650 rssi:-78 wait:700
+locked|Keys locked|style:wavex long:quick wait:300 5
+emergency|Emergency - no ID sent|style:wavex chname:Cedar_All zonename:Cedar p25 p25t:2,0,1,1 wait:300 emergency:0,
+set-radio|Settings - My radio|style:wavex ok 7 8
+monitor-scan|Monitor Scan|style:wavex ok 6 up up up ok
+monitor-scan-hit|Monitor Scan - a signal found|style:wavex ok 6 up up up ok down down ok 4 5 5 ok up up ok monhit:455000000 wait:300
+morse|Morse|style:wavex vfokey dlmode:fm ok 6 up up ok ok cwdecoded:SOS wait:200
