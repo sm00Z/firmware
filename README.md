@@ -1,6 +1,6 @@
-# sm00Z — receive-only scanner firmware for the Baofeng DM-32UV
+# sm00Z Scanner — receive-only firmware for the Baofeng DM-32UV
 
-sm00Z turns the Baofeng DM-32UV into a **listen-only scanner** for **P25 Phase I trunked systems** on VHF and
+sm00Z Scanner turns the Baofeng DM-32UV into a **listen-only scanner** for **P25 Phase I trunked systems** on VHF and
 UHF, and for conventional channels. It follows trunked systems, plays talk groups by priority, and lets you manage systems and
 priorities right on the radio. **Nothing transmits**: every transmit path is removed from the build.
 
