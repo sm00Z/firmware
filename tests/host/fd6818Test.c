@@ -256,7 +256,17 @@ static void test_sequences(void)
 	// RX -> TX goes through idle; idle -> RX doesn't add an extra write
 	chip.n = 0;
 	fd6818_set_state(&dev, FD6818_STATE_RX);
-	CHECK(chip.n == 1 && chip.log[0].val == FD6818_STATE_RX);
+	CHECK(chip.n == 2 && chip.log[0].reg == FD6818_REG_GAIN && chip.log[0].val == 0x037E && chip.log[1].val == FD6818_STATE_RX);
+	// The receive gain follows the frequency: full from 761 MHz up, the table's word below, back again after
+	static const struct { uint32_t hz; uint16_t gain; } gains[] = {
+		{ 760999990u, 0x037E }, { 761000000u, 0x03FF }, { 880000000u, 0x03FF }, { 155000000u, 0x037E },
+	};
+	for (unsigned k = 0; k < sizeof gains / sizeof gains[0]; k++) {
+		fd6818_set_freq(&dev, gains[k].hz);
+		chip.n = 0;
+		fd6818_set_state(&dev, FD6818_STATE_RX);
+		CHECK(chip.log[0].reg == FD6818_REG_GAIN && chip.log[0].val == gains[k].gain);
+	}
 	chip.n = 0;
 	fd6818_set_state(&dev, FD6818_STATE_TX);
 	CHECK(chip.n == 2 && chip.log[0].val == FD6818_STATE_IDLE && chip.log[1].val == FD6818_STATE_TX);
@@ -331,21 +341,24 @@ static void test_am(void)
 	// default tables: its value before AM is read from the chip
 	chip.regs[FD6818_REG_AM_4A] = 0x1234;
 	fd6818_set_am(&dev, true);
-	CHECK(chip.n == 4);
+	CHECK(chip.n == 5);
 	CHECK(chip.log[0].reg == FD6818_REG_AF && chip.log[0].val == 0x6740);
 	CHECK(chip.log[1].reg == FD6818_REG_VOLUME && chip.log[1].val == FD6818_AF_GAIN_AM);
 	CHECK(chip.log[2].reg == FD6818_REG_GAIN && chip.log[2].val == 0x03FF);
 	CHECK(chip.log[3].reg == FD6818_REG_AM_4A && chip.log[3].val == 0x5450);
+	CHECK(chip.log[4].reg == FD6818_REG_AFC && chip.log[4].val == 0x4682);	// the AFC on in AM
 	CHECK(FD6818_AF_GAIN_AM == 0x31EDu);	// stock's default AM word; FM's 0xBBBF must not drive AM audio
 	CHECK((FD6818_AF_AM & 0x0F00u) == 0x0700u && (FD6818_AF_FM & 0x0F00u) == 0x0100u);
 	CHECK(FD6818_BW_AM == 0x0048u);
 	// Again (a new AM channel): the same writes, 0x4A's saved value kept
 	fd6818_set_am(&dev, true);
-	CHECK(chip.n == 8 && chip.log[7].val == 0x5450);
+	CHECK(chip.n == 10 && chip.log[8].val == 0x5450);
 	// Off: FM's AF word and AF gain, the FM table's 0x13, 0x4A as it was
 	fd6818_set_am(&dev, false);
 	int i = find_last(FD6818_REG_GAIN);
 	CHECK(i >= 0 && chip.log[i].val == 0x037E);
+	i = find_last(FD6818_REG_AFC);
+	CHECK(i >= 0 && chip.log[i].val == 0x4692);	// FM: off again
 	i = find_last(FD6818_REG_AF);
 	CHECK(i >= 0 && chip.log[i].val == 0x0140);
 	i = find_last(FD6818_REG_VOLUME);
@@ -706,7 +719,7 @@ static void test_setup_b(void)
 	CHECK(fd6818_pll_locked(&dev, 3));
 
 	fd6818_set_mode(&dev, FD6818_MODE_DMR);
-	CHECK(chip.regs[0x47] == 0x6943 && chip.regs[0x48] == 0xB2FD);
+	CHECK(chip.regs[0x47] == 0x6943 && chip.regs[0x48] == 0xB2FF);
 	fd6818_attach_variant(&dev, bus(), &fd6818_variant_b);
 	fd6818_set_mode(&dev, FD6818_MODE_DMR);
 	CHECK(chip.regs[0x47] == 0x0140 && chip.regs[0x48] == 0xB2F5);
@@ -777,8 +790,74 @@ static void test_detect(void)
 	chip.css = NULL;
 }
 
+// sm00Z: the AFC off in FM and on in DMR (RadioFoundry 7cdaf075), the DMR level into the modem (606f3fe3, 5ee99d59)
+static void test_receive_words(void)
+{
+	fd6818_t dev;
+	reset_chip();
+	fd6818_attach(&dev, bus());
+	fd6818_set_mode(&dev, FD6818_MODE_FM);
+	int i = find_last(FD6818_REG_AFC);
+	CHECK(i >= 0 && chip.log[i].val == 0x4692 && i < find_last(FD6818_REG_STATE));	// before the receiver's restart
+	i = find_last(FD6818_REG_VOLUME);
+	CHECK(i >= 0 && chip.log[i].val == 0xBBBF);
+	fd6818_set_mode(&dev, FD6818_MODE_DMR);
+	i = find_last(FD6818_REG_AFC);
+	CHECK(i >= 0 && chip.log[i].val == 0x4682);
+	i = find_last(FD6818_REG_VOLUME);
+	CHECK(i >= 0 && chip.log[i].val == 0xBBB8);
+	// The default set-up has no words of its own for P25 and NXDN: nothing is written, the filter stays
+	chip.n = 0;
+	fd6818_set_air(&dev, FD6818_AIR_ON);
+	CHECK(chip.n == 0 && fd6818_dmr_bw(&dev) == 0x4048);
+	fd6818_set_air(&dev, FD6818_AIR_OFF);
+	CHECK(chip.n == 0);
+}
+
+// sm00Z: set-up B in a P25 or NXDN session (RadioFoundry 3c1b63d7): its words while it lasts, the DMR words after it
+static void test_air_words(void)
+{
+	static const uint8_t regs[] = { FD6818_REG_VOLUME, FD6818_REG_GAIN, FD6818_REG_SQ_NOISE, FD6818_REG_AFC };
+	static const uint16_t in[] = { 0xB2F2, 0x03FF, 0x3630, 0x6691 };
+	uint16_t before[4];
+	fd6818_t dev;
+	reset_chip();
+	fd6818_attach_variant(&dev, bus(), &fd6818_variant_b_dmr6943);
+	fd6818_init(&dev);
+	fd6818_set_mode(&dev, FD6818_MODE_FM);
+	fd6818_set_mode(&dev, FD6818_MODE_DMR);
+	CHECK(fd6818_dmr_bw(&dev) == 0x3048);
+	for (unsigned k = 0; k < 4; k++)
+		before[k] = chip.log[find_last(regs[k])].val;
+	CHECK(before[0] == 0xB2FF && before[3] == 0x6681);
+	for (unsigned round = 0; round < 2; round++) {
+		chip.n = 0;
+		fd6818_set_air(&dev, FD6818_AIR_ON);
+		CHECK(chip.n == 4 && fd6818_dmr_bw(&dev) == 0x3028);
+		for (unsigned k = 0; k < 4; k++)
+			CHECK(find_last(regs[k]) >= 0 && chip.log[find_last(regs[k])].val == in[k]);
+		fd6818_set_air(&dev, FD6818_AIR_ON);	// again: nothing
+		CHECK(chip.n == 4);
+		if (round == 0)
+			fd6818_set_air(&dev, FD6818_AIR_OFF);
+		else
+			fd6818_set_mode(&dev, FD6818_MODE_FM);	// a mode change ends it first
+		for (unsigned k = 1; k < 4; k++)
+			CHECK(chip.log[find_last(regs[k])].val == before[k]);
+		CHECK(chip.log[find_last(regs[0])].val == (round == 0 ? 0xB2FF : 0xB386));
+		CHECK(fd6818_dmr_bw(&dev) == 0x3048);
+	}
+	// The DM-1801 Pro's words are as they were
+	fd6818_attach_variant(&dev, bus(), &fd6818_variant_b);
+	chip.n = 0;
+	fd6818_set_air(&dev, FD6818_AIR_ON);
+	CHECK(chip.n == 0 && fd6818_dmr_bw(&dev) == 0x3048);
+}
+
 int main(void)
 {
+	test_receive_words();
+	test_air_words();
 	test_setup_b();
 	test_detect();
 	test_burst_split();

@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The sm00Z Authors
 # Builds an sm00Z firmware release.  sm00z/release.sh <label> <out dir>
-#   <label> is what the radio's About page and start screen show, e.g. v3.6.9 (4+ characters keeps it findable
+#   <label> is what the radio's About page and start screen show, e.g. v3.6.10 (4+ characters keeps it findable
 #   with `strings`). Commit first: the image carries the git hash. The release name is <date>-cp29-sm00Z-<label>.
 set -e
 export TZ=UTC	# times say nothing about where it was built
-LABEL=${1:?label, e.g. v3.6.9}; OUT=${2:?output directory}
+LABEL=${1:?label, e.g. v3.6.10}; OUT=${2:?output directory}
 cd "$(dirname "$0")/.."
 git diff --quiet && git diff --cached --quiet || { echo "commit your changes first"; exit 1; }
 export PATH=$HOME/toolchains/csky-elf/bin:$PATH

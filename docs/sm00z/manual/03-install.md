@@ -31,7 +31,7 @@ The backup is in `Documents\sm00Z Backups`. Copy it to another drive too. [Chapt
 
 1. On the radio, choose an **FM channel**. Stop any scan and turn dual watch off.
 2. In the CPS click **Flasher**, **Update**, then **Connect**. If a list of ports opens, choose the radio's.
-3. Look at the **Firmware** line. It shows what the radio has and what it will get. The menu says **sm00Z v3.6.9: this editor's firmware (default)**, with a green box under it.
+3. Look at the **Firmware** line. It shows what the radio has and what it will get. The menu says **sm00Z v3.6.10: this editor's firmware (default)**, with a green box under it.
 4. Click **Update** and wait.
 5. The page then says that the radio doesn't respond yet. That's normal here. Turn the radio **off and on**, wait for its Home screen, and click **Check Again**.
 
@@ -47,7 +47,7 @@ If the radio still has a codeplug from v1.2 or older, the page now offers **Move
 
 1. Make the full backup described above. Only that brings Baofeng's firmware back.
 2. Click **Flasher**, **Install**, **Baofeng DM-32UV**.
-3. Check that the menu says **sm00Z v3.6.9: this editor's firmware (default)**. Click **Next**.
+3. Check that the menu says **sm00Z v3.6.10: this editor's firmware (default)**. Click **Next**.
 4. Click **Choose Cable** and pick the cable if a list opens. Turn the radio **off** and click **Radio Is Off**. Then turn it **on** without holding a key. The screen stays dark and the light blinks yellow.
 5. Click **Back Up and Verify**. The flasher reads the radio's firmware, saves it, and compares the saved file with what it read. This backup can't be skipped. Tick **All channels and settings** too for a full backup.
    - In sm00Z CPS it goes to `Documents\sm00Z Backups`; in the app, to Downloads.
@@ -79,7 +79,7 @@ A radio that runs another project's firmware doesn't say which kind it is. The f
 
 ## Check the version
 
-On the radio: **OK**, **7** Settings, **8** My radio, **About**. It must say sm00Z v3.6.9.
+On the radio: **OK**, **7** Settings, **8** My radio, **About**. It must say sm00Z v3.6.10.
 
 ## Go back
 

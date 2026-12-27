@@ -240,11 +240,14 @@ def write_manual(to, editor):
 		pdf = out[:-5] + '.pdf'
 		js = f"""import {{ chromium }} from {pw!r}; const b = await chromium.launch({{ args: ["--no-sandbox"] }}), p = await b.newPage();
 p.setDefaultTimeout(120000); await p.goto("file://" + encodeURI(process.argv[1]), {{ waitUntil: "load" }}); await p.emulateMedia({{ media: "print", colorScheme: "light" }});
+await p.evaluate(() => document.querySelectorAll("a[href]").forEach((x) => {{ if (x.protocol === "file:" && x.pathname !== location.pathname) x.removeAttribute("href"); }}));	// no path of this computer in the PDF
 await p.evaluate(async () => {{ for (const i of document.images) {{ i.loading = "eager"; await i.decode(); }} }});
 await p.pdf({{ path: process.argv[2], format: "Letter", printBackground: true, outline: true, tagged: true, displayHeaderFooter: true, headerTemplate: "<span></span>",
 footerTemplate: '<div style="font-size:8px;width:100%;text-align:center;color:#666">{html.escape(MANUAL_NAME[0])} &middot; <span class="pageNumber"></span> / <span class="totalPages"></span></div>',
 margin: {{ top: "1.6cm", bottom: "1.6cm", left: "1.6cm", right: "1.6cm" }} }}); await b.close();"""
 		subprocess.run(['node', '--input-type=module', '-e', js, os.path.abspath(out), os.path.abspath(pdf)], check=True)
+		if b'file:' in open(pdf, 'rb').read():
+			sys.exit(f'{pdf}: holds a path of this computer')
 		print(pdf)
 
 

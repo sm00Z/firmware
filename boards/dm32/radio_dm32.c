@@ -87,6 +87,12 @@ static const pa_keyup_cfg_t keyup_cfg[2] = {
 #define FD_REG_CSS_B		0x2Fu
 #define FD_REG40_BASE		0x3480u		// set-up B, FM transmit: 0x40 = this + the calibration byte
 #define C7_RF_MODE_RX_INVERT	(1u << 15)	// HR_C7000 RF_MODE: RX IQ invert, off on the newer section
+// sm00Z (RadioFoundry 3c06a5aa, 606f3fe3): the classic section's DMR receive levels: the modem's AF receive gain 4.75
+// (start-up 2.375), with the FD6818's AF level into the modem at 8 in its DMR table. Together they decoded out to 2.5 kHz
+// off frequency, and a strong carrier no longer overloads the modem (hardware-dm32.md 8.10)
+#define C7_RF_MODE_AF_GAIN	(0xFFu << 16)	// HR_C7000 RF_MODE: AF receive gain
+#define C7_AF_GAIN_A		(0x4Cu << 16)
+#define C7_AF_GAIN_INIT		(0x26u << 16)	// the gain hrc7000_init() writes, put back for FM
 
 static fd6818_t fd;
 static rfbus_3w_t fd_bus;
@@ -304,7 +310,7 @@ static void burst_on(hrc_rfburst_wait_fn at, hrc_rfburst_wait_fn wait)
 static void burst_off(void)
 {
 	pa_off();
-	fd6818_dmr_burst_at(&fd, false, fd.variant->bw_dmr, synth_hz(rx_hz));
+	fd6818_dmr_burst_at(&fd, false, fd6818_dmr_bw(&fd), synth_hz(rx_hz));
 	lna(rx_hz, true);
 }
 
@@ -314,9 +320,27 @@ static const hrc_rfburst_board_t rf_board = { .on = burst_on, .off = burst_off, 
 
 static void dmr_tx_end(void);
 
+#if CONFIG_AIR
+// sm00Z (RadioFoundry 3c1b63d7): P25 and NXDN share the digital mode with DMR. The session opens after the first tune and
+// can span more tunes (a trunked call)
+static void rx_session(bool open)
+{
+	fd.air_open = open ? FD6818_AIR_ON : FD6818_AIR_OFF;
+	if (mode == RADIO_MODE_DMR) {
+		fd6818_set_air(&fd, (fd6818_air_t)fd.air_open);
+		if (have_rx && !transmitting && fd.bw_reg != fd6818_dmr_bw(&fd)) {
+			fd6818_set_bandwidth(&fd, fd6818_dmr_bw(&fd));
+		}
+	}
+}
+#endif
+
 // burst_off() puts the FD6818 back on the RX frequency: the slots between our bursts hear a repeater's outbound
 // air_verified: P25 (conventional and trunked) and NXDN at both rates checked both ways (hardware-dm32.md 17.3)
 static const hrc_dmr_board_t dmr_board = { .burst = &rf_board, .tx_end = dmr_tx_end, .listen_split = true,
+#if CONFIG_AIR
+	.rx_session = rx_session,
+#endif
 	.air_verified = true };
 
 // Per-burst keying off (task level): waits for the RF task to finish the burst it is in and leave the RF receiving
@@ -430,6 +454,12 @@ static void set_mode(radio_mode_t m)
 		css_words(false);
 		hrc_dac_b_power(true);	// FM receive powers DAC B down; DMR needs it (hardware-dm32.md 3.8)
 		hrc7000_dmr_enter(&modem, hrc7000_mod_bias(bf_cal_tx_center(), bf_cal_modcal(rx_hz)), MIC_GAIN_DB);
+		if (!rf_b) {	// set-up B keeps its own words and the start-up gain
+			hrc7000_wr(&modem, C7_RF_MODE, (hrc7000_rd(&modem, C7_RF_MODE) & ~C7_RF_MODE_AF_GAIN) | C7_AF_GAIN_A);
+		}
+#if CONFIG_AIR
+		fd6818_set_air(&fd, (fd6818_air_t)fd.air_open);	// back under an open session
+#endif
 		mode = RADIO_MODE_DMR;
 		hrc_dmr_enter();
 	} else {
@@ -438,6 +468,8 @@ static void set_mode(radio_mode_t m)
 		pa_off();
 		fd6818_set_mode(&fd, FD6818_MODE_FM);
 		hrc7000_fm_idle(&modem);
+		// FM as at start-up
+		hrc7000_wr(&modem, C7_RF_MODE, (hrc7000_rd(&modem, C7_RF_MODE) & ~C7_RF_MODE_AF_GAIN) | C7_AF_GAIN_INIT);
 		mode = RADIO_MODE_FM;
 	}
 	have_rx = false;	// the next rx() retunes everything
@@ -458,10 +490,13 @@ static bool rx_tune(uint32_t hz, radio_bw_t bw, const subtone_t *tone, bool am, 
 	pa_off();
 	lna(hz, true);
 	if (back) {
-		// receiving already
+		// Receiving already, on the transmission's filter: set-up B's burst switch doesn't write 0x43
+		if (fd.bw_reg != fd6818_dmr_bw(&fd)) {
+			fd6818_set_bandwidth(&fd, fd6818_dmr_bw(&fd));
+		}
 	} else if (mode == RADIO_MODE_DMR) {
 		fd6818_set_freq(&fd, synth_hz(hz));
-		fd6818_set_bandwidth(&fd, fd.variant->bw_dmr);
+		fd6818_set_bandwidth(&fd, fd6818_dmr_bw(&fd));
 		fd6818_set_state(&fd, FD6818_STATE_RX);
 	} else {
 		fd6818_set_freq(&fd, synth_hz(hz));

@@ -425,10 +425,9 @@ typedef struct {
 #if CONFIG_AIR
 	// An air-framed mode (P25, NXDN; radio_air.h)
 	bool air_tx;			// a transmission runs in the engine (from prepare until it is done and cleared)
-#if CONFIG_P25
-	uint8_t p25_open_tries;		// sm00Z: the P25 receiver's open tried again (XE1POC 77ace9a), 0 none
-	uint32_t p25_open_ms;		// ... the last try
-#endif
+	uint8_t air_open_tries;		// sm00Z: a P25, NXDN or M17 receiver that didn't open is tried again (XE1POC 77ace9a,
+					// RadioFoundry 3df5b516): 0 none, 1 once a second, above it the fast tries left + 1
+	uint32_t air_open_ms;		// ... the last try
 	bool air_keyed;			// board.radio->tx() keyed for it (until tx_off)
 	uint32_t air_permit_ms;		// the talk permit before keying started (PTT held, not keyed yet), 0: none
 #endif

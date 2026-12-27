@@ -71,7 +71,7 @@ The VFO is one channel without a memory place, for trying frequencies. Go there 
 | 66 to 88, 220 to 230, 240 to 270 | FM and digital, receive only by design of the radio |
 | 88 to 108 | Broadcast FM |
 | 108 to 136 | Air band, AM |
-| 16 to 65, 174 to 400, 480 to 1120 | Only with **RX past bands** on. Experimental: the radio may be deaf there |
+| 16 to 65, 174 to 400, 480 to 628, 761 to 880 | Only with **RX past bands** on. Experimental. The radio can't tune from 628 to 761, and hears nothing above 880 |
 
 ## Quick settings
 

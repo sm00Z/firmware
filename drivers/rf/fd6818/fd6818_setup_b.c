@@ -38,9 +38,11 @@ static const fd6818_regval_t dmr_table[] = {
 };
 
 // The second variant's DMR words (hardware-dm32.md 8.10): on an RF section where the table above gave the modem no DMR
-// signal (no sync ticks), 0x47 = 6943 and 0x48 = B2FD sync
+// signal (no sync ticks), 0x47 = 6943 and 0x48 = B2FD sync.
+// sm00Z (RadioFoundry 5ee99d59): 0x48 b3:0, the AF level into the modem, at its top: 0xD gave no sync from a hotspot's
+// bursts and from other radios direct (8.10)
 static const fd6818_regval_t dmr_table_6943[] = {
-	{ 0x47, 0x6943 }, { 0x48, 0xB2FD }, { 0x7E, 0xB03F }, { 0x2B, 0x0700 }, { 0x28, 0x0A40 }, { 0x3F, 0x0000 },
+	{ 0x47, 0x6943 }, { 0x48, 0xB2FF }, { 0x7E, 0xB03F }, { 0x2B, 0x0700 }, { 0x28, 0x0A40 }, { 0x3F, 0x0000 },
 };
 
 // 5.4: 0x37 first, the other HR_C7000 boards' 0x30 steps with a 0x0200 between idle and the final word
@@ -62,6 +64,22 @@ static bool band_words(uint32_t freq_10hz, uint16_t *r1a, uint16_t *r40)
 	return true;
 }
 
+// sm00Z (RadioFoundry 3c1b63d7, the receive part): P25 and NXDN receive. The DMR filter split an off-frequency P25 call
+// into several, so they take the 25 kHz FM one. With dmr_table_6943 the discriminator came out too hot and with the AFC
+// pulling at it: a lower AF level into the modem, full receive gain, the squelch's noise thresholds up and the AFC off
+// (hardware-dm32.md 8.10). air_off: the same registers as DMR has them (the DMR table, else the init table)
+#define BW_WIDE		0x3028u
+#define AFC_ON		0x6681u
+static const fd6818_regval_t air_on_6943[] = {
+	{ FD6818_REG_VOLUME, 0xB2F2 }, { FD6818_REG_GAIN, 0x03FF }, { FD6818_REG_SQ_NOISE, 0x3630 },
+	{ FD6818_REG_AFC, AFC_ON | FD6818_AFC_OFF },
+};
+static const fd6818_regval_t air_off_6943[] = {
+	{ FD6818_REG_VOLUME, 0xB2FF }, { FD6818_REG_GAIN, 0x03DF }, { FD6818_REG_SQ_NOISE, 0x2A28 },
+	{ FD6818_REG_AFC, AFC_ON },
+};
+_Static_assert(TBL_N(air_on_6943) == TBL_N(air_off_6943), "every air word needs its way back");
+
 #define SETUP_B(dmr_tbl) \
 	.init = init_table, .init_n = TBL_N(init_table), \
 	.fm = fm_table, .fm_n = TBL_N(fm_table), \
@@ -77,4 +95,7 @@ static bool band_words(uint32_t freq_10hz, uint16_t *r1a, uint16_t *r40)
 	.band_words = band_words
 
 const fd6818_variant_t fd6818_variant_b = { SETUP_B(dmr_table) };
-const fd6818_variant_t fd6818_variant_b_dmr6943 = { SETUP_B(dmr_table_6943) };
+const fd6818_variant_t fd6818_variant_b_dmr6943 = {
+	SETUP_B(dmr_table_6943),
+	.bw_air = BW_WIDE, .air_on = air_on_6943, .air_off = air_off_6943, .air_n = TBL_N(air_on_6943),
+};

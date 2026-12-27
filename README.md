@@ -48,8 +48,8 @@ git submodule update --init                       # once after cloning
 export PATH=$HOME/toolchains/csky-elf/bin:$PATH  # C-SKY GCC, see docs/dev/building.md
 make BOARD=dm32 VARIANT=scanner
 make BOARD=dm32 VARIANT=scanner stack-check
-sm00z/release.sh v3.6.9 dist                      # a release: image, .json and checksums
-python3 sm00z/make-source.py v3.6.9 dist          # its complete source, the kernel included
+sm00z/release.sh v3.6.10 dist                      # a release: image, .json and checksums
+python3 sm00z/make-source.py v3.6.10 dist          # its complete source, the kernel included
 ```
 
 ## Testing

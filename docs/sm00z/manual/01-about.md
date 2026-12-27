@@ -5,7 +5,7 @@
 
 sm00Z turns the Baofeng DM-32UV into a **scanner that only listens**. It follows P25 trunked radio systems, the kind many states and counties use for public safety, and it receives a good deal more.
 
-This manual covers version **3.6.9** of the firmware, of the computer programs **sm00Z CPS** and **sm00Z Rescue** and of the **Android app**. The programs and the app show their version themselves: the CPS and Rescue in the title of the window.
+This manual covers version **3.6.10** of the firmware, of the computer programs **sm00Z CPS** and **sm00Z Rescue** and of the **Android app**. The programs and the app show their version themselves: the CPS and Rescue in the title of the window.
 
 ![Home on a trunked channel, waiting for a call](img/radio-home-idle.webp)
 ![A Priority 1 call](img/radio-home-call.webp)

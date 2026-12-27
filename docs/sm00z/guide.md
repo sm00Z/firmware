@@ -3,7 +3,7 @@
 
 # sm00Z guide
 
-How to use a Baofeng DM-32UV with sm00Z v3.6.9, on the radio and in the editor. sm00Z only listens: nothing on it transmits,
+How to use a Baofeng DM-32UV with sm00Z v3.6.10, on the radio and in the editor. sm00Z only listens: nothing on it transmits,
 and PTT does nothing. This is the short version. The [sm00Z Manual](manual/) explains everything.
 
 To install it, see the [install and update guide](install.md). Every feature is in the

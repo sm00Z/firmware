@@ -1262,6 +1262,14 @@ static void tone_scan_end(radio_sm_t *sm, uint8_t phase)
 }
 #endif
 
+// The receive and transmit filter: the stored bandwidth in FM, 12.5 kHz in every digital mode. A DMR channel or VFO
+// can hold 25 kHz (an FM setting kept across a mode change, or a CPS that set it), and the wide filter breaks DMR
+// (RadioFoundry 82d657e1)
+static radio_bw_t mode_bw(uint8_t mode, uint8_t bw)
+{
+	return mode == RADIO_MODE_FM && bw == RADIO_BW_25K ? RADIO_BW_25K : RADIO_BW_12K5;
+}
+
 static bool tune(radio_sm_t *sm, uint32_t now_ms)
 {
 #if CONFIG_RSSI_GRAPH
@@ -1373,7 +1381,7 @@ static bool tune(radio_sm_t *sm, uint32_t now_ms)
 #endif
 	bool tuned = true;
 	if (!sm->view.am && !sm->view.bcast)
-		tuned = board.radio->rx(sm->view.ch.rx_hz, air ? RADIO_BW_12K5 : (radio_bw_t)sm->view.ch.bw,
+		tuned = board.radio->rx(sm->view.ch.rx_hz, mode_bw(sm->view.ch.mode, sm->view.ch.bw),
 				mode != RADIO_MODE_FM ? &no_tone : &sm->view.ch.rx_tone);
 	if (mode == RADIO_MODE_DMR) {
 		dmr_begin(sm);		// after set_mode(DMR): the modem only starts in DMR mode
@@ -5346,7 +5354,7 @@ static bool rx2_settings(radio_sm_t *sm, uint8_t i, rx2_tune_t *t)
 	}
 	t->rx_hz = ch.rx_hz;
 	t->mode = ch.mode;
-	t->bw = ch.bw;
+	t->bw = (uint8_t)mode_bw(ch.mode, ch.bw);
 	t->squelch = sm->view.squelch;
 	t->rx_tone = ch.rx_tone;
 #if CONFIG_DMR
@@ -8270,6 +8278,21 @@ static uint8_t air_heard(const radio_sm_t *sm)
 #endif
 
 // On an air mode's channel, the board in its digital mode and tuned: the engine starts (dmr_end stopped any before)
+// sm00Z: the provider or the vocoder can still be busy as the channel opens (XE1POC 77ace9a), or stay busy for longer
+// (RadioFoundry 3df5b516): radio_sm_tick tries a refused start again, three times fast and then once a second, so the
+// channel isn't left without a receiver until the next tune. open: it did
+static void air_opened(radio_sm_t *sm, bool open)
+{
+	sm->air_open_ms = hal_millis();
+	if (open) {
+		sm->air_open_tries = 0;
+	} else if (sm->air_open_tries == 0) {
+		sm->air_open_tries = 4;
+	} else if (sm->air_open_tries > 1) {
+		sm->air_open_tries--;
+	}
+}
+
 static void air_begin(radio_sm_t *sm)
 {
 	bool hear_all = hear_all_on(sm);
@@ -8285,7 +8308,7 @@ static void air_begin(radio_sm_t *sm)
 #if CONFIG_M17
 	radio_m17_monitor(hear_all);
 	if (sm->view.ch.mode == RADIO_MODE_M17) {
-		radio_m17_begin(&sm->view.ch, air_number(sm));
+		air_opened(sm, radio_m17_begin(&sm->view.ch, air_number(sm)));
 		radio_m17_poll(&sm->view.m17);
 		return;
 	}
@@ -8293,18 +8316,14 @@ static void air_begin(radio_sm_t *sm)
 #if CONFIG_NXDN
 	radio_nxdn_monitor(hear_all);
 	if (sm->view.ch.mode == RADIO_MODE_NXDN) {
-		radio_nxdn_begin(&sm->view.ch, air_number(sm));
+		air_opened(sm, radio_nxdn_begin(&sm->view.ch, air_number(sm)));
 		radio_nxdn_poll(&sm->view.nxdn);
 		return;
 	}
 #endif
 #if CONFIG_P25
 	radio_p25_monitor(hear_all);
-	// sm00Z (from XE1POC 77ace9a): the provider or the vocoder can still be busy as the channel opens: a few more
-	// tries from radio_sm_tick
-	bool started = radio_p25_begin(&sm->view.ch, air_number(sm), p25_own_id(sm));
-	sm->p25_open_tries = started ? 0 : 3;
-	sm->p25_open_ms = hal_millis();
+	air_opened(sm, radio_p25_begin(&sm->view.ch, air_number(sm), p25_own_id(sm)));
 	radio_p25_poll(&sm->view.p25);
 #endif
 }
@@ -8314,8 +8333,8 @@ static void air_begin(radio_sm_t *sm)
 static void air_stop(radio_sm_t *sm)
 {
 	sm->air_permit_ms = 0;
+	sm->air_open_tries = 0;	// sm00Z: no retry for a channel left
 #if CONFIG_P25
-	sm->p25_open_tries = 0;	// sm00Z: no retry for a channel left
 	radio_p25_end();
 #endif
 #if CONFIG_NXDN
@@ -13380,20 +13399,14 @@ void radio_sm_tick(radio_sm_t *sm, uint32_t now_ms)
 #endif
 #endif
 #if CONFIG_AIR
-#if CONFIG_P25
-	// sm00Z (from XE1POC 77ace9a): the P25 receiver that didn't open (air_begin), tried again every 50 ms, three times,
-	// only while the same channel is open and idle. air_stop cancels the tries
-	if (sm->p25_open_tries && sm->view.ch.mode == RADIO_MODE_P25 && now_ms - sm->p25_open_ms >= 50u &&
-	    sm->view.state == RS_IDLE && !sm->hotspot && !sm->ptt && !sm->standby && !BENCH_HELD(sm) && !air_running()) {
-		sm->p25_open_ms = now_ms;
-		sm->p25_open_tries--;
-		if (radio_p25_begin(&sm->view.ch, air_number(sm), p25_own_id(sm))) {
-			sm->p25_open_tries = 0;
-			radio_p25_poll(&sm->view.p25);
+	// sm00Z: a receiver that didn't open (air_opened), only while the same channel is open and idle. air_stop cancels it
+	if (sm->air_open_tries && air_mode(sm->view.ch.mode) && sm->board_mode == RADIO_MODE_DMR &&
+	    now_ms - sm->air_open_ms >= (sm->air_open_tries > 1 ? 50u : 1000u) && sm->view.state == RS_IDLE && !sm->hotspot &&
+	    !sm->ptt && !sm->standby && !BENCH_HELD(sm) && !air_running()) {
+		air_begin(sm);
+		if (sm->air_open_tries == 0)
 			changed(sm);
-		}
 	}
-#endif
 	if (air_running()) {
 		air_permit_poll(sm, now_ms);
 		air_tick(sm, now_ms);

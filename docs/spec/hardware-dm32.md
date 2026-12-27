@@ -721,10 +721,13 @@ like an AGC/gain table).
 48=BBBF (volume).
 
 **Enter FM**: 30=0000, 13=037E, 47=6042, 7E=302E, 2B=C000, 43=3028, 07=0470, 07=21CE, 51=0000, 3F=0000,
-37=1F0F, 30=0000, 30=BFF1, 47=6042, 48=BBBF.
+37=1F0F, 30=0000, 30=BFF1, 47=6042, 48=BBBF. The firmware adds 73=4692 (AFC off): with the AFC on, a CTCSS tone
+pulls the receiver's frequency on a long FM transmission. AM and DMR turn it on again (73=4682).
 
 **Enter DMR**: 47=0000, 30=0000, 30=0000, 13=037E, 47=0140, 48=BBBF, 7E=B03F, 2B=0700, 43=4048, 78=6968,
-30=0000, 32=0244, 37=1F1F, 30=0000, 30=BFF1, 47=0140, 3F=0000, C7=0140, 47=0140.
+30=0000, 32=0244, 37=1F1F, 30=0000, 30=BFF1, 47=0140, 3F=0000, C7=0140, 47=0140. The firmware writes 73=4682 and
+48=BBB8 instead of BBBF: a lower level into the modem, whose input a strong signal overloaded, with the HR_C7000's own
+AF gain set to match (`C7_AF_GAIN_A` in `radio_dm32.c`).
 
 ### 8.3 Frequency, band, state, bandwidth
 
@@ -1158,7 +1161,8 @@ RadioFoundry test radio.
 | 0x37 | 0x1D0F / 0x1D1F / 0x1F0F / 0x1F1F | 0x9D1F (bit 15 set) |
 | 0x30 into RX / TX | idle, then 0xBFF1 / 0xC1FE | idle, 0x0200, then 0xBFF1 / 0xC1FE |
 | 0x1A, 0x40 | band words (8.3) | 0x1A not written; 0x40 = 0x34F0, on FM transmit 0x3480 + the calibration byte |
-| DMR 0x47 / 0x48 | 0x0140 / 0xBBBF | 0x6943 / 0xB2FD; the DM-1801 Pro's 0x0140 / 0xB2F5 gave no DMR sync (user) |
+| DMR 0x47 / 0x48 | 0x0140 / 0xBBB8 | 0x6943 / 0xB2FF; the DM-1801 Pro's 0x0140 / 0xB2F5 gave no DMR sync (user) |
+| P25 and NXDN receive (`fd6818_set_air`) | as DMR | 0x48 = 0xB2F2, 0x13 = 0x03FF, 0x4F = 0x3630, 0x73 = 0x6691, 0x43 = 0x3028; the DMR words after it. From RadioFoundry, not checked on an sm00Z radio |
 | 0x50 around each switch to TX | not written | FM: 0xBB20 before, 0x3B20 after (user: after only); DMR burst: 0x3B18 after (user: 0x3B20) |
 | 0x2E / 0x2F at each receive tune | not written | 0x8608 / 0x1890 with CTCSS, 0x9608 / 0x9890 with DCS or none |
 | HR_C7000 RF_MODE bit 15 (RX IQ invert) | set | clear (user; set: DMR syncs but decodes nothing usable) |
@@ -1611,12 +1615,12 @@ calibration (modem-hrc7000.md 10.4).
 240-270 MHz is available for reception with either setting of **Tools > RX past bands**. For example, an FM memory
 written by the CPS at 255.550 MHz can be recalled from its zone with extended RX off. This range has no TX band entry.
 
-16-65, 174-400 and 480-1120 MHz are receive-only ranges while **Tools > RX past bands** is On
+16-65, 174-400, 480-628 and 761-880 MHz are receive-only ranges while **Tools > RX past bands** is On
 ([radio-features.md](radio-features.md) 6.2). The option is Off on first start and after a factory reset. The saved
 choice survives a restart. The 222-225 MHz band falls inside 174-400 MHz. Enter `222500` in the VFO for 222.500 MHz.
-Receiver sensitivity in this band has yet to be measured. Through 740 MHz the ranges follow the FD6818 band table
-(8.3). The 740-1120 MHz extension is experimental and reuses the top band-select words, whose row also ends at
-1120 MHz in the related FD6818SH driver. Sensitivity, synthesizer lock and reception above 740 MHz have yet to be
-measured on a DM-32UV.
+RadioFoundry measured both ends of the gap and the upper end through a cable on a radio with set-up A: the synthesizer
+locks up to 629.75 MHz and again from 759 to 760.3 MHz, never between, and 880 MHz is the last frequency that reaches
+12 dB SINAD. From 761 MHz up 0x13 = 0x03FF (full gain) hears FM 2.6 to 5.9 dB better than 0x037E, which stays below it.
+Set-up B locks up to 585 MHz and from 738.25 MHz: on such a radio 585-628 MHz stays deaf.
 
-The VFO accepts nine digits above 1 GHz (`112000000` = 1120.00000 MHz); existing entries of up to eight digits keep their 3+5 MHz/decimal meaning. Channel records hold a GHz frequency too, the top nibble of the frequency word a 0xA/0xB marker over seven BCD digits rather than eight (`open-firmware-cps.md` 7.3.3): a build without it reads the record as malformed and skips the channel instead of tuning another frequency. Every mode receives there; PTT remains denied throughout every receive-only extension.
+The VFO accepts nine digits above 1 GHz, which no band here holds any more; existing entries of up to eight digits keep their 3+5 MHz/decimal meaning. Channel records hold a GHz frequency too, the top nibble of the frequency word a 0xA/0xB marker over seven BCD digits rather than eight (`open-firmware-cps.md` 7.3.3): a build without it reads the record as malformed and skips the channel instead of tuning another frequency. Every mode receives there; PTT remains denied throughout every receive-only extension.

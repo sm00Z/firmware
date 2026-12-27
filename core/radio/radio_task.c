@@ -67,7 +67,8 @@ static bool monitor_start_pending;	// both under view_lock
 static radio_settings_t shared_settings;	// the published copy, under view_lock
 // Settings generations, under view_lock: radio_set_settings counts sent, the radio task notes the one it copied
 // (taken) and publish() the one shared_settings now holds (published). While published lags sent, the last sent
-// settings are the ones in force soon, so radio_get_settings answers with them
+// settings are the ones in force soon, so radio_get_settings answers with them. While taken lags sent, the radio task has
+// settings to take in: it looks on every pass, so a full request queue can't lose them (sm00Z, RadioFoundry 9f958c4c)
 static uint32_t settings_sent, settings_taken, settings_published;
 static radio_view_t shared_view;	// the published copy, under view_lock
 #if CONFIG_CW
@@ -195,6 +196,19 @@ static void publish(void)
 }
 
 
+static void apply_pending_settings(void)
+{
+	if (settings_taken == settings_sent) {
+		return;	// none, or taken in already
+	}
+	radio_settings_t set;
+	xSemaphoreTake(view_lock, portMAX_DELAY);
+	set = pending_settings;
+	settings_taken = settings_sent;
+	xSemaphoreGive(view_lock);
+	radio_sm_set_settings(&sm, &set, hal_millis());
+}
+
 static void radio_task(void *arg)
 {
 	(void)arg;
@@ -264,17 +278,13 @@ static void radio_task(void *arg)
 					}
 #endif
 				} else if (req.type == RREQ_SETTINGS) {
-					radio_settings_t set;
-					xSemaphoreTake(view_lock, portMAX_DELAY);
-					set = pending_settings;
-					settings_taken = settings_sent;
-					xSemaphoreGive(view_lock);
-					radio_sm_set_settings(&sm, &set, hal_millis());
+					apply_pending_settings();
 				} else {
 					radio_sm_request(&sm, &req, hal_millis());
 				}
 			} while (xQueueReceive(requests, &req, 0) == pdTRUE);
 		}
+		apply_pending_settings();	// sent while the queue had no room for the request
 		TickType_t now = xTaskGetTickCount();
 		if (woken || (int32_t)(now - next_tick) >= 0) {
 			radio_sm_tick(&sm, hal_millis());
@@ -761,7 +771,12 @@ void radio_set_settings(const radio_settings_t *s)
 	pending_settings = *s;
 	settings_sent++;
 	xSemaphoreGive(view_lock);
-	post(RREQ_SETTINGS, 0, pdMS_TO_TICKS(50));
+	if (requests != NULL) {
+		// Keeps their place among the requests. Not send(): with no room nothing is lost, the task takes them in after
+		// the requests already waiting
+		radio_req_t req = { .type = RREQ_SETTINGS };
+		(void)xQueueSend(requests, &req, 0);
+	}
 }
 
 void radio_get_settings(radio_settings_t *s)

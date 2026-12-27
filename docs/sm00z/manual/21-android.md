@@ -84,11 +84,9 @@ The first time, the start page asks whether the app may look for new versions. A
 - If a version turns out to have a serious fault, it is withdrawn, and the app warns you.
 - No account or sign-in is needed.
 
-This is switched off until sm00Z is public. Until then, install a newer version from its file.
-
 ## What's new
 
-The first time you open the app, and after each update, a page shows what sm00Z can do or what changed. **Got It** closes it. To see it again, tap
+The first time you open the app, and after each update, a page shows what sm00Z can do or what changed. A button leads from one list to the other. **Got It** closes it. To see it again, tap
 **More**, then **What's new**.
 
 ## What it can't do

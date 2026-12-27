@@ -35,6 +35,9 @@ typedef struct {
 	// The air interface provider (hrc_air) has been checked on air on this board, receive and transmit: its fits lose
 	// AIR_FIT_UNTESTED
 	bool air_verified;
+	// Optional (task level): a session of the modes the MCU decodes (hrc_air) opened, or it closes: the RF chip's receive
+	// words for them
+	void (*rx_session)(bool open);
 } hrc_dmr_board_t;
 
 #if CONFIG_DMR

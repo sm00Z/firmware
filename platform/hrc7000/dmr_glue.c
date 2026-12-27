@@ -600,6 +600,9 @@ HRC_FLASHFUNC static bool air_open(const air_profile_t *p, air_event_cb_t cb, vo
 		air_give();
 		return false;
 	}
+	if (brd != NULL && brd->rx_session != NULL) {
+		brd->rx_session(true);
+	}
 	air_on = true;
 	unlock(NULL);
 	return true;
@@ -612,6 +615,9 @@ HRC_FLASHFUNC static void air_close(void)
 	}
 	lock(NULL);
 	hrc7000_air_close(AIR, active);
+	if (brd != NULL && brd->rx_session != NULL) {
+		brd->rx_session(false);
+	}
 	air_cb = NULL;
 	air_give();
 }
@@ -808,6 +814,7 @@ HRC_FLASHFUNC bool hrc_dmr_stats_line(uint8_t i, char *buf, uint8_t len)
 		put_kv(&o, "/", m.rx_lost);
 		put_kv(&o, "/", m.rx_stale);
 		put_kv(&o, " h", m.rx_holds);
+		put_kv(&o, " pr", m.rx_call_resets);
 		put_kv(&o, " st", m.stalls);
 		break;
 	case 5:		// last burst: CC, TS; raw RX_TYPE_INFO

@@ -30,7 +30,7 @@
 #define P25_FOLLOW_QUICK_MS	160
 #define P25_FOLLOW_QUICK_DBM	(-112)
 #define P25_FOLLOW_ID_MS	4000	// ... with signaling but not yet the system's identity
-#define P25_FOLLOW_CC_LOST_MS	1000	// nothing decoded on the control channel held: hunt again
+#define P25_FOLLOW_CC_LOST_MS	3000	// nothing decoded on the control channel held: hunt again (RadioFoundry 34c479f2; was 1 s)
 #define P25_FOLLOW_BACKOFF_MS	2000	// after a pass with no control channel, the wait on the first, doubled each pass
 #define P25_FOLLOW_BACKOFF_MAX	30000
 #define P25_FOLLOW_REGROUP_MS	20000	// sm00Z (RadioFoundry d290b8a5): a patch not announced again for this long ends

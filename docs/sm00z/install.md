@@ -35,7 +35,7 @@ The factory calibration and the bootloader are never changed by an installation 
 
 *When: before anything else. It takes up to about 25 minutes, and you don't have to watch it.*
 
-1. Run **sm00Z-CPS-Scanner-Setup-3.6.9.exe** to install sm00Z CPS. Or unzip **sm00Z-CPS-Scanner-Portable-3.6.9.zip** and run
+1. Run **sm00Z-CPS-Scanner-Setup-3.6.10.exe** to install sm00Z CPS. Or unzip **sm00Z-CPS-Scanner-Portable-3.6.10.zip** and run
    **sm00Z CPS - Scanner Version.exe** in it: that needs no installing. If Windows warns about an unknown publisher, click **More info**, then **Run anyway**.
 2. Click **Recovery** at the top. (Is it missing? Then an older version is still open: close it.)
 3. Click **Connect the radio**. Turn the radio **off**, connect the cable, and click **The radio is off and plugged in**.
@@ -50,7 +50,7 @@ today's radio, and it may be the only copy of this radio's factory calibration.
 
 ### 2. Check the program's version
 
-The bottom of its **Home**, **Flasher** and **Codeplug editor** pages must say **sm00Z-v3.6.9**: that's the firmware it holds.
+The bottom of its **Home**, **Flasher** and **Codeplug editor** pages must say **sm00Z-v3.6.10**: that's the firmware it holds.
 
 ---
 
@@ -61,7 +61,7 @@ The bottom of its **Home**, **Flasher** and **Codeplug editor** pages must say *
 1. **Back up.** Do [step 1](#1-make-a-full-backup) above. For a radio that has never run sm00Z this matters most: the backup
    is how you get the original firmware back.
 2. **Check the program.** It is open from step 1. Do [step 2](#2-check-the-programs-version) above.
-3. **Choose the firmware.** Click **Flasher**, **Install**, **Baofeng DM-32UV**. Check that the menu says **sm00Z v3.6.9: this
+3. **Choose the firmware.** Click **Flasher**, **Install**, **Baofeng DM-32UV**. Check that the menu says **sm00Z v3.6.10: this
    editor's firmware (default)**, then click **Next**.
 4. **Connect.** Click **Choose Cable** and pick the cable if a list opens. Turn the radio **off** and click **Radio Is Off**.
    Then turn it **on** without holding any key. The screen stays dark and the light on top blinks yellow.
@@ -82,8 +82,8 @@ The bottom of its **Home**, **Flasher** and **Codeplug editor** pages must say *
 1. On the radio, choose an **FM channel**. Stop any scan, and turn dual watch off.
 2. In sm00Z CPS click **Flasher**, then **Update**, then **Connect**. If a list of ports appears, choose the radio's.
 3. Check two things before you go on:
-   - the **Firmware** line shows **→ sm00Z v3.6.9**
-   - the menu says **sm00Z v3.6.9: this editor's firmware (default)**, with a green box under it
+   - the **Firmware** line shows **→ sm00Z v3.6.10**
+   - the menu says **sm00Z v3.6.10: this editor's firmware (default)**, with a green box under it
 4. Click **Update**. You can leave "Save a backup first" alone: you made one in step 1.
 5. The radio restarts, and the page says it doesn't respond over the cable yet. That's normal on this radio: turn it
    **off and on**, wait for its Home screen, then click **Check Again**.
@@ -102,7 +102,7 @@ codeplug where it is.
 
 | Do this | You should see |
 |---|---|
-| **OK**, **7** Settings, **8** My radio, **About** | sm00Z v3.6.9 |
+| **OK**, **7** Settings, **8** My radio, **About** | sm00Z v3.6.10 |
 | Turn the channel knob, change the zone | your channels and zones |
 | Choose a trunked channel and wait | a **SITE** number within about 10 seconds |
 | Listen to one or two calls, then **OK**, **6** Tools, **3** Recordings | those calls. **OK** plays one |

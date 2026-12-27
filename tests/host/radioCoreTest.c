@@ -2933,6 +2933,36 @@ static void test_vfo_copy_dmr(void)
 }
 #endif
 
+// A DMR channel or VFO that holds 25 kHz still gets the 12.5 kHz filter (RadioFoundry 82d657e1)
+static void test_dmr_narrow_filter(void)
+{
+	setup_codeplug();
+	chans[4].bw = RADIO_BW_25K;
+	codec_present = true;
+	start();
+	req(RREQ_ZONE_POS, 3);		// channel 4: DMR
+	run(50);
+	CHECK(sm.view.ch.mode == RADIO_MODE_DMR && sm.view.ch.bw == RADIO_BW_25K && hw.rx_bw == RADIO_BW_12K5);
+#if CONFIG_VFO
+	// The VFO at 25 kHz in FM, then DMR on the same frequency, then FM again
+	req(RREQ_VFO_SET, 446000000);
+	req(RREQ_BANDWIDTH, RADIO_BW_25K);
+	run(50);
+	CHECK(sm.view.ch.mode == RADIO_MODE_FM && hw.rx_bw == RADIO_BW_25K);
+	req(RREQ_MODE, RADIO_MODE_DMR);
+	run(50);
+	CHECK(sm.view.ch.mode == RADIO_MODE_DMR && sm.view.ch.bw == RADIO_BW_25K && hw.rx_bw == RADIO_BW_12K5);
+	req(RREQ_MODE, RADIO_MODE_FM);
+	run(50);
+	CHECK(sm.view.ch.mode == RADIO_MODE_FM && hw.rx_bw == RADIO_BW_25K);
+	req(RREQ_BANDWIDTH, RADIO_BW_12K5);
+	req(RREQ_VFO, 0);
+	settings_defaults(settings_begin());
+	settings_end(now);
+#endif
+	setup_codeplug();
+}
+
 static void test_dmr_denied(void)
 {
 	// Polite access: a call on our slot and color code refuses PTT, and the arming is released
@@ -7717,13 +7747,22 @@ static void test_p25_denied(void)
 	// channel left cancels the tries
 	run(160);
 	CHECK(radio_p25_running() && fair[0].open && !hw.keyed);
+	// Busy for longer than the fast tries: once a second after them (RadioFoundry 3df5b516)
+	air_nofit = true;
+	req(RREQ_CH_STEP, 1);
+	req(RREQ_CH_STEP, -1);
+	run(600);
+	CHECK(!radio_p25_running());
+	air_nofit = false;
+	run(1100);
+	CHECK(radio_p25_running() && fair[0].open && !hw.keyed);
 	air_nofit = true;
 	req(RREQ_ZONE_POS, 0);
 	req(RREQ_ZONE_POS, 2);
 	CHECK(!radio_p25_running());
 	req(RREQ_ZONE_POS, 0);
 	air_nofit = false;
-	run(160);
+	run(1200);
 	CHECK(!radio_p25_running() && !fair[0].open);
 	req(RREQ_ZONE_POS, 2);
 	CHECK(radio_p25_running());
@@ -14281,6 +14320,7 @@ int main(int argc, char **argv)
 #endif
 	test_vfo_copy();
 	test_vfo_copy_dmr();
+	test_dmr_narrow_filter();
 	test_dmr_denied();
 	test_dmr_wake_leds();
 	test_dmr_voice_features();

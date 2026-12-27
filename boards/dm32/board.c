@@ -50,7 +50,10 @@ static const band_t bands[] = {
 	// Receive only past the rated bands, while the user turns it on: the FD6818 band table (hardware-dm32.md 8.3). Keep these last
 	{ 16000000, 65000000, false },
 	{ 174000000, 400000000, false },
-	{ 480000000, 1120000000, false },	// 740-1120 MHz: experimental top-band RX; no sensitivity or lock validated
+	// The synthesizer doesn't lock between the two, and nothing is heard above 880 MHz (measured by RadioFoundry,
+	// 1994193a and 0a3e1353, on the classic RF section)
+	{ 480000000, 628000000, false },
+	{ 761000000, 880000000, false },
 #endif
 };
 
@@ -105,7 +108,7 @@ const board_t board = {
 	.nfm_rx_band = &bands[LOW_NFM_BAND],
 #endif
 #if CONFIG_RX_EXT
-	.rx_ext_count = 3,
+	.rx_ext_count = 4,
 	.rx_ext_on = &rx_ext_on,
 #endif
 	.power_count = sizeof(power_names) / sizeof(power_names[0]),

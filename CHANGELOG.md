@@ -6,6 +6,23 @@
 What changed in each version of the sm00Z firmware, sm00Z CPS, sm00Z Rescue and the Android app, newest first. v3.6.9 is the first public version. The versions before
 it were private, and their files are not published.
 
+## v3.6.10 (2026-12-27)
+
+Better reception. The fixes come from RadioFoundry, the project sm00Z is built on.
+
+- FM: on a channel with a tone, long transmissions no longer pull the receiver off frequency.
+- DMR: strong signals no longer overload the receiver.
+- P25 and NXDN: the start of a weak or disturbed call is found more often.
+- P25 trunking: a dropout of up to 3 seconds no longer makes the radio search for the control channel. It was 1 second.
+- DMR: a call that follows one cut off in the middle is no longer missed.
+- DMR: a channel saved with the wide 25 kHz filter now works, and a disturbed call no longer raises a false emergency alert.
+- P25 and NXDN: a channel that did not open at once is tried again every second.
+- DMR Tier III: the radio remembers 16 neighbor sites. It was 4.
+- RX past bands: the radio refuses what it cannot receive, 628 to 761 MHz and above 880 MHz. From 761 MHz up it hears better.
+- Radios with the newer receiver chip: better P25 and NXDN reception. This was not tested on such a radio.
+- A setting changed while the radio is very busy is no longer lost.
+- sm00Z CPS and the app: What's new shows everything sm00Z can do on a first visit, and what changed after an update.
+
 ## v3.6.9 (2026-12-26)
 
 The first public version: firmware, sm00Z CPS, sm00Z Rescue and the Android app. Earlier versions were private.

@@ -72,11 +72,11 @@ The flag at the top right switches between English and 11 other languages. No na
 
 ## Which version you have
 
-The window's title and the last line of every page say it, such as **v3.6.9**. A test build has a build number, a release has none. The Android app shows the same number in **More**.
+The window's title and the last line of every page say it, such as **v3.6.10**. A test build has a build number, a release has none. The Android app shows the same number in **More**.
 
 ## What's new
 
-After the first installation a window lists what sm00Z can do. After an update it lists what changed. It opens once by itself. To see it again,
+After the first installation a window lists what sm00Z can do. After an update it lists what changed. A button leads from one list to the other. It opens once by itself. To see it again,
 click **What's new** in the menu at the top. An open codeplug stays open.
 
 ## New versions of sm00Z CPS
@@ -88,4 +88,4 @@ The first time, sm00Z CPS asks whether it may look for new versions.
 - **When a new version is out**, a blue notice opens the download page for you. The program downloads and installs nothing itself. The newest radio firmware comes with it.
 - **If your version was withdrawn** because of a serious fault, a red notice says so. Don't write to a radio with it.
 
-**Check now**, **Turn on** and **Turn off** are at the bottom of every page. This is switched off until sm00Z is public. sm00Z Rescue on its own never looks.
+**Check now**, **Turn on** and **Turn off** are at the bottom of every page. sm00Z Rescue on its own never looks.

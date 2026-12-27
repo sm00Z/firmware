@@ -49,7 +49,14 @@ typedef struct {
 	// Band words for a frequency in 10 Hz units: *r1a == 0 leaves 0x1A alone; false writes neither
 	bool (*band_words)(uint32_t freq_10hz, uint16_t *r1a, uint16_t *r40);
 	// AM audio gain in 0x48 where the board's own AM set-up documents it; 0 keeps the variant's FM word
+	// Receive gain (0x13) from gain_hi_mhz up, where the receiver's own noise rules, and below it; 0 MHz: the tables' word
+	uint16_t gain_hi_mhz, gain_hi, gain_lo;
 	uint16_t am_af_gain;
+	// sm00Z (RadioFoundry 3c1b63d7): receive in a P25 or NXDN session (fd6818_set_air): 0x43, 0 = bw_dmr, the words that
+	// replace the DMR table's while it lasts, and the same registers' words after it (not 0x30 or 0x43). NULL: none
+	uint16_t bw_air;
+	const fd6818_regval_t *air_on, *air_off;
+	uint16_t air_n;
 } fd6818_variant_t;
 
 extern const fd6818_variant_t fd6818_variant_default;
@@ -66,6 +73,9 @@ typedef struct {
 	uint16_t prev;
 } fd6818_agc_t;
 
+// The digital mode's receive set-up: DMR's own, or a session of the modes the MCU decodes
+typedef enum { FD6818_AIR_OFF, FD6818_AIR_ON } fd6818_air_t;
+
 typedef struct {
 	rfbus_t *bus;
 	const fd6818_variant_t *variant;
@@ -73,10 +83,15 @@ typedef struct {
 	uint16_t bw_reg;	// last 0x43 value
 	uint16_t state;		// last 0x30 value
 #if CONFIG_AM_RX
-	bool am;		// the AM set-up is on (fd6818_set_am)
+	bool am : 1;		// the AM set-up is on (fd6818_set_am)
+	uint8_t air : 2;	// fd6818_air_t: the air words are written
+	uint8_t air_open : 2;	// the board's: the session open, kept while the radio is out of DMR mode
 	uint8_t am_noise_off;	// fd6818_am_noise's offset, from the variant's 0x4F
 	uint16_t r13, r48, r4a;	// 0x13, 0x48 and 0x4A as they were before AM, written back when AM ends
 	fd6818_agc_t agc;
+#else
+	uint8_t air : 2;
+	uint8_t air_open : 2;
 #endif
 } fd6818_t;
 
@@ -102,6 +117,8 @@ typedef struct {
 #define FD6818_REG_NOISE	0x65
 #define FD6818_REG_RSSI		0x67
 #define FD6818_REG_TONE1	0x71
+#define FD6818_REG_AFC		0x73
+#define FD6818_AFC_OFF		0x0010u	// 0x73 bit 4: the AFC off
 
 // 0x30 states: always through idle between RX and TX (8.3). RX and TX are requests to fd6818_set_state: the variant's
 // sequence ends in these words but may write more before them. dev->state holds the last word written
@@ -198,6 +215,10 @@ void fd6818_set_mode(fd6818_t *dev, fd6818_mode_t mode);
 // Mute (0x30 = idle), band select, frequency (8.3 order). The state stays idle: set_state next
 void fd6818_set_freq(fd6818_t *dev, uint32_t hz);
 void fd6818_set_bandwidth(fd6818_t *dev, uint16_t bw_reg);
+// A P25 or NXDN session on the DMR set-up: the variant's air words for its time, the DMR words back after it, and the
+// filter to write to 0x43 for either. fd6818_set_mode ends it first
+void fd6818_set_air(fd6818_t *dev, fd6818_air_t air);
+uint16_t fd6818_dmr_bw(const fd6818_t *dev);
 void fd6818_set_state(fd6818_t *dev, uint16_t state);
 // Polls 0x0C bit 9 for up to timeout_ms after a tune; true once the synthesizer is locked (FD6818_LOCK_READS reads
 // in a row, 1 ms apart)
