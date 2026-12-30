@@ -5,6 +5,8 @@
 
 #include <string.h>
 
+#if CONFIG_DSTAR
+
 // Parameter block: URCALL, RPT1 and RPT2, each eight ASCII characters. An empty block is the original simplex format.
 enum { CALL_LEN = DSTAR_CALL_CHARS, ROUTE_LEN = DSTAR_ROUTE_BYTES };
 
@@ -126,3 +128,4 @@ bool dstar_channel_save(uint16_t number, uint16_t from, const channel_t *channel
 	return codeplug_tag_rewrite(number, stored.name, &tag, packed, len) ||
 	       codeplug_tag_write(number, stored.name, &tag, packed, len);
 }
+#endif

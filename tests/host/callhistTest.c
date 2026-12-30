@@ -5,7 +5,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "storage/callhist.c"
+#include "storage/callhist.h"
+#include "storage/storage.h"
+#include "board.h"
 #include "sim/sim_flash.h"
 
 static int failures;
@@ -18,6 +20,8 @@ void storage_quick_unlock(void) {}
 
 #define AT	0x20000u
 #define SECTORS	4u
+#define PER	128u		// entries of a sector
+#define AHEAD	(PER / 2u)
 #define SLOTS	(SECTORS * PER)
 static const hal_flash_map_t map = { .settings_addr = 0, .settings_size = 0x8000u, .journal_addr = 0x8000u, .openfw_eeprom = 0x10000u,
 	.openfw_flash = 0x10000u, .openfw_end = 0x20000u, .history_addr = AT, .history_size = SECTORS * 4096u };

@@ -25,6 +25,7 @@ uint32_t dm32_input_ptt_ignored(void);
 uint32_t dm32_input_ptt_noise(void);	// N2UGS: held presses ended by noise on the shared line
 bool dm32_radio_transmitting(void);	// the radio is keyed (the shared PTT line's gate)
 extern const hal_radio_t dm32_radio;
+extern const hal_audio_t dm32_audio;	// radio_dm32.c: the PCM audio, with the amplifier held on after a beep
 // The debug link's CHIP_REG for the FD6818 (board.chip_reg)
 bool dm32_chip_reg(uint8_t chip, uint8_t page, uint8_t reg, uint32_t *val, bool write);
 extern const hal_power_t dm32_power;
@@ -61,4 +62,9 @@ void dm32_radio_diag(dm32_radio_diag_t *d);
 bool dm32_diag_line(uint8_t i, char *buf, uint8_t len);
 void dm32_diag_reset(void);
 
+#include "config.h"
+#if CONFIG_AIR
+#include "hal_baseband.h"
+extern const hal_baseband_t dm32_copy;	// radio_dm32.c: the receive copy with its measured inverse (board.baseband)
+#endif
 #endif

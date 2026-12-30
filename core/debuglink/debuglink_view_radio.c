@@ -56,7 +56,7 @@ void debuglink_view_audio(dl_text_t *t)
 #if CONFIG_BEEP
 	beep_stats_t b;
 	beep_get_stats(&b);
-	dl_text(t, "beep.shared=%u\nbeep.leads=%u\nbeep.warm=%u\nbeep.warms=%u\n", (unsigned)b.shared, (unsigned)b.leads,
+	dl_text(t, "beep.\1shared=%u\nleads=%u\nwarm=%u\nwarms=%u\n", (unsigned)b.shared, (unsigned)b.leads,
 		beep_warm_on(), (unsigned)b.warms);
 	radio_settings_t rs;	// the features section is full: the Sound tones' switches go here
 	radio_get_settings(&rs);
@@ -66,7 +66,7 @@ void debuglink_view_audio(dl_text_t *t)
 	if (a != NULL && a->stream_stats != NULL) {
 		audio_stream_stats_t s;
 		a->stream_stats(&s);
-		dl_text(t, "audio.blocks=%u\naudio.late=%u\naudio.dropped=%u\n", (unsigned)s.blocks, (unsigned)s.late,
+		dl_text(t, "audio.\1blocks=%u\nlate=%u\ndropped=%u\n", (unsigned)s.blocks, (unsigned)s.late,
 			(unsigned)s.dropped);
 	}
 	(void)t;
@@ -153,7 +153,7 @@ void debuglink_view_radio(const radio_view_t *v, dl_text_t *t)
 	}
 	// receivers: what the radio has; both: the second receiver has the channel not selected now (dual.at is then the
 	// main receiver's, always the selected one)
-	dl_text(t, "dual.built=%u\ndual.sel=%c\ndual.at=%c\ndual.receivers=%u\ndual.both=%u\n", CONFIG_DUAL_WATCH,
+	dl_text(t, "dual.\1built=%u\nsel=%c\nat=%c\nreceivers=%u\nboth=%u\n", CONFIG_DUAL_WATCH,
 		on ? 'a' + sel : '-', on ? 'a' + at : '-', board.rx2 != NULL ? 2u : 1u, on && v->rx2);
 	// busy: the channels a look in the wait after a call found a signal on (bit 0 A, bit 1 B)
 	dl_text(t, "dual.busy=%u\ndual.stops=%u\n", v->dual_busy, v->dual_stops);
@@ -189,35 +189,35 @@ void debuglink_view_radio(const radio_view_t *v, dl_text_t *t)
 		dl_text(t, "battery=%s\nbattery_pct=%u\nbattery_mv=%u\npower_off=%u\n",
 			board_has_battery() ? word(v->battery, batt, 3) : "none", v->battery_pct, v->battery_mv, v->power_off);
 	static const char *const vsrc[] = { "none", "knob", "soft", "override", "hold" };
-	dl_text(t, "volume.soft=%u\nvolume.sent=%d\nvolume.src=%s\nvolume.max=%u\nvolume.step=%u\nvolume.override=%d\n",
+	dl_text(t, "volume.\1soft=%u\nsent=%d\nsrc=%s\nmax=%u\nstep=%u\noverride=%d\n",
 		radio_volume_soft(), v->volume, word(v->volume_src, vsrc, 5), RADIO_VOLUME_MAX, v->volume_step, v->volume_override);
 #if CONFIG_BEEP
 	beep_stats_t b;
 	beep_get_stats(&b);
-	dl_text(t, "beep.built=1\nbeep.played=%u\nbeep.no_stream=%u\nbeep.blocks=%u\nbeep.stalls=%u\nbeep.busy=%u\n",
+	dl_text(t, "beep.\1built=1\nplayed=%u\nno_stream=%u\nblocks=%u\nstalls=%u\nbusy=%u\n",
 		(unsigned)b.played, (unsigned)b.no_stream, (unsigned)b.blocks, (unsigned)b.stalls, beep_busy());
 #else
 	dl_text(t, "beep.built=0\n");
 #endif
 #if CONFIG_VIBRATE
-	dl_text(t, "vibe.built=1\nvibe.motor=%u\nvibe.played=%u\nvibe.busy=%u\n",
+	dl_text(t, "vibe.\1built=1\nmotor=%u\nplayed=%u\nbusy=%u\n",
 		board.power != NULL && board.power->vibrate != NULL, (unsigned)vibe_played(), vibe_busy());
 #else
 	dl_text(t, "vibe.built=0\n");
 #endif
 	radio_get_settings(&s);
-	dl_text(t, "set.tot_s=%u\nset.tot_warn_s=%u\nset.bcl=%s\nset.roger_beep=%u\nset.tx_inhibit=%u\n", s.tot_s,
+	dl_text(t, "set.\1tot_s=%u\ntot_warn_s=%u\nbcl=%s\nroger_beep=%u\ntx_inhibit=%u\n", s.tot_s,
 		s.tot_warn_s, word(s.bcl, bcls, 3), s.roger_beep, s.tx_inhibit);
-	dl_text(t, "set.scan_resume=%s\nset.scan_hold_s=%u\nset.scan_delay_ms=%u\nset.scan_dwell_ms=%u\n",
+	dl_text(t, "set.scan_\1resume=%s\nhold_s=%u\ndelay_ms=%u\ndwell_ms=%u\n",
 		word(s.scan_resume, resumes, 3), s.scan_hold_s, s.scan_delay_ms, s.scan_dwell_ms);
-	dl_text(t, "set.scan_priority=%u\nset.beep_level=%u\nset.key_beep=%u\nset.dual_delay_ms=%u\n", s.scan_priority,
+	dl_text(t, "set.\1scan_priority=%u\nbeep_level=%u\nkey_beep=%u\ndual_delay_ms=%u\n", s.scan_priority,
 		s.beep_level, s.key_beep, s.dual_delay_ms);
-	dl_text(t, "set.vox=%s\nset.vox_level=%u\nset.vox_tail_ms=%u\n", word(s.vox, voxes, 3), s.vox_level,
+	dl_text(t, "set.\1vox=%s\nvox_level=%u\nvox_tail_ms=%u\n", word(s.vox, voxes, 3), s.vox_level,
 		s.vox_tail_ms);
-	dl_text(t, "set.rx_save=%u\nset.rx_save_idle_s=%u\nset.battery_off_s=%u\n", s.rx_save, s.rx_save_idle_s,
+	dl_text(t, "set.\1rx_save=%u\nrx_save_idle_s=%u\nbattery_off_s=%u\n", s.rx_save, s.rx_save_idle_s,
 		s.battery_off_s);
 	// The step in effect (the UI's setting or the SETTING op's) and whether the board's audio path takes it
-	dl_text(t, "set.mic_gain=%u\nset.mic_gain_board=%u\n", radio_mic_gain(), mic_gain_on_board());
+	dl_text(t, "set.mic_\1gain=%u\ngain_board=%u\n", radio_mic_gain(), mic_gain_on_board());
 	if (s.reply_s <= 30) {
 		dl_text(t, "set.reply_s=%u\n", s.reply_s);
 	} else {
@@ -232,7 +232,7 @@ void debuglink_view_keys(dl_text_t *t)
 		uint16_t slots[CODEPLUG_QUICK_KEYS];
 		(void)codeplug_quick_keys(slots);
 		// The saved assignment lets HIL restore the key through Settings after exercising its physical bit.
-		dl_text(t, "key.first.bit=%u\nkey.first.press=%u\n", board.side_keys[0], keyassign_get(slots, 0, false));
+		dl_text(t, "key.first.\1bit=%u\npress=%u\n", board.side_keys[0], keyassign_get(slots, 0, false));
 	}
 #else
 	(void)t;
@@ -398,7 +398,7 @@ uint8_t debuglink_radio_feature_op(uint8_t op, const uint8_t *a, uint16_t len)
 		}
 #if CONFIG_DMR || CONFIG_P25
 		if ((a[0] == RADIO_MODE_DMR && !CONFIG_DMR) || (a[0] == RADIO_MODE_P25 && !CONFIG_P25) ||
-		    (a[0] == RADIO_MODE_NXDN && !CONFIG_NXDN) || a[0] == RADIO_MODE_RETIRED_4 ||
+		    (a[0] == RADIO_MODE_NXDN && !CONFIG_NXDN) || (a[0] == RADIO_MODE_YSF && !CONFIG_YSF) ||
 		    (a[0] == RADIO_MODE_M17 && !CONFIG_M17) ||
 		    ((a[1] != 0xFF || a[2] != 0) && !CONFIG_DMR)) {
 			return DL_ST_UNAVAILABLE;

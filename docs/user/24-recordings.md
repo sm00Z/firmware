@@ -3,7 +3,7 @@
 # Recordings and the Call Log
 
 A radio with **Tools > Recordings** keeps the P25 and DMR calls it plays, also while it is off. Each transmission is one
-recording. FM, AM, NXDN and encrypted calls aren't recorded.
+recording. FM and AM channels you mark can be recorded too. NXDN and encrypted calls aren't.
 
 ## Which calls
 
@@ -25,6 +25,28 @@ To choose talk groups for Manual:
 
 When the space is full, the oldest calls are recorded over. Priority 1 calls stay longer. Locked calls stay until you unlock or
 delete them; they can take up to half the space.
+
+## FM and AM channels (experimental)
+
+Two things turn it on:
+
+1. **Settings > Talk & listen > Space for FM/AM**: the part of the recordings' space these channels have, from 0 % (off) to 100 %.
+2. **Record its calls** in the settings of each FM or AM channel you want (**OK**, **5**, then **OK** on the channel). In the editor it
+   is a box in the channel's form.
+
+| | |
+|---|---|
+| Recorded | what is heard while the squelch is open. A pause of up to a second is left out, and a recording is 5 minutes at most |
+| Which channels | only the marked ones, whatever Record calls says, unless it is Off |
+| Full | the oldest FM and AM recordings go. They never take the place of P25 and DMR calls, nor the other way around |
+| 100 % | P25 and DMR calls are no longer recorded |
+| Sound | understandable, not as clear as live: the radio codes it as P25 does voice. Music and tones suffer |
+
+Changing the space takes effect after 3 seconds. The recordings in the part that changes sides are lost, locked ones too. Save the
+ones you need on the computer first.
+
+A call on the channel stops a recording being played there. An FM or AM channel isn't recorded in the VFO, and these calls aren't in
+the call log.
 
 ## Playing them on the radio
 

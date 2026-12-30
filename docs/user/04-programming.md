@@ -178,7 +178,7 @@ transmit.
 | Control channel NAC | Blank: any |
 | Control channels | RX in MHz, tried top to bottom. TX, identifier and channel number can stay 0 when the control channel announces them |
 | Skip encrypted calls | Don't follow a grant for an encrypted call |
-| Hold after a call | Seconds on the voice channel after a call ends. 0: back to the control channel at once |
+| Hold after a call | Seconds the radio waits for a reply after a call's last voice. Calls to other talk groups are not followed meanwhile, except a higher priority's. The radio always waits up to 2.5 seconds while the system keeps the channel. With **Follow every group of the system** on, 0 returns to the control channel sooner, so a reply can be missed |
 | Use only the channel plan entered here (sites and roaming) | Ignore the plan the control channel sends |
 | Change site below (sites and roaming) | Under this level a listen-only channel looks for a stronger site sooner. 0 is -95 dBm; above 0 the radio never changes site by level |
 

@@ -5,144 +5,18 @@
 // offset and noise. It checks the symbols and soft values that come out, the times on them, that a whole P25 call
 // decodes through the framer behind it, that noise makes no sync, and
 // what a hole in the samples does.
+#include <complex.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "air/air_softmodem.h"
-#include "air/air_syms.h"
+#include "airModel.h"
+#include "radio/tones.h"
 #include "p25/p25.h"
 
 static int failures, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { failures++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
-
-static uint32_t rng_state = 0xC0FFEE;
-static uint32_t rng(void)
-{
-	rng_state ^= rng_state << 13;
-	rng_state ^= rng_state >> 17;
-	rng_state ^= rng_state << 5;
-	return rng_state;
-}
-
-static double gauss(void)
-{
-	double u = (rng() % 1000000 + 1) / 1000001.0, v = (rng() % 1000000) / 1000000.0;
-
-	return sqrt(-2 * log(u)) * cos(2 * M_PI * v);
-}
-
-static void fill(uint8_t *p, size_t n)
-{
-	while (n--)
-		*p++ = (uint8_t)rng();
-}
-
-// ── The channel model, at 240 kHz ──
-#define FS		240000
-#define SPAN		8			// symbols of pulse each side
-#define SYMS_MAX	12000
-#define WAVE_MAX	(SYMS_MAX * 100 + 4000)
-#define LEAD		2000			// model samples before symbol 0
-#define LPF_HALF	120
-
-static double wave[WAVE_MAX];			// deviation, Hz
-static uint32_t wave_n;
-static uint8_t air[SYMS_MAX];			// one dibit per byte
-static uint32_t air_n;
-static double lpf[2 * LPF_HALF + 1];
-static int16_t tap[WAVE_MAX / 5];
-static uint32_t tap_n;
-
-// The transmit pulse for one symbol level, osr model samples per symbol, DC gain 1 (a run of one symbol sits at
-// its nominal deviation)
-static void make_pulse(double *h, int osr, uint8_t shape, double alpha)
-{
-	int n = 2 * SPAN * osr + 1;
-	double rate = (double)FS / osr, sum = 0;
-
-	for (int i = 0; i < n; i++) {
-		double t = (double)(i - SPAN * osr) / FS, v = 0;
-
-		if (shape == AIR_SHAPE_C4FM) {
-			// TIA-102.BAAA-A 9.3: the raised cosine H(f) times the shaper P(f) = (pi f T) / sin(pi f T)
-			double f1 = rate * (1 - alpha) / 2, f2 = rate * (1 + alpha) / 2;
-
-			for (double f = 2.5; f < f2; f += 5) {
-				double hf = f < f1 ? 1 : 0.5 + 0.5 * cos(M_PI * (f - f1) / (f2 - f1));
-				double x = M_PI * f / rate;
-
-				v += hf * x / sin(x) * cos(2 * M_PI * f * t);
-			}
-		} else if (shape == AIR_SHAPE_RRC) {
-			double x = t * rate;
-
-			if (fabs(x) < 1e-9)
-				v = 1 - alpha + 4 * alpha / M_PI;
-			else if (fabs(fabs(4 * alpha * x) - 1) < 1e-6)
-				v = alpha / sqrt(2) * ((1 + 2 / M_PI) * sin(M_PI / (4 * alpha)) + (1 - 2 / M_PI) * cos(M_PI / (4 * alpha)));
-			else
-				v = (sin(M_PI * x * (1 - alpha)) + 4 * alpha * x * cos(M_PI * x * (1 + alpha))) /
-				    (M_PI * x * (1 - (4 * alpha * x) * (4 * alpha * x)));
-		} else {
-			v = abs(i - SPAN * osr) * 2 < osr ? 1 : 0;	// a square pulse
-		}
-		h[i] = v;
-		sum += v;
-	}
-	for (int i = 0; i < n; i++)
-		h[i] *= osr / sum;
-}
-
-// air[] to wave[]: the symbol clock ppm fast
-static void modulate(const air_profile_t *p, double ppm)
-{
-	static double h[2 * SPAN * 100 + 1];
-	int osr = FS / p->sym_rate;
-
-	make_pulse(h, osr, p->shape, p->shape_param / 100.0);
-	wave_n = LEAD + air_n * (uint32_t)osr + LEAD;
-	memset(wave, 0, wave_n * sizeof(double));
-	for (uint32_t k = 0; k < air_n; k++) {
-		long at = LEAD + lround(k * osr / (1 + ppm * 1e-6)) - SPAN * osr;
-		double lv = air_sym_level(air[k]) * (p->dev_outer_hz / 3.0);
-
-		for (int i = 0; i <= 2 * SPAN * osr; i++)
-			if (at + i >= 0 && at + i < (long)wave_n)
-				wave[at + i] += lv * h[i];
-	}
-}
-
-// The model sample of symbol k's center
-static double sym_at(const air_profile_t *p, uint32_t k)
-{
-	return LEAD + (double)k * (FS / p->sym_rate);
-}
-
-// wave[] through the tap: its low-pass (hi_hz), sampled at rate from model sample phase on, counts_per_khz, an
-// offset in counts and noise (sigma, counts)
-static void sample_tap(uint32_t rate, uint32_t phase, double hi_hz, double counts_per_khz, double off, double sigma)
-{
-	uint32_t dec = FS / rate;
-	double sum = 0;
-
-	for (int i = -LPF_HALF; i <= LPF_HALF; i++) {
-		double x = 2 * M_PI * hi_hz / FS * i, w = 0.54 + 0.46 * cos(M_PI * i / LPF_HALF);
-
-		lpf[i + LPF_HALF] = (i ? sin(x) / x : 1) * w;
-		sum += lpf[i + LPF_HALF];
-	}
-	tap_n = 0;
-	for (uint32_t j = phase + LPF_HALF; j + LPF_HALF < wave_n; j += dec) {
-		double v = 0;
-
-		for (int i = -LPF_HALF; i <= LPF_HALF; i++)
-			v += wave[j + (uint32_t)i] * lpf[i + LPF_HALF];
-		v = v / sum / 1000 * counts_per_khz + off + sigma * gauss();
-		tap[tap_n++] = (int16_t)lround(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
-	}
-}
 
 // The time of model sample j on the tap's clock (tap sample 0 is at T0)
 #define T0	0xFFFF0000u		// the clock wraps inside every run
@@ -306,8 +180,8 @@ static void testFit(void)
 	CHECK(air_softmodem_rx_fit(&p, &bb) != 0, "48 kHz fits");
 	bb.rx_rate_hz = 96000;
 	CHECK(air_softmodem_rx_fit(&p, &bb) == 0, "96 kHz needs a decimator the board must do");
-	CHECK(!air_softmodem_rx_open(&m, &p, 96000, 0, on_chunk, NULL) && air_softmodem_rx_open(&m, &p, 8000, 0, on_chunk, NULL), "open follows the rate");
-	CHECK(sizeof(air_softmodem_t) <= 400, "state is %zu bytes", sizeof(air_softmodem_t));	// (three 8-byte pointers here)
+	CHECK(!air_softmodem_rx_open(&m, &p, 96000, 0, 0, on_chunk, NULL) && air_softmodem_rx_open(&m, &p, 8000, 0, 0, on_chunk, NULL), "open follows the rate");
+	CHECK(sizeof(air_softmodem_t) <= (AIR_SOFTMODEM_NXDN_RX ? 480 : 440), "state is %zu bytes", sizeof(air_softmodem_t));	// (three 8-byte pointers here)
 }
 
 // A stream of P25-shaped symbols at every tap phase and a few tap rates: no symbol wrong, soft values on their
@@ -327,7 +201,7 @@ static void testClean(void)
 			double rms;
 
 			sample_tap(rates[r], phase, 3600, 2000, 0, 0);
-			CHECK(air_softmodem_rx_open(&m, &p, rates[r], 2000, on_chunk, NULL), "open");
+			CHECK(air_softmodem_rx_open(&m, &p, rates[r], 2000, 0, on_chunk, NULL), "open");
 			out_reset();
 			feed(&m, rates[r], 0, tap_n, 256);
 			CHECK(out_nsync == 3, "rate %u phase %u: %u syncs", rates[r], phase, out_nsync);
@@ -379,7 +253,7 @@ static void testLevels(void)
 
 		modulate(&p, t[i].ppm);
 		sample_tap(8000, 11, 3600, t[i].cpk, t[i].off, 0);
-		CHECK(air_softmodem_rx_open(&m, &p, 8000, t[i].told, on_chunk, NULL), "open");
+		CHECK(air_softmodem_rx_open(&m, &p, 8000, t[i].told, 0, on_chunk, NULL), "open");
 		out_reset();
 		feed(&m, 8000, 0, tap_n, t[i].per_call);
 		CHECK(compare(&p, 900, 864, &nerr, &ncmp, &rms), "%s: no sync", t[i].what);
@@ -403,7 +277,7 @@ static void testNoise(void)
 		double rms;
 
 		sample_tap(8000, 17, 3600, 2000, 400, t[i].sigma);
-		air_softmodem_rx_open(&m, &p, 8000, 2000, on_chunk, NULL);
+		air_softmodem_rx_open(&m, &p, 8000, 2000, 0, on_chunk, NULL);
 		out_reset();
 		feed(&m, 8000, 0, tap_n, 256);
 		CHECK(compare(&p, 500, 864, &nerr, &ncmp, &rms), "sigma %.0f: no sync", t[i].sigma);
@@ -413,7 +287,7 @@ static void testNoise(void)
 	}
 	// Nothing but noise, 12 s of it, at every scale the level tracker meets: no sync
 	for (uint8_t k = 0; k < 2; k++) {
-		air_softmodem_rx_open(&m, &p, 8000, k ? 0 : 2000, on_chunk, NULL);
+		air_softmodem_rx_open(&m, &p, 8000, k ? 0 : 2000, 0, on_chunk, NULL);
 		out_reset();
 		for (uint8_t rep = 0; rep < 12; rep++) {
 			for (uint32_t i = 0; i < 8000; i++)
@@ -445,7 +319,7 @@ static void testGate(void)
 				double ref_t[64];
 
 				sample_tap(8000, 5 + i, 3600, known ? 2000 : 700, 400, sigma[i]);
-				CHECK(air_softmodem_rx_open(&m, &p, 8000, known ? 2000 : 0, on_chunk, NULL), "open");
+				CHECK(air_softmodem_rx_open(&m, &p, 8000, known ? 2000 : 0, 0, on_chunk, NULL), "open");
 				CHECK(m.gate_mask[0] != 0, "profile %u has a gate", prof);
 				memset(m.gate_mask, 0, sizeof(m.gate_mask));	// no gate: every sample is fitted
 				out_reset();
@@ -458,7 +332,7 @@ static void testGate(void)
 					ref_at[k] = out_sync[k].at;
 					ref_t[k] = out_sync[k].t_us;
 				}
-				air_softmodem_rx_open(&m, &p, 8000, known ? 2000 : 0, on_chunk, NULL);
+				air_softmodem_rx_open(&m, &p, 8000, known ? 2000 : 0, 0, on_chunk, NULL);
 				out_reset();
 				feed(&m, 8000, 0, tap_n, 256);
 				CHECK(out_n == ref_n && out_nsync == ref_nsync, "profile %u sigma %.0f: %u symbols, %u syncs with the gate, %u, %u without",
@@ -488,7 +362,7 @@ static void testShapes(void)
 	air_stream(&p, 1, 3000, 300, 288);
 	modulate(&p, 0);
 	sample_tap(8000, 5, 3600, 2000, -300, 0);
-	CHECK(air_softmodem_rx_open(&m, &p, 8000, 2000, on_chunk, NULL), "open");
+	CHECK(air_softmodem_rx_open(&m, &p, 8000, 2000, 0, on_chunk, NULL), "open");
 	out_reset();
 	feed(&m, 8000, 0, tap_n, 256);
 	CHECK(compare(&p, 300, 288, &nerr, &ncmp, &rms) && out_sync[0].id == 9, "RRC: sync id %u", out_sync[0].id);
@@ -503,7 +377,7 @@ static void testShapes(void)
 	air_stream(&q, 0, 1500, 200, 192);
 	modulate(&q, 0);
 	sample_tap(8000, 5, 3600, 2000, 100, 0);
-	CHECK(air_softmodem_rx_open(&m, &q, 8000, 2000, on_chunk, NULL), "open 2400");
+	CHECK(air_softmodem_rx_open(&m, &q, 8000, 2000, 0, on_chunk, NULL), "open 2400");
 	out_reset();
 	feed(&m, 8000, 0, tap_n, 256);
 	CHECK(out_nsync == 7, "2400: %u syncs", out_nsync);
@@ -518,7 +392,7 @@ static void testShapes(void)
 	air_stream(&q, 0, 1500, 200, 192);
 	modulate(&q, 0);
 	sample_tap(8000, 5, 3600, 1000, 100, 100);
-	CHECK(air_softmodem_rx_open(&m, &q, 8000, 1000, on_chunk, NULL), "open 2-level");
+	CHECK(air_softmodem_rx_open(&m, &q, 8000, 1000, 0, on_chunk, NULL), "open 2-level");
 	out_reset();
 	feed(&m, 8000, 0, tap_n, 256);
 	CHECK(out_nsync == 7, "2-level: %u syncs", out_nsync);
@@ -623,7 +497,7 @@ static void testCall(void)
 		ngot = nlost = 0;
 		p25_rx_init(&rx, 0x293, on_unit, on_lost, NULL);
 		air_framer_init(&fr, &p25_air_mode, &rx, fbuf, fsoft, P25_UNIT_SYMS_MAX);
-		CHECK(air_softmodem_rx_open(&m, &p, 8000, t[i].told, on_chunk, NULL), "open");
+		CHECK(air_softmodem_rx_open(&m, &p, 8000, t[i].told, 0, on_chunk, NULL), "open");
 		out_reset();
 		out_framer = &fr;
 		for (uint32_t from = 0; from < n; from += 256)
@@ -672,7 +546,7 @@ static void testHole(void)
 	air_stream(&p, 0, 3000, 100, 864);
 	modulate(&p, 0);
 	sample_tap(8000, 0, 3600, 2000, 0, 0);
-	air_softmodem_rx_open(&m, &p, 8000, 2000, on_chunk, NULL);
+	air_softmodem_rx_open(&m, &p, 8000, 2000, 0, on_chunk, NULL);
 	out_reset();
 	feed(&m, 8000, 0, 2048, 256);
 	CHECK(out_gap_chunks == 1 && out_nsync == 2, "before: gaps %u syncs %u", out_gap_chunks, out_nsync);
@@ -685,16 +559,762 @@ static void testHole(void)
 	CHECK(out_gap_chunks == 3 && out_nsync == 6, "reset: gaps %u syncs %u", out_gap_chunks, out_nsync);
 }
 
+// Exercise real tap resampling, sync, timing and decisions with a delayed
+// discriminator component. This models linear ISI, not coherent RF combining.
+static void testSimulcast(void)
+{
+	air_profile_t p = p25_air_mode.profile;
+	air_softmodem_t m;
+	CHECK(p.sync[0].flags & AIR_SYNC_EQUALIZE, "P25 equalizer default");
+	air_stream(&p, 0, 2600, 100, 864);
+	for (unsigned d = 36; d <= 52; d += 4) {
+		modulate(&p, 0);
+		for (unsigned i = wave_n; i-- > d;)
+			wave[i] += 0.32 * wave[i - d];
+		unsigned errors[2] = {0}, locks[2] = {0}, compared[2] = {0};
+		for (unsigned phase = 0; phase < FS / 8000; phase++) {
+			sample_tap(8000, phase, 3600, 2000, 0, 0);
+			for (unsigned j = 0; j < 2; j++) {
+				p.sync[0].flags = j ? AIR_SYNC_EQUALIZE : 0;
+				CHECK(air_softmodem_rx_open(&m, &p, 8000, 2000, 0, on_chunk, NULL), "open");
+				out_reset();
+				feed(&m, 8000, 0, tap_n, 256);
+				uint32_t errs, count;
+				double rms;
+				compare(&p, 100, 864, &errs, &count, &rms);
+				locks[j] += out_nsync;
+				errors[j] += errs;
+				compared[j] += count;
+				air_softmodem_rx_reset(&m);
+				CHECK(!m.eq_prev && !m.eq_next, "clear equalizer on retune");
+			}
+		}
+		CHECK(locks[1] >= locks[0] && compared[1] >= compared[0], "no lost syncs at delay %u", d);
+		CHECK(compared[1] > 60000 && errors[1] < compared[1] / 100, "echo recovery at delay %u", d);
+		if (compared[0])
+			CHECK(errors[1] < errors[0], "fewer errors at delay %u", d);
+		printf("  P25 echo %u: syncs %u -> %u, symbol errors %u/%u -> %u/%u\n",
+		       d, locks[0], locks[1], errors[0], compared[0], errors[1], compared[1]);
+	}
+}
+
+
+// N2UGS: what the echo equalizer and the inverted sync cost a signal that has neither: a P25 call's LDUs through the
+// modem and the framer, the flag off and on over the same samples, from clean to where no call holds
+static void testEqualizerCost(void)
+{
+	static const struct { uint16_t sigma; double echo; } t[] = {
+		{ 0, 0 }, { 150, 0 }, { 300, 0 }, { 400, 0 }, { 450, 0 }, { 500, 0 }, { 550, 0 }, { 600, 0 }, { 700, 0 },
+		{ 0, 0.1 }, { 300, 0.1 }, { 500, 0.1 }, { 0, 0.2 }, { 300, 0.2 }, { 500, 0.2 }, { 0, 0.3 }, { 300, 0.3 }, { 500, 0.3 },
+	};
+	enum { RUNS = 8, LDUS = 13 };
+	static uint8_t voice[LDUS][P25_VOICE_FRAMES][P25_IMBE_BYTES], fbuf[P25_UNIT_BYTES_MAX];
+	static int8_t fsoft[P25_UNIT_SYMS_MAX];
+	air_profile_t p = p25_air_mode.profile;
+	air_mode_t mode = p25_air_mode;
+	uint32_t all_bits[2] = { 0 }, all_voice[2] = { 0 };
+
+	for (unsigned s = 0; s < sizeof(t) / sizeof(t[0]); s++) {
+		uint32_t syncs[2] = { 0 }, extra[2] = { 0 }, serr[2] = { 0 }, scmp[2] = { 0 }, berr[2] = { 0 }, units[2] = { 0 }, vbad[2] = { 0 }, eqd = 0;
+
+		for (unsigned r = 0; r < RUNS; r++) {
+			uint8_t unit[P25_UNIT_BYTES_MAX], lcraw[P25_LC_BYTES], es[P25_ES_BYTES], out[16];
+			p25_lc_t lc = { .lcf = P25_LCF_GROUP, .tgid = 1001, .src = 1234567 };
+
+			rng_state = 0x1234567u + 7919u * r + 104729u * s;
+			fill(es, sizeof(es));
+			p25_lc_build(&lc, lcraw);
+			air_n = 0;
+			for (unsigned i = 0; i < 100; i++)
+				air[air_n++] = (uint8_t)(rng() & 3);
+			for (unsigned k = 0; k < LDUS; k++) {
+				p25_unit_begin(unit, P25_LDU_SYMS, 0x293, k & 1 ? P25_DUID_LDU2 : P25_DUID_LDU1, P25_SS_UNKNOWN);
+				for (uint8_t v = 0; v < P25_VOICE_FRAMES; v++) {
+					fill(voice[k][v], P25_IMBE_BYTES);
+					p25_ldu_voice_put(unit, v, voice[k][v]);
+				}
+				if (k & 1)
+					p25_ldu_es_put(unit, es);
+				else
+					p25_ldu_lc_put(unit, lcraw);
+				air_add(unit, P25_LDU_SYMS);
+			}
+			modulate(&p, 0);
+			for (unsigned k = wave_n; t[s].echo > 0 && k-- > 44;)
+				wave[k] += t[s].echo * wave[k - 44];
+			sample_tap(8000, (5 * r + 3) % 30, 3600, 2000, 200, t[s].sigma);
+			for (unsigned on = 0; on < 2; on++) {
+				air_softmodem_t m;
+				air_framer_t fr;
+				p25_rx_t rx;
+				uint32_t e, c;
+				double rms;
+
+				p.sync[0].flags = mode.profile.sync[0].flags = on ? AIR_SYNC_EQUALIZE : 0;
+				ngot = nlost = 0;
+				p25_rx_init(&rx, 0x293, on_unit, on_lost, NULL);
+				air_framer_init(&fr, &mode, &rx, fbuf, fsoft, P25_UNIT_SYMS_MAX);
+				CHECK(air_softmodem_rx_open(&m, &p, 8000, 2000, 0, on_chunk, NULL), "open");
+				out_reset();
+				out_framer = &fr;
+				for (uint32_t f = 0; f < tap_n; f += 256) {
+					air_softmodem_rx(&m, tap + f, (uint16_t)(tap_n - f < 256 ? tap_n - f : 256), T0 + f * 125u);
+					eqd += on && (m.eq_prev || m.eq_next);
+				}
+				out_framer = NULL;
+				syncs[on] += out_nsync;
+				for (unsigned i = 1; i < out_nsync; i++)
+					extra[on] += (out_sync[i].at - out_sync[0].at) % 864 != 0;
+				if (compare(&p, 100, 864, &e, &c, &rms)) {
+					serr[on] += e;
+					scmp[on] += c;
+					uint32_t o = out_sync[0].at, a0 = air_n - c;	// compare() ran to the end of the air
+					for (uint32_t i = 0; i < c && o + i < out_n; i++)
+						berr[on] += (uint32_t)__builtin_popcount((unsigned)(out_hard[o + i] ^ air[a0 + i]) & 3u);
+				}
+				units[on] += ngot;
+				unsigned good = 0;
+				for (unsigned g = 0; g < ngot; g++) {	// each voice frame looked for in the unit it was sent in, by time
+					double at = (double)(uint32_t)(got[g].t_us - T0) * 4800 / 1e6 - LEAD / 50.0 - 100;
+					long k = lround(at / 864);
+					for (uint8_t v = 0; k >= 0 && k < LDUS && got[g].nsyms == P25_LDU_SYMS && v < P25_VOICE_FRAMES; v++)
+						good += p25_ldu_voice_get(got_air[g], v, out) >= 0 && !memcmp(out, voice[k][v], P25_IMBE_BYTES);
+				}
+				vbad[on] += LDUS * P25_VOICE_FRAMES - good;
+			}
+		}
+		printf("  equalizer off -> on, sigma %u echo %.1f: syncs %u -> %u of %u, extra %u -> %u, bit errors %.3f%% -> %.3f%%, LDUs %u -> %u, "
+		       "voice frames wrong %u -> %u of %u, equalizer in use %u of %u blocks\n", t[s].sigma, t[s].echo, syncs[0], syncs[1], RUNS * LDUS,
+		       extra[0], extra[1], scmp[0] ? 50.0 * berr[0] / scmp[0] : 0, scmp[1] ? 50.0 * berr[1] / scmp[1] : 0, units[0], units[1],
+		       vbad[0], vbad[1], RUNS * LDUS * P25_VOICE_FRAMES, eqd, RUNS * ((tap_n + 255) / 256));
+		if (t[s].echo > 0) {	// what it is for
+			CHECK(vbad[1] <= vbad[0], "sigma %u echo %.1f: %u voice frames wrong, %u with the flag", t[s].sigma, t[s].echo, vbad[0], vbad[1]);
+			continue;
+		}
+		all_bits[0] += berr[0];
+		all_bits[1] += berr[1];
+		all_voice[0] += vbad[0];
+		all_voice[1] += vbad[1];
+		CHECK(extra[1] <= extra[0] + 1, "sigma %u: %u false syncs, %u with the flag", t[s].sigma, extra[0], extra[1]);
+		CHECK(syncs[1] + 2 >= syncs[0], "sigma %u: %u syncs, %u with the flag", t[s].sigma, syncs[0], syncs[1]);
+		// (a voice frame more or less in a hundred is the noise's own luck)
+		CHECK(vbad[1] <= vbad[0] + vbad[0] / 10 + 5, "sigma %u: %u voice frames wrong, %u with the flag", t[s].sigma, vbad[0], vbad[1]);
+	}
+	printf("  equalizer off -> on, all: bit errors %u -> %u, voice frames wrong %u -> %u\n", all_bits[0], all_bits[1], all_voice[0], all_voice[1]);
+}
+
+// The path of a radio as dull as the board's table says (pw 1), half as dull (0.5) or flat (0), over the tap's samples
+static const int16_t path_eq[8] = { -711, 2291, -7732, 26366, -3784, 54, 342, -442 };
+
+static double path_eq_at(double f)
+{
+	double re = 0, im = 0;
+
+	for (int k = 0; k < 8; k++) {
+		re += path_eq[k] / 16384.0 * cos(2 * M_PI * f * k / 8000);
+		im -= path_eq[k] / 16384.0 * sin(2 * M_PI * f * k / 8000);
+	}
+	return sqrt(re * re + im * im);
+}
+
+static void path(double pw)
+{
+	enum { HALF = 32 };
+	static int16_t in[sizeof(tap) / sizeof(tap[0])];
+	double h[HALF + 1];
+
+	for (int i = 0; i <= HALF; i++) {
+		h[i] = 0;
+		for (double f = 10; f < 4000; f += 20)
+			h[i] += pow(path_eq_at(f < 3300 ? f : 3300) / path_eq_at(0), -pw) * cos(2 * M_PI * f * i / 8000) * 40 / 8000;
+		h[i] *= 0.54 + 0.46 * cos(M_PI * i / HALF);
+	}
+	memcpy(in, tap, tap_n * sizeof(tap[0]));
+	for (uint32_t k = HALF; k + HALF < tap_n; k++) {
+		double v = h[0] * in[k];
+
+		for (uint32_t i = 1; i <= HALF; i++)
+			v += h[i] * (in[k - i] + in[k + i]);
+		tap[k] = (int16_t)lround(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+	}
+}
+
+// The board's table is one radio's: on a flatter one the receiver must find out and use less of it. Weak C4FM with a
+// discriminator's noise, through three radios
+static void testPath(void)
+{
+	static const double pw[] = { 1, 0.5, 0 };
+	const air_profile_t p = p25_air_mode.profile;
+	uint32_t errs[3] = { 0 }, count[3] = { 0 };
+	uint8_t fit[3];
+
+	for (unsigned r = 0; r < 3; r++) {
+		air_softmodem_eq_fit_reset();
+		CHECK(air_softmodem_eq_fit() == 96, "starts at the measured radio's");
+		for (unsigned run = 0; run < 8; run++) {
+			air_softmodem_t m;
+			uint32_t e, c;
+			double rms, last = 0;
+
+			rng_state = 0x1234567u + 7919u * run;
+			air_stream(&p, 0, SYMS_MAX - 1000, 100, 180);	// syncs as on a control channel
+			modulate(&p, 0);
+			for (uint32_t i = 0; i < wave_n; i++) {	// noise that rises with the frequency
+				double g = gauss() * 52000;
+
+				wave[i] += g - last;
+				last = g;
+			}
+			sample_tap(8000, 7 * run % 30, 3600, 2000, 0, 0);
+			path(pw[r]);
+			CHECK(air_softmodem_rx_open(&m, &p, 8000, 0, 0, on_chunk, NULL) && air_softmodem_rx_eq(&m, path_eq, 8, 3), "open");
+			out_reset();
+			feed(&m, 8000, 0, tap_n, 80);
+			if (run && compare(&p, 100, 180, &e, &c, &rms)) {	// (the first run is the learning)
+				errs[r] += e;
+				count[r] += c;
+			}
+		}
+		fit[r] = air_softmodem_eq_fit();
+		printf("  radio path %.1f: equalizer share %u of 128, %.2f%% of symbols wrong\n", pw[r], fit[r],
+		       count[r] ? 100.0 * errs[r] / count[r] : 100);
+	}
+	CHECK(fit[0] > 72 && fit[0] < 112, "the measured radio's share: %u", fit[0]);
+	CHECK(fit[1] < 48 && fit[2] < 12, "flatter radios' shares: %u %u", fit[1], fit[2]);
+	for (unsigned r = 1; r < 3; r++)
+		CHECK(count[r] * 10 > count[0] * 9 && errs[r] < errs[0] * 5 / 4, "radio %u: %u of %u symbols wrong, the measured one %u of %u",
+		      r, errs[r], count[r], errs[0], count[0]);
+	air_softmodem_eq_fit_reset();
+}
+
+#if CONFIG_AIR_RX_ADAPT
+// ── The adaptive options (air-interface.md 6.3): a profile's own, in memory its engine lends ──
+static air_softmodem_adapt_t adapt_mem;
+
+// A YSF-like profile: 4800 symbols/s, 2700 Hz, a 20-symbol sync opening every 480-symbol frame
+static air_profile_t c4fm_like(uint8_t opts)
+{
+	air_profile_t p;
+
+	memset(&p, 0, sizeof(p));
+	p.sym_rate = 4800;
+	p.levels = 4;
+	p.shape = AIR_SHAPE_RRC;
+	p.shape_param = 20;
+	p.dev_outer_hz = 2700;
+	p.sync_any_syms = 480;
+	p.rx_opts = opts;
+	p.nsyncs = 1;
+	p.sync[0].id = 3;
+	p.sync[0].nsyms = 20;
+	memcpy(p.sync[0].syms, (uint8_t[]){ 0xD4, 0x71, 0xC9, 0x63, 0x4D }, 5);
+	return p;
+}
+
+// One run through the modem: symbol errors per ncmp from the first sync
+static double run_adapt(const air_profile_t *p, bool lend, uint32_t *nsync)
+{
+	air_softmodem_t m;
+	uint32_t nerr, ncmp;
+	double rms;
+
+	air_softmodem_lend(lend ? &adapt_mem : NULL);
+	air_softmodem_rx_open(&m, p, 8000, 2000, 0, on_chunk, NULL);
+	out_reset();
+	feed(&m, 8000, 0, tap_n, 256);
+	*nsync = out_nsync;	// (the session stays open: what it found is read after)
+	if (!compare(p, 200, 480, &nerr, &ncmp, &rms) || !ncmp)
+		return 1;
+	return (double)nerr / ncmp;
+}
+
+// A DCS code (octal) at amplitude a (counts) added to the tap: the Golay(23,12) word (the 9-bit code, then 100,
+// then 11 parity bits), data first and LSB first, sent over and over at 134.4 bit/s through a 300 Hz low-pass, as a
+// transmitter does; inverted when inv
+static void add_dcs(unsigned code, bool inv, double a)
+{
+	uint32_t data = code | 4u << 9, word = data << 11, r = word;
+	int bits[23];
+	double y = 0, k = 1 - exp(-2 * M_PI * 300.0 / 8000);
+
+	for (int i = 22; i >= 11; i--)
+		if (r & (1u << i))
+			r ^= 0xC75u << (i - 11);
+	word |= r & 0x7FFu;
+	for (int i = 0; i < 12; i++)
+		bits[i] = (word >> (11 + i)) & 1;
+	for (int i = 0; i < 11; i++)
+		bits[12 + i] = (word >> i) & 1;
+	for (uint32_t i = 0; i < tap_n; i++) {
+		int b = bits[(uint32_t)(i * 134.4 / 8000) % 23] ^ (inv ? 1 : 0);
+		double v;
+
+		y += k * ((b ? a : -a) - y);
+		v = tap[i] + y;
+		tap[i] = (int16_t)lround(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+	}
+}
+
+// The same with the receiver reset every `every` samples, as lost samples or a new lock do: only the tone found counts
+static void run_adapt_resets(const air_profile_t *p, uint32_t every)
+{
+	air_softmodem_t m;
+
+	air_softmodem_lend(&adapt_mem);
+	air_softmodem_rx_open(&m, p, 8000, 2000, 0, on_chunk, NULL);
+	out_reset();
+	for (uint32_t at = 0; at < tap_n; at += every) {
+		feed(&m, 8000, at, at + every < tap_n ? at + every : tap_n, 256);
+		air_softmodem_rx_reset(&m);
+	}
+}
+
+// A tone of amplitude a (counts) at f Hz added to the tap
+static void add_tone(double f, double a)
+{
+	for (uint32_t i = 0; i < tap_n; i++) {
+		double v = tap[i] + a * sin(2 * M_PI * f * i / 8000);
+
+		tap[i] = (int16_t)lround(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+	}
+}
+
+// The symbol errors over ADAPT_RUNS runs with other symbols and noise each: a single run's share of errors moves by half either way.
+// tone 0: DCS 023, inverted when inv. found: the runs whose tone (tenths of Hz) or code came out as want
+#define ADAPT_RUNS	10
+static void adapt_mean(const air_profile_t *a, const air_profile_t *b, double tone, bool inv, uint16_t want, double *ea,
+		       double *eb, unsigned *found)
+{
+	air_softmodem_adapt_view_t v;
+	uint32_t ns;
+
+	*ea = *eb = 0;
+	*found = 0;
+	for (unsigned i = 0; i < ADAPT_RUNS; i++) {
+		air_stream(a, 0, 11000, 200, 480);
+		modulate(a, 0);
+		sample_tap(8000, 17, 3600, 2000, 300, 450);
+		if (tone > 0)
+			add_tone(tone, 0.4 * 1800);
+		else
+			add_dcs(023, inv, 0.5 * 1800);
+		*ea += run_adapt(a, true, &ns) / ADAPT_RUNS;
+		*eb += run_adapt(b, true, &ns) / ADAPT_RUNS;
+		air_softmodem_adapt_get(&v);
+		*found += (tone > 0 ? v.tone_dhz : v.dcs_code) == want;
+	}
+}
+
+static void testAdapt(void)
+{
+	unsigned found;
+	air_profile_t plain = c4fm_like(0), eq = c4fm_like(AIR_RX_EQ), tone = c4fm_like(AIR_RX_TONE);
+	air_profile_t both = c4fm_like(AIR_RX_EQ | AIR_RX_TONE);
+	air_softmodem_adapt_view_t v;
+	uint32_t ns0, ns1;
+	double e0, e1;
+
+	// A profile that asks for nothing gets nothing, lent memory or not: the plain receiver, symbol for symbol
+	air_stream(&plain, 0, 11000, 200, 480);
+	modulate(&plain, 0);
+	sample_tap(8000, 17, 3600, 2000, 300, 300);
+	e0 = run_adapt(&plain, false, &ns0);
+	{
+		static uint8_t first_hard[OUT_MAX];
+		uint32_t n0 = out_n;
+
+		memcpy(first_hard, out_hard, out_n);
+		e1 = run_adapt(&plain, true, &ns1);
+		CHECK(n0 == out_n && !memcmp(first_hard, out_hard, out_n) && e0 == e1, "no options asked: the same symbols");
+		air_softmodem_adapt_get(&v);
+		CHECK(v.opts == 0, "no options asked: none running (%u)", v.opts);
+	}
+
+	// A clean signal through the equalizer stays clean
+	sample_tap(8000, 17, 3600, 2000, 300, 0);
+	e1 = run_adapt(&eq, true, &ns1);
+	CHECK(e1 < 0.0005 && ns1 >= 20, "equalizer, clean: %.4f errors, %u syncs", e1, ns1);
+	air_softmodem_adapt_get(&v);
+	CHECK(v.opts == AIR_RX_EQ && v.eq_center > 16384 * 7 / 10 && v.eq_center < 16384 * 12 / 10 && v.eq_resets == 0,
+	      "equalizer, clean: center %d, resets %u", v.eq_center, v.eq_resets);
+
+	// The upper band cut, as a repeater's chain does, and noise: the equalizer takes out errors the filter leaves
+	for (unsigned hi = 2200; hi <= 2400; hi += 200) {
+		sample_tap(8000, 17, hi, 2000, 300, 350);
+		e0 = run_adapt(&plain, true, &ns0);
+		e1 = run_adapt(&eq, true, &ns1);
+		printf("  band cut to %u Hz: symbol errors %.2f %% plain, %.2f %% equalized\n", hi, 100 * e0, 100 * e1);
+		CHECK(e0 > 0.01 && e1 < e0 / 2 && ns1 >= ns0, "equalizer, band cut to %u Hz: %.4f against %.4f", hi, e1, e0);
+	}
+
+	// A 127.3 Hz tone of 0.4 of a level under the signal: found, notched, fewer errors
+	adapt_mean(&plain, &tone, 127.3, false, 1273, &e0, &e1, &found);
+	printf("  127.3 Hz tone: symbol errors %.2f %% plain, %.2f %% notched (found in %u of %u)\n", 100 * e0, 100 * e1, found,
+	       ADAPT_RUNS);
+	CHECK(found == ADAPT_RUNS, "tone found: %u", found);
+	CHECK(e0 > 0.004 && e1 < e0 * 0.7, "tone notched: %.4f against %.4f", e1, e0);
+	// A low tone notched as deep as a high one: coefficients x 2^14 put the zero of a 69.3 Hz notch 0.7 Hz off the
+	// tone. And found as fast behind the equalizer, which follows a low tone in part and hid it from a search run
+	// after it
+	adapt_mean(&plain, &tone, 69.3, false, 693, &e0, &e1, &found);
+	{
+		// The notch's own response at the tone, from the coefficients it runs (x 2^14 and x 2^20, at 8 kHz)
+		const air_softmodem_adapt_t *a = &adapt_mem;
+		double w = 2 * M_PI * 69.3 / 8000, g = a->ng / 16384.0, dc = a->ndc / 1048576.0;
+		double a1 = a->nda / 1048576.0 - 2, a2 = 1 - a->ne / 1048576.0;
+		double complex z1 = cexp(-I * w), z2 = z1 * z1;
+		double h = cabs(g * (1 - (2 - dc) * z1 + z2) / (1 + a1 * z1 + a2 * z2));
+
+		printf("  69.3 Hz tone: symbol errors %.2f %% plain, %.2f %% notched, the notch %.1f dB at the tone\n",
+		       100 * e0, 100 * e1, 20 * log10(h + 1e-12));
+		CHECK(found == ADAPT_RUNS && e0 > 0.005 && e1 < e0 && h < 0.01, "69.3 Hz tone notched: %.4f against %.4f, %.4f at the tone",
+		      e1, e0, h);
+	}
+	adapt_mean(&plain, &both, 69.3, false, 693, &e0, &e1, &found);
+	printf("  69.3 Hz tone, equalizer on: symbol errors %.2f %% (found in %u of %u)\n", 100 * e1, found, ADAPT_RUNS);
+	CHECK(found == ADAPT_RUNS && e1 < e0 * 0.85, "69.3 Hz tone behind the equalizer: %u, %.4f against %.4f", found, e1, e0);
+	// Tones on or next to a multiple of the 10 Hz frame rate (100.0 Hz is one: what repeats every frame is left out,
+	// not differenced away), close neighbors and the band's edges, each found as itself
+	{
+		static const struct { double hz; uint16_t dhz; } t[] = { { 67.0, 670 }, { 69.3, 693 }, { 79.7, 797 },
+			{ 100.0, 1000 }, { 146.2, 1462 }, { 159.8, 1598 }, { 192.8, 1928 }, { 199.5, 1995 }, { 250.3, 2503 },
+			{ 254.1, 2541 } };
+
+		for (unsigned i = 0; i < sizeof t / sizeof t[0]; i++) {
+			sample_tap(8000, 17, 3600, 2000, 300, 450);
+			add_tone(t[i].hz, 0.4 * 1800);
+			run_adapt(&tone, true, &ns1);
+			air_softmodem_adapt_get(&v);
+			CHECK(v.tone_dhz == t[i].dhz, "%.1f Hz tone: found %u", t[i].hz, v.tone_dhz);
+		}
+	}
+	// Every standard tone, at 0.2 and at 0.4 of a level, found as itself (air-interface.md 6.3)
+	{
+		const uint16_t *all = tones_ctcss;
+		found = 0;
+
+		for (unsigned lv = 1; lv <= 2; lv++) {
+			for (unsigned i = 0; i < TONES_CTCSS_COUNT; i++) {
+				sample_tap(8000, 17, 3600, 2000, 300, 450);
+				add_tone(all[i] / 10.0, 0.2 * lv * 1800);
+				run_adapt(&tone, true, &ns1);
+				air_softmodem_adapt_get(&v);
+				found += v.tone_dhz == all[i];
+				CHECK(v.tone_dhz == all[i] || lv == 1, "%u.%u Hz tone at %.1f of a level: found %u", all[i] / 10,
+				      all[i] % 10, 0.2 * lv, v.tone_dhz);
+			}
+		}
+		printf("  standard tones: %u of 100 found as themselves (50 at 0.2, 50 at 0.4 of a level)\n", found);
+		CHECK(found >= 97, "standard tones found: %u of 100", found);
+	}
+
+	// Resets every half second (lost samples, a new lock) don't start the search over: the tone a repeater sends
+	// outlasts them, and a search that began again at each never reached the second block it needs
+	sample_tap(8000, 17, 3600, 2000, 300, 450);
+	add_tone(127.3, 0.4 * 1800);
+	run_adapt_resets(&tone, 4000);
+	air_softmodem_adapt_get(&v);
+	CHECK(v.tone_dhz == 1273, "tone found across resets: %u", v.tone_dhz);
+	// DCS 023 at half a level under the signal (about 450 Hz, as repeaters send it): found (its word averaged by its place, any start of it a
+	// codeword), named, taken off the samples: fewer errors than without. Inverted it reads as 047, the code whose
+	// word is 023's inverted, as radios list them. Without DCS nothing locks
+	{
+		air_profile_t dcs = c4fm_like(AIR_RX_DCS);
+
+		adapt_mean(&plain, &dcs, 0, false, 023, &e0, &e1, &found);
+		printf("  DCS 023: symbol errors %.2f %% plain, %.2f %% with DCS taken off (found in %u of %u)\n", 100 * e0,
+		       100 * e1, found, ADAPT_RUNS);
+		CHECK(found >= ADAPT_RUNS - 1, "DCS found: %u", found);
+		CHECK(e1 < e0 * 0.55, "DCS taken off: %.4f against %.4f", e1, e0);
+		adapt_mean(&plain, &dcs, 0, true, 047, &e0, &e1, &found);
+		CHECK(found >= ADAPT_RUNS - 2, "DCS 023 inverted reads as 047: %u of %u", found, ADAPT_RUNS);
+		sample_tap(8000, 17, 3600, 2000, 300, 450);
+		add_tone(127.3, 0.4 * 1800);
+		run_adapt(&dcs, true, &ns1);
+		air_softmodem_adapt_get(&v);
+		CHECK(v.dcs_code == 0 && v.dcs_locks == 0, "no DCS, a tone: none locked (%03o, %u)", v.dcs_code, v.dcs_locks);
+	}
+
+	// A tap whose peaks come near full scale (an HR_C6000's FM copy: outer levels near 20,000 counts, clipped now and
+	// then, its scale unknown): the notch's clip is outside its loop, so a tone taken out stays out
+	{
+		air_softmodem_t m;
+		uint32_t nerr = 0, ncmp = 1;
+		double rms;
+
+		sample_tap(8000, 17, 3600, 7600, 2500, 300);
+		add_tone(146.2, 4900);
+		air_softmodem_lend(&adapt_mem);
+		air_softmodem_rx_open(&m, &tone, 8000, 0, 0, on_chunk, NULL);
+		out_reset();
+		feed(&m, 8000, 0, tap_n, 256);
+		air_softmodem_adapt_get(&v);
+		CHECK(compare(&tone, 200, 480, &nerr, &ncmp, &rms) && ncmp, "full scale: no signal to compare");
+		printf("  146.2 Hz tone near full scale: symbol errors %.2f %% (found %u.%u Hz)\n",
+		       100.0 * nerr / ncmp, v.tone_dhz / 10, v.tone_dhz % 10);
+		CHECK(v.tone_dhz == 1462 && (double)nerr / ncmp < 0.02, "full scale: %u, %u of %u symbols", v.tone_dhz, nerr, ncmp);
+	}
+	// A pick that took the error down stays: the line C4FM itself leaves near 200 Hz stands far over the rest once the
+	// tone is out, and took the notch off it, the tone coming back every other second
+	sample_tap(8000, 17, 3600, 2000, 300, 150);
+	add_tone(210.7, 0.4 * 1800);
+	add_tone(199.5, 0.1 * 1800);
+	run_adapt(&tone, true, &ns1);
+	air_softmodem_adapt_get(&v);
+	CHECK(v.tone_dhz == 2107 && v.tone_picks == 1, "the pick stays: %u after %u picks", v.tone_dhz, v.tone_picks);
+	// A 100 Hz tone and its second harmonic, as strong in the error: the tone is 100 Hz
+	sample_tap(8000, 17, 3600, 2000, 300, 150);
+	add_tone(100.0, 0.3 * 1800);
+	add_tone(200.0, 0.4 * 1800);
+	run_adapt(&tone, true, &ns1);
+	air_softmodem_adapt_get(&v);
+	CHECK(v.tone_dhz == 1000 && v.tone_picks == 1, "the harmonic's half: %u after %u picks", v.tone_dhz, v.tone_picks);
+	// The same with the tone at a tenth of its harmonic's power, where it's still the tone
+	sample_tap(8000, 17, 3600, 2000, 300, 150);
+	add_tone(100.0, 0.13 * 1800);
+	add_tone(200.0, 0.4 * 1800);
+	run_adapt(&tone, true, &ns1);
+	air_softmodem_adapt_get(&v);
+	CHECK(v.tone_dhz == 1000, "a weak half of a harmonic: %u", v.tone_dhz);
+	// A tone by more than a level makes the equalizer learn from wrong decisions until it is picked: the taps start
+	// over with the notch, or the symbols stay wrong without the tone (30 % of them)
+	sample_tap(8000, 17, 3600, 2000, 300, 200);
+	add_tone(100.0, 1.1 * 1800);
+	e1 = run_adapt(&both, true, &ns1);
+	air_softmodem_adapt_get(&v);
+	printf("  100 Hz tone, 1.1 of a level, equalizer: symbol errors %.2f %%\n", 100 * e1);
+	CHECK(v.tone_dhz == 1000 && e1 < 0.2, "equalizer under a strong tone: %u, %.4f", v.tone_dhz, e1);
+	// A strong high tone is part of a sync's distance from its line: the profile that asks for the notch still takes
+	// the syncs that come before the tone is picked
+	sample_tap(8000, 17, 3600, 2000, 300, 150);
+	add_tone(250.3, 0.75 * 1800);
+	run_adapt(&plain, true, &ns0);
+	run_adapt(&tone, true, &ns1);
+	printf("  250.3 Hz tone, 0.75 of a level: %u syncs without the notch, %u with it\n", ns0, ns1);
+	CHECK(ns1 >= 22 && ns1 > ns0, "syncs under a tone: %u, %u without the notch", ns1, ns0);
+	// ... only while the notch runs: without the memory for it, or turned off on the bench, the profile that asks
+	// for it takes the plain receiver's syncs, as nothing takes out the tone that made the looser fit worth it
+	{
+		uint32_t ns2, ns3;
+
+		run_adapt(&tone, false, &ns2);
+		air_softmodem_adapt_off = AIR_RX_TONE;
+		run_adapt(&tone, true, &ns3);
+		air_softmodem_adapt_off = 0;
+		CHECK(ns2 == ns0 && ns3 == ns0, "no notch running: %u and %u syncs, %u plain", ns2, ns3, ns0);
+	}
+	// No DCS under the signal: one word in 1000 off noise is a codeword, and none of them is reported
+	{
+		air_profile_t dcs = c4fm_like(AIR_RX_DCS);
+		unsigned locks = 0;
+
+		for (unsigned i = 0; i < 60; i++) {
+			air_stream(&dcs, 0, 11000, 200, 480);
+			modulate(&dcs, 0);
+			sample_tap(8000, 17 + i, 3600, 2000, 300, 200);
+			run_adapt(&dcs, true, &ns1);
+			air_softmodem_adapt_get(&v);
+			locks += v.dcs_locks;
+		}
+		CHECK(locks == 0, "no DCS, 60 calls: %u locks", locks);
+	}
+
+	// No tone: none picked, however long (and the same data again and again, as silence repeats, picks none)
+	sample_tap(8000, 17, 3600, 2000, 300, 300);
+	e1 = run_adapt(&both, true, &ns1);
+	air_softmodem_adapt_get(&v);
+	CHECK(v.tone_dhz == 0 && v.tone_picks == 0 && v.tone_blocks >= 3, "no tone: %u picked in %u blocks", v.tone_dhz,
+	      v.tone_blocks);
+	for (uint32_t k = 680; k < air_n; k++)
+		air[k] = air[200 + (k - 200) % 480];	// every frame the first one
+	modulate(&both, 0);
+	sample_tap(8000, 17, 3600, 2000, 300, 200);
+	run_adapt(&both, true, &ns1);
+	air_softmodem_adapt_get(&v);
+	CHECK(v.tone_dhz == 0, "repeating frames: no tone (%u)", v.tone_dhz);
+
+	// A clean signal: what little its slicing error keeps can stand far over the other tones without costing a
+	// symbol. A line at 0.02 of a level (a hotspot's clean signal picked 199.5 Hz so and kept it notched, #999) isn't
+	// picked; at 0.2 of a level the same one is
+	{
+		static const double hz[] = { 67.0, 127.3, 199.5, 250.3 };
+
+		for (unsigned i = 0; i < 4; i++) {
+			air_stream(&tone, 0, 11000, 200, 480);
+			modulate(&tone, 0);
+			sample_tap(8000, 17, 3600, 2000, 300, 30);
+			add_tone(hz[i], 0.02 * 1800);
+			run_adapt(&tone, true, &ns1);
+			air_softmodem_adapt_get(&v);
+			CHECK(v.tone_dhz == 0 && v.tone_picks == 0, "%.1f Hz at 0.02 of a level, clean: none picked (%u)",
+			      hz[i], v.tone_dhz);
+		}
+	}
+
+	// The signal gone for ADAPT_FORGET_S: the tone and the DCS code it had are forgotten, so a wrong pick can't
+	// outlast the call (it stayed until power-off, #999)
+	found = 0;
+	for (unsigned run = 0; run < 5; run++) {	// (noise makes a sync now and then, and the two seconds start again)
+		air_profile_t td = c4fm_like(AIR_RX_TONE | AIR_RX_DCS);
+		air_softmodem_t m;
+		uint32_t half;
+
+		air_stream(&td, 0, 23500, 200, 480);
+		modulate(&td, 0);
+		sample_tap(8000, 17, 3600, 2000, 300, 250);
+		add_tone(127.3, 0.4 * 1800);
+		add_dcs(023, false, 0.5 * 1800);
+		half = tap_n / 2;		// 2.4 s of signal, then 2.4 s of noise alone
+		for (uint32_t k = half; k < tap_n; k++)
+			tap[k] = (int16_t)lround(1500 * gauss());
+		air_softmodem_lend(&adapt_mem);
+		air_softmodem_rx_open(&m, &td, 8000, 2000, 0, on_chunk, NULL);
+		out_reset();
+		feed(&m, 8000, 0, half, 256);
+		air_softmodem_adapt_get(&v);
+		CHECK(v.tone_dhz == 1273 || v.dcs_code == 023, "before the signal goes: %u, %03o", v.tone_dhz, v.dcs_code);
+		feed(&m, 8000, half, tap_n, 256);
+		air_softmodem_adapt_get(&v);
+		found += v.tone_dhz == 0 && v.dcs_code == 0;
+	}
+	CHECK(found >= 4, "forgotten after the signal: %u of 5", found);
+
+	// The same with samples lost first (a reset with no sync after it): forgotten all the same, as the timing that
+	// counted the silence went with the reset
+	found = 0;
+	for (unsigned run = 0; run < 5; run++) {
+		air_profile_t td = c4fm_like(AIR_RX_TONE);
+		air_softmodem_t m;
+		uint32_t half;
+
+		air_stream(&td, 0, 23500, 200, 480);
+		modulate(&td, 0);
+		sample_tap(8000, 17, 3600, 2000, 300, 250);
+		add_tone(127.3, 0.4 * 1800);
+		half = tap_n / 2;
+		for (uint32_t k = half; k < tap_n; k++)
+			tap[k] = (int16_t)lround(1500 * gauss());
+		air_softmodem_lend(&adapt_mem);
+		air_softmodem_rx_open(&m, &td, 8000, 2000, 0, on_chunk, NULL);
+		out_reset();
+		feed(&m, 8000, 0, half, 256);
+		air_softmodem_adapt_get(&v);
+		CHECK(v.tone_dhz == 1273, "before the reset: %u", v.tone_dhz);
+		feed(&m, 8000, half + 400, tap_n, 256);	// 50 ms lost: the modem resets itself
+		air_softmodem_adapt_get(&v);
+		found += v.tone_dhz == 0;
+	}
+	CHECK(found >= 4, "forgotten after a reset and silence: %u of 5", found);
+
+	// DCS across lost samples: the word's place moved with them, so the lock waits for a word that reads at the
+	// new place (the averages follow it in a word or two); kept, the waveform taken off is the old place's and adds
+	// errors
+	{
+		air_profile_t dcs = c4fm_like(AIR_RX_DCS);
+		uint32_t hole, nerr, ncmp;
+		double rms, ep, ed;
+
+		air_stream(&dcs, 0, 11000, 200, 480);	// 1.1 s each side of the hole
+		modulate(&dcs, 0);
+		sample_tap(8000, 17, 3600, 2000, 300, 450);
+		add_dcs(023, false, 0.5 * 1800);
+		hole = tap_n / 2;
+		for (unsigned k = 0; k < 2; k++) {
+			air_softmodem_t m;
+
+			air_softmodem_lend(&adapt_mem);
+			air_softmodem_rx_open(&m, k ? &dcs : &plain, 8000, 2000, 0, on_chunk, NULL);
+			feed(&m, 8000, 0, hole, 256);
+			out_reset();
+			feed(&m, 8000, hole + 333, tap_n, 256);	// 41.6 ms lost: half a DCS word's bit off, and more
+			CHECK(compare(&dcs, 200, 480, &nerr, &ncmp, &rms) && ncmp, "DCS hole: no sync after it");
+			if (k)
+				ed = (double)nerr / ncmp;
+			else
+				ep = (double)nerr / ncmp;
+		}
+		printf("  DCS 023 across lost samples: symbol errors %.2f %% plain, %.2f %% with DCS taken off\n",
+		       100 * ep, 100 * ed);
+		CHECK(ed < ep * 0.7, "DCS across lost samples: %.4f against %.4f plain", ed, ep);
+	}
+
+	// DCS with no signal to receive (a carrier with its code and nothing under it, or noise): no lock
+	{
+		air_profile_t dcs = c4fm_like(AIR_RX_DCS);
+
+		memset(air, 0, sizeof air);
+		air_n = 11000;
+		memset(wave, 0, sizeof wave);
+		wave_n = LEAD + air_n * (uint32_t)(FS / dcs.sym_rate) + LEAD;
+		sample_tap(8000, 17, 3600, 2000, 300, 1500);
+		add_dcs(023, false, 0.5 * 1800);
+		run_adapt(&dcs, true, &ns1);
+		air_softmodem_adapt_get(&v);
+		CHECK(v.dcs_locks == 0, "DCS without a signal: %u locks (%03o)", v.dcs_locks, v.dcs_code);
+	}
+
+	// A slope tap's line holds sums, so the symbols ahead can't be read off it: no equalizer there, the rest runs
+	{
+		air_softmodem_t m;
+
+		air_softmodem_lend(&adapt_mem);
+		CHECK(air_softmodem_rx_open(&m, &both, 8000, 2000, 25, on_chunk, NULL), "slope tap refused");
+		air_softmodem_adapt_get(&v);
+		CHECK(v.opts == AIR_RX_TONE, "slope tap: opts %u", v.opts);
+		air_softmodem_lend(NULL);
+	}
+
+	// The bench turns an option off at once
+	sample_tap(8000, 17, 3600, 2000, 300, 250);
+	add_tone(127.3, 0.4 * 1800);
+	air_softmodem_adapt_off = AIR_RX_TONE;
+	run_adapt(&both, true, &ns1);
+	air_softmodem_adapt_get(&v);
+	air_softmodem_adapt_off = 0;
+	CHECK(v.opts == AIR_RX_EQ && v.tone_dhz == 0, "bench off: opts %u tone %u", v.opts, v.tone_dhz);
+	// A tone notched isn't reported once the bench turns the notch off, nor anything once the session closed
+	{
+		air_softmodem_t m;
+
+		air_stream(&both, 0, 11000, 200, 480);
+		modulate(&both, 0);
+		sample_tap(8000, 17, 3600, 2000, 300, 250);
+		add_tone(127.3, 0.4 * 1800);
+		air_softmodem_lend(&adapt_mem);
+		air_softmodem_rx_open(&m, &both, 8000, 2000, 0, on_chunk, NULL);
+		out_reset();
+		feed(&m, 8000, 0, tap_n - 2000, 256);
+		air_softmodem_adapt_get(&v);
+		CHECK(v.opts == (AIR_RX_EQ | AIR_RX_TONE) && v.tone_dhz == 1273, "notched: opts %u tone %u", v.opts, v.tone_dhz);
+		air_softmodem_adapt_off = AIR_RX_TONE;
+		feed(&m, 8000, tap_n - 2000, tap_n, 256);
+		air_softmodem_adapt_get(&v);
+		air_softmodem_adapt_off = 0;
+		CHECK(v.opts == AIR_RX_EQ && v.tone_dhz == 0, "turned off: opts %u tone %u", v.opts, v.tone_dhz);
+		feed(&m, 8000, tap_n - 1000, tap_n, 256);
+		air_softmodem_lend(NULL);
+		air_softmodem_adapt_get(&v);
+		CHECK(v.opts == 0 && v.tone_dhz == 0 && v.dcs_code == 0, "closed: opts %u tone %u", v.opts, v.tone_dhz);
+	}
+}
+#endif
+
 int main(void)
 {
 	testFit();
 	testClean();
+	testPath();
+	testEqualizerCost();
+	testSimulcast();
 	testLevels();
 	testNoise();
 	testGate();
 	testShapes();
 	testCall();
 	testHole();
+#if CONFIG_AIR_RX_ADAPT
+	testAdapt();
+#endif
 	printf("airSoftmodemTest: %d checks, %d failed\n", checks, failures);
 	return failures ? 1 : 0;
 }

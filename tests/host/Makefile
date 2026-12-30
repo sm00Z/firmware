@@ -105,10 +105,14 @@ fecTest: fecTest.c $(FEC) $(wildcard $(CORE)/fec/*.h)
 	$(CC) $(CFLAGS) -Wshadow -o $@ fecTest.c $(FEC)
 
 # P25 data units, their FEC and a call through the framer (core/p25)
-P25     := $(CORE)/p25/p25_unit.c $(CORE)/p25/p25_rx.c $(CORE)/p25/p25_call.c $(CORE)/p25/p25_aes.c $(CORE)/crypto/aes256.c
+P25     := $(CORE)/p25/p25_unit.c $(CORE)/p25/p25_lsd.c $(CORE)/p25/p25_rx.c $(CORE)/p25/p25_call.c $(CORE)/p25/p25_aes.c $(CORE)/crypto/aes256.c
 TESTS   += p25Test
 p25Test: p25Test.c $(P25) $(CORE)/p25/p25.h $(CORE)/air/air_framer.c $(CORE)/air/air_framer.h $(FEC)
-	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -o $@ p25Test.c $(P25) $(CORE)/air/air_framer.c $(FEC)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_P25=1 -DCONFIG_P25_GPS=1 -DCONFIG_P25_ALIAS=1 -o $@ p25Test.c $(P25) $(CORE)/air/air_framer.c $(FEC)
+# lyra: the same calls with the caller's position and name not read
+TESTS   += p25TestPlain
+p25TestPlain: p25Test.c $(P25) $(CORE)/p25/p25.h $(CORE)/air/air_framer.c $(CORE)/air/air_framer.h $(FEC)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_P25=1 -o $@ p25Test.c $(P25) $(CORE)/air/air_framer.c $(FEC)
 
 # The HR_C6000 as an air interface provider (its physical layer mode) on a simulated chip
 HRCAIR  := $(ROOT)/drivers/modem/hrc_common/hrc6000_air.c $(ROOT)/drivers/modem/hrc_common/hrc6000_dmr.c \
@@ -161,17 +165,20 @@ nxdnEngineTestScramble: nxdnEngineTest.c $(CORE)/nxdn/nxdn_engine.c $(NXDN) $(SC
 # since its other modes' code is referenced but not built; core/codec2/README.md)
 M17     := $(CORE)/m17/m17_frame.c $(CORE)/m17/m17_engine.c
 CODEC2  := $(wildcard $(CORE)/codec2/*.c)
-C2FLAGS := -O2 -w $(SANFLAGS) -ffunction-sections -fdata-sections -D__EMBEDDED__ -DNDEBUG -DCODEC2_FIXED_3200=1 -DCODEC2_MODE_EN_DEFAULT=0 \
+C2FLAGS := -O2 -w $(SANFLAGS) -ffunction-sections -fdata-sections -D__EMBEDDED__ -DNDEBUG -DCODEC2_FIXED_3200=1 -DCODEC2_FLOAT_REFERENCE=1 -DCODEC2_MODE_EN_DEFAULT=0 \
            -DCODEC2_MODE_3200_EN=1 -Dmalloc=codec2_malloc -Dcalloc=codec2_calloc -Dfree=codec2_free
-TESTS   += m17Test m17VoiceTest
+TESTS   += m17Test m17VoiceTest codec2FixedDecodeTest
 m17Test: m17Test.c $(M17) $(wildcard $(CORE)/m17/*.h) $(CORE)/air/air_session.c $(CORE)/air/air_framer.c $(CORE)/air/air_softmodem.c $(FEC)
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_M17=1 -o $@ m17Test.c $(M17) $(CORE)/air/air_session.c $(CORE)/air/air_framer.c $(CORE)/air/air_softmodem.c $(FEC) -lm
 m17VoiceTest: m17VoiceTest.c $(CORE)/m17/m17_voice.c $(wildcard $(CORE)/m17/*.h) $(CODEC2)
 	mkdir -p out/codec2 && cd out/codec2 && $(CC) -I$(abspath $(CORE)) -I$(abspath $(CORE))/codec2 $(C2FLAGS) -c $(abspath $(CODEC2))
-	@if nm -u out/codec2/codec2_fixed_3200.o | awk '{print $$NF}' | grep -E '^(acosf?|cosf?|sinf?|expf?|floorf?|log10f?|logf?|powf?|sqrtf?|__.*(sf|df).*)$$'; then \
-		echo 'fixed 3200 TX acquired a floating-point dependency' >&2; exit 1; \
+	@if nm -u out/codec2/codec2_fixed_3200.o | awk '{print $$NF}' | grep -E '^(acosf?|cosf?|sinf?|expf?|floorf?|log10f?|logf?|powf?|sqrtf?|atan2?f?|__.*(sf|df).*)$$'; then \
+		echo 'fixed 3200 TX/RX acquired a floating-point dependency' >&2; exit 1; \
 	fi
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_M17=1 -o $@ m17VoiceTest.c $(CORE)/m17/m17_voice.c out/codec2/*.o -Wl,--gc-sections -lm
+# The fixed-point 3200 decoder the radio runs against the floating-point reference, on m17VoiceTest's objects
+codec2FixedDecodeTest: codec2FixedDecodeTest.c m17VoiceTest
+	$(CC) $(CFLAGS) -I$(CORE) -o $@ codec2FixedDecodeTest.c out/codec2/*.o -Wl,--gc-sections -lm
 
 # The MBE synthesis core and the full-rate voice decoder on it (core/mbe), against golden vectors
 MBE     := $(wildcard $(CORE)/mbe/*.c)
@@ -196,8 +203,17 @@ tzTest: tzTest.c $(CORE)/position/tz_na.c $(CORE)/position/tz_na.h
 TESTS   += p25TrunkTest
 P25TRUNK := $(CORE)/p25/p25_tsbk.c $(CORE)/p25/p25_follow.c $(CORE)/p25/p25_engine.c $(CORE)/air/air_session.c \
             $(CORE)/air/air_framer.c $(CORE)/air/air_softmodem.c $(P25) $(FEC)
+P25P2   := $(wildcard $(CORE)/p25/p25p2*.c) $(CORE)/air/air_framer.c $(CORE)/air/air_softmodem.c $(CORE)/dmr/ambe/ambeFec.c $(CORE)/p25/p25_tsbk.c \
+           $(P25) $(FEC) $(RXSEEN)
+p25p2Test: p25p2Test.c $(P25P2) $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h) $(ROOT)/hal/hal_air.h
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_PHASE2=1 -DCONFIG_CALL_RECORD=1 -DCONFIG_DMR=1 -o $@ p25p2Test.c $(P25P2) -lm
+
 p25TrunkTest: p25TrunkTest.c $(P25TRUNK) $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h) $(ROOT)/hal/hal_air.h
-	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -o $@ p25TrunkTest.c $(P25TRUNK) -lm
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_PHASE2=1 -DCONFIG_DMR=1 -DCONFIG_ALERTS=1 -DCONFIG_CALL_RECORD=1 -DCONFIG_SIG_TONES=1 -o $@ p25TrunkTest.c $(P25TRUNK) -lm
+# ... with the debugging log: what it says of a look at another site
+TESTS   += p25TrunkTestLog
+p25TrunkTestLog: p25TrunkTest.c $(P25TRUNK) $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h) $(ROOT)/hal/hal_air.h
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_PHASE2=1 -DCONFIG_DMR=1 -DCONFIG_ALERTS=1 -DCONFIG_CALL_RECORD=1 -DCONFIG_SIG_TONES=1 -DCONFIG_TRACE_LOG=1 -o $@ p25TrunkTest.c $(P25TRUNK) -lm
 
 # The P25 voice path: engine frames through the full-rate decoder to PCM blocks (core/p25/p25Voice.c)
 TESTS   += p25VoiceTest
@@ -205,15 +221,36 @@ P25VOICE := p25VoiceTest.c $(CORE)/p25/p25Voice.c $(CORE)/radio/digital_rx_trim.
 p25VoiceTest: $(P25VOICE) $(CORE)/p25/p25Voice.h $(CORE)/radio/digital_rx_trim.h $(wildcard $(CORE)/mbe/*.h)
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_P25=1 -DCONFIG_DIGITAL_RX_TRIM=1 -o $@ $(P25VOICE) -lm
 
+# A beep in the P25 voice stream, down to what the board's queue plays (core/radio/beep.c, core/p25/p25Voice.c)
+TESTS   += beepMixTest
+BEEPMIX := beepMixTest.c $(CORE)/radio/beep.c $(filter-out p25VoiceTest.c,$(P25VOICE))
+beepMixTest: $(BEEPMIX) $(CORE)/p25/p25Voice.h $(CORE)/radio/beep.h
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_P25=1 -DCONFIG_DIGITAL_RX_TRIM=1 -DCONFIG_BEEP=1 -DCONFIG_KEY_SOUND=1 -o $@ $(BEEPMIX) -lm
+
 # The fixed-point kernels the signal code shares (core/dsp/fxp.h)
+TESTS   += digitalRxAgcTest
+digitalRxAgcTest: digitalRxAgcTest.c $(CORE)/radio/digital_rx_trim.c $(CORE)/radio/digital_rx_trim.h
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_DIGITAL_RX_TRIM=1 -DCONFIG_DIGITAL_RX_AUTO=1 -o $@ digitalRxAgcTest.c $(CORE)/radio/digital_rx_trim.c -lm
+
 TESTS   += fxpTest
 fxpTest: fxpTest.c $(CORE)/dsp/fxp.h
 	$(CC) $(CFLAGS) -Wshadow -o $@ fxpTest.c
 
+# YSF received (core/ysf): the frames, the call layer and the engine. YSF_HOST_TEST: what builds a frame, in no firmware
+YSF     := $(wildcard $(CORE)/ysf/ysf_[fcrpe]*.c)
+YSFSRC  := $(filter-out $(CORE)/ysf/ysf_codeplug.c,$(YSF)) $(CORE)/air/air_session.c $(CORE)/air/air_framer.c $(CORE)/air/air_softmodem.c \
+	$(CORE)/radio/tones.c $(FEC) $(CORE)/dmr/ambe/ambeFec.c
+TESTS   += ysfTest ysfSignalTest
+ysfTest ysfSignalTest: %: %.c airModel.h $(YSFSRC) $(wildcard $(CORE)/ysf/*.h) $(CORE)/air/air_softmodem.h
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DYSF_HOST_TEST -DCONFIG_DMR=1 -DCONFIG_AIR=1 -DCONFIG_YSF=1 -DCONFIG_P25=1 -DCONFIG_AIR_RX_ADAPT=1 -o $@ $< $(YSFSRC) -lm
+
 # The soft modem's receiver on a modeled tap, alone and under the framer and the P25 receive hooks
-TESTS   += airSoftmodemTest
-airSoftmodemTest: airSoftmodemTest.c $(CORE)/air/air_softmodem.c $(CORE)/air/air_softmodem.h $(CORE)/dsp/fxp.h $(CORE)/air/air_framer.c $(P25) $(FEC) $(ROOT)/hal/hal_baseband.h
-	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -o $@ airSoftmodemTest.c $(CORE)/air/air_softmodem.c $(CORE)/air/air_framer.c $(P25) $(FEC) -lm
+TESTS   += airSoftmodemTest airSoftmodemTestNxdn airSoftmodemTestAdapt
+# ... with the options YSF asks for: the equalizer, the CTCSS and DCS removal
+airSoftmodemTestAdapt: airSoftmodemTest.c airModel.h $(CORE)/air/air_softmodem.c $(CORE)/air/air_softmodem.h $(CORE)/radio/tones.c $(CORE)/dsp/fxp.h $(CORE)/air/air_framer.c $(P25) $(FEC) $(ROOT)/hal/hal_baseband.h
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_AIR_RX_ADAPT=1 -o $@ airSoftmodemTest.c $(CORE)/air/air_softmodem.c $(CORE)/radio/tones.c $(CORE)/air/air_framer.c $(P25) $(FEC) -lm
+airSoftmodemTest airSoftmodemTestNxdn: airSoftmodemTest.c airModel.h $(CORE)/air/air_softmodem.c $(CORE)/air/air_softmodem.h $(CORE)/dsp/fxp.h $(CORE)/air/air_framer.c $(P25) $(FEC) $(ROOT)/hal/hal_baseband.h
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DAIR_SOFTMODEM_NXDN_RX=$(if $(filter airSoftmodemTestNxdn,$@),1,0) -o $@ airSoftmodemTest.c $(CORE)/air/air_softmodem.c $(CORE)/air/air_framer.c $(P25) $(FEC) -lm
 
 airFramerTest: airFramerTest.c $(CORE)/air/air_framer.c $(CORE)/air/air_framer.h $(CORE)/air/air_syms.h $(ROOT)/hal/hal_air.h
 	$(CC) $(CFLAGS) -Wshadow -o $@ airFramerTest.c $(CORE)/air/air_framer.c
@@ -273,11 +310,16 @@ aprsTest: aprsTest.c $(APRSLIB) $(NMEALIB) $(wildcard $(CORE)/aprs/*.h)
 	$(CC) $(CFLAGS) -o $@ aprsTest.c $(APRSLIB) $(NMEALIB) -lm
 
 # The MDC-1200 burst encoder (multi-mode derivative, core/mdc) and its tones through the 1200 baud modulator
-TESTS   += mdc1200Test fireToneTest cwToneTest
+TESTS   += mdc1200Test fireToneTest dtmfRxTest cwToneTest
+TESTS   += ambeDigitsTest
+ambeDigitsTest: ambeDigitsTest.c $(CORE)/dtmf/ambe_digits.c $(CORE)/dtmf/ambe_digits.h $(CORE)/dmr/ambe/ambeFec.c
+	$(CC) $(CFLAGS) -DCONFIG_DTMF_VOICE=1 -DCONFIG_DTMF_PAGES=1 -DCONFIG_FIRE_TONES=1 -DCONFIG_MDC1200=1 -DCONFIG_W2_AUDIO=1 -o $@ ambeDigitsTest.c $(CORE)/dtmf/ambe_digits.c $(CORE)/dmr/ambe/ambeFec.c
+dtmfRxTest: dtmfRxTest.c $(CORE)/dtmf/dtmf_rx.c $(CORE)/dtmf/dtmf_rx.h
+	$(CC) $(CFLAGS) -o $@ dtmfRxTest.c $(CORE)/dtmf/dtmf_rx.c -lm
 cwToneTest: cwToneTest.c $(CORE)/radio/cw_tone.c $(CORE)/radio/cw_rx.c $(CORE)/radio/morse.c $(CORE)/radio/cw_tone.h $(CORE)/radio/cw_rx.h
 	$(CC) $(CFLAGS) $(CORE_HAL) -DCONFIG_CW=1 -o $@ cwToneTest.c $(CORE)/radio/cw_tone.c $(CORE)/radio/cw_rx.c $(CORE)/radio/morse.c -lm
-fireToneTest: fireToneTest.c $(CORE)/mdc/firetone.c $(CORE)/mdc/firetone.h
-	$(CC) $(CFLAGS) -o $@ fireToneTest.c $(CORE)/mdc/firetone.c -lm
+fireToneTest: fireToneTest.c $(CORE)/mdc/firetone.c $(CORE)/mdc/firetone.h $(CORE)/mdc/tonelearn.c
+	$(CC) $(CFLAGS) -o $@ fireToneTest.c $(CORE)/mdc/firetone.c $(CORE)/mdc/tonelearn.c -lm
 mdc1200Test: mdc1200Test.c $(CORE)/mdc/mdc1200.c $(CORE)/mdc/mdc1200.h $(APRSLIB) $(CORE)/aprs/afsk.h
 	$(CC) $(CFLAGS) -o $@ mdc1200Test.c $(CORE)/mdc/mdc1200.c $(APRSLIB) -lm
 
@@ -286,6 +328,7 @@ run: $(TESTS)
 	./dmrDataTest > dmrDataTest.out; status=$$?; grep -E "^(FAIL|# (PASSED|FAILED))" dmrDataTest.out; exit $$status
 	./dmrDataServiceTest
 	./dmrDataServiceTestNoTms
+	./dmrDataServiceTestNoEmergency
 	./hotspotDataTest
 	./hotspotUplinkTest
 	./dmrPrivacyTest
@@ -294,10 +337,12 @@ run: $(TESTS)
 	./fecTest | tail -1
 	./airFramerTest
 	./p25Test
+	./p25TestPlain
 	./fxpTest
 	./mbeTest | tail -1
 	./imbeEncTest | tail -1
 	./airSoftmodemTest | tail -1
+	./airSoftmodemTestNxdn | tail -1
 	./p25EngineTest
 	./p25EngineTestAes
 	./nxdnTest | tail -1
@@ -308,9 +353,12 @@ run: $(TESTS)
 	./nxdnEngineTestScramble
 	./m17Test | tail -1
 	./m17VoiceTest | tail -1
+	./codec2FixedDecodeTest | tail -1
 	./p25TrunkTest
+	./p25TrunkTestLog
 	./tzTest
 	./p25VoiceTest
+	./beepMixTest
 	./hrc6000AirTest
 	./radioKeysTest
 	./zoneShareTest
@@ -326,6 +374,7 @@ run: $(TESTS)
 	./aprsMapTest
 	./mdc1200Test
 	./fireToneTest
+	./dtmfRxTest
 	./cwToneTest
 ifneq ($(TSHARK),)
 	@# Independent check of the frames the gateway sent: no malformed packets or bad checksums
@@ -380,13 +429,13 @@ RCORE   := radioCoreTest.c $(CORE)/radio/radio_sm.c $(CORE)/radio/voice_audio.c 
 
 radioCoreTest: $(RCORE) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) $(CORE)/dmr/dmrDataService.h \
                $(CORE)/ui/ui_svc.h
-	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 -o $@ $(RCORE) -lm
+	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DCONFIG_DMR_CAPPLUS=1 -DCONFIG_CALLER_FULL=1 -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 -o $@ $(RCORE) -lm
 
 ifneq ($(wildcard $(CORE)/radio/monitor_session.h),)
 TESTS   += radioCoreTestMonitor
 radioCoreTestMonitor: $(RCORE) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h)
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
-		-DCONFIG_MONITOR_SCAN=1 -o $@ $(RCORE) -lm
+		-DCONFIG_MONITOR_SCAN=1 -DCONFIG_SPECTRUM=1 -o $@ $(RCORE) -lm
 endif
 
 # N2UGS: the display styles' settings (test_w2_style_keys): no other build of the test has CONFIG_W2_STYLES
@@ -405,7 +454,7 @@ radioCoreTestCw: $(RCCW) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/ca
 TESTS += radioCoreTestMonitorCw
 radioCoreTestMonitorCw: $(RCCW) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) $(CORE)/ui/ui_svc.h
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
-		-DCONFIG_MONITOR_SCAN=1 -DCONFIG_CW=1 -o $@ $(RCCW) -lm
+		-DCONFIG_MONITOR_SCAN=1 -DCONFIG_SPECTRUM=1 -DCONFIG_CW=1 -DCONFIG_MONITOR_DMR=1 -DCONFIG_SCAN_THOROUGH=1 -o $@ $(RCCW) -lm
 
 # The same with the DMR VFO off (CONFIG_VFO_DMR=0): the VFO stays analog and nothing about it changes
 TESTS   += radioCoreTestNoVfoDmr
@@ -422,7 +471,7 @@ RCP25   := $(RCORE) $(CORE)/radio/radio_p25.c $(CORE)/p25/p25_engine.c $(CORE)/a
 radioCoreTestP25: $(RCP25) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) $(CORE)/dmr/dmrDataService.h \
                   $(CORE)/ui/ui_svc.h $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h)
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
-		-DCONFIG_P25=1 -DCONFIG_AIR_RAW=1 -DHAL_VOCODER_LEND_BYTES=0x4000 -o $@ $(RCP25) -lm
+		-DCONFIG_KEY_SOUND=1 -DCONFIG_P25=1 -DCONFIG_VFO_AUTO=1 -DCONFIG_P25_GPS=1 -DCONFIG_P25_ALIAS=1 -DCONFIG_AIR_RAW=1 -DHAL_VOCODER_LEND_BYTES=0x4000 -o $@ $(RCP25) -lm
 
 # D-STAR in channel memory, on the same fake air provider.
 ifneq ($(wildcard $(CORE)/dstar/radio_dstar.c),)
@@ -430,7 +479,7 @@ TESTS += radioCoreTestDstar
 RCDSTAR := $(sort $(RCP25) $(wildcard $(CORE)/dstar/*.c))
 radioCoreTestDstar: $(RCDSTAR) $(wildcard $(CORE)/dstar/*.h) $(wildcard $(CORE)/radio/*.h)
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
-		-DCONFIG_P25=1 -DCONFIG_AIR_RAW=1 -DCONFIG_DSTAR=1 -DHAL_VOCODER_LEND_BYTES=0x4000 -o $@ $(RCDSTAR) -lm
+		-DCONFIG_P25=1 -DCONFIG_VFO_AUTO=1 -DCONFIG_AIR_RAW=1 -DCONFIG_DSTAR=1 -DHAL_VOCODER_LEND_BYTES=0x4000 -o $@ $(RCDSTAR) -lm
 endif
 
 # The same with P25 trunking (CONFIG_P25_TRUNK): a trunked site on the fake air, the follower in the radio core
@@ -444,27 +493,40 @@ radioCoreTestRxOnly: $(RCORE) $(wildcard $(CORE)/radio/*.h)
 TESTS   += radioCoreTestP25TRx
 radioCoreTestP25TRx: $(RCP25T) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/p25/*.h)
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
-		-DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_AIR_RAW=1 -DHAL_VOCODER_LEND_BYTES=0x4000 -DCONFIG_RX_ONLY=1 \
+		-DCONFIG_P25=1 -DCONFIG_VFO_AUTO=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_AIR_RAW=1 -DHAL_VOCODER_LEND_BYTES=0x4000 -DCONFIG_RX_ONLY=1 \
 		-DCONFIG_FIRE_TONES=1 -o $@ $(RCP25T) -lm
 radioCoreTestP25T: $(RCP25T) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) $(CORE)/dmr/dmrDataService.h \
                    $(CORE)/ui/ui_svc.h $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h)
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
-		-DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_AIR_RAW=1 -DHAL_VOCODER_LEND_BYTES=0x4000 -o $@ $(RCP25T) -lm
+		-DCONFIG_P25=1 -DCONFIG_VFO_AUTO=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_SCAN_P25T=1 -DCONFIG_SCAN_ZONES=1 -DCONFIG_CHANNEL_HEAR_ALL=1 -DCONFIG_AIR_RAW=1 -DHAL_VOCODER_LEND_BYTES=0x4000 -DCONFIG_MONITOR_SCAN=1 -DCONFIG_SPECTRUM=1 -o $@ $(RCP25T) $(CORE)/codeplug/scan_sets.c -lm
+
+# The same with P25 Phase 2 (W2WFP; CONFIG_P25_PHASE2): the site's TDMA grants are followed on a board whose air receives
+# them. sm00Z: with the call recordings, which Phase 2 needs here (P25's memory its own); the second receive only, as
+# the scanner ships
+TESTS   += radioCoreTestP25T2 radioCoreTestP25T2Rx
+RCP25T2 := $(sort $(RCP25T) $(wildcard $(CORE)/p25/p25p2*.c) $(CORE)/p25/p25_lsd.c $(CORE)/radio/voice_play.c $(CORE)/cps/cps_calls.c $(CORE)/radio/radio_rec.c \
+           $(CORE)/storage/callrec.c $(CORE)/storage/callhist.c $(CORE)/storage/evring.c)
+P25T2F  := $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 -DCONFIG_P25=1 -DCONFIG_VFO_AUTO=1 -DCONFIG_P25_TRUNK=1 \
+           -DCONFIG_P25_PHASE2=1 -DCONFIG_AIR_RAW=1 -DCONFIG_CALL_RECORD=1 -DCONFIG_AIR_AES=0 -DHAL_VOCODER_LEND_BYTES=0x4000
+radioCoreTestP25T2: $(RCP25T2) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h)
+	$(CC) $(CFLAGS) $(P25T2F) -o $@ $(RCP25T2) -lm
+radioCoreTestP25T2Rx: $(RCP25T2) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h)
+	$(CC) $(CFLAGS) $(P25T2F) -DCONFIG_RX_ONLY=1 -DCONFIG_P25_ALIAS=1 -DCONFIG_P25_GPS=1 -o $@ $(RCP25T2) -lm
 
 # sm00Z: the same with calls recorded and played (test_call_rec)
 TESTS   += radioCoreTestRec
-RCREC   := $(sort $(RCP25T) $(CORE)/cps/cps_calls.c $(CORE)/radio/radio_rec.c $(CORE)/storage/callrec.c $(CORE)/storage/callhist.c)
+RCREC   := $(sort $(RCP25T) $(CORE)/cps/cps_calls.c $(CORE)/radio/radio_rec.c $(CORE)/storage/callrec.c $(CORE)/storage/callhist.c $(CORE)/storage/evring.c $(CORE)/storage/tracelog.c)
 radioCoreTestRec: $(RCREC) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) $(CORE)/dmr/dmrDataService.h \
                    $(CORE)/ui/ui_svc.h $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h) $(wildcard $(CORE)/storage/*.h)
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
-		-DCONFIG_CALL_RECORD=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_AIR_RAW=1 -DHAL_VOCODER_LEND_BYTES=0x4000 -o $@ $(RCREC) -lm
+		-DCONFIG_CALL_RECORD=1 -DCONFIG_TRACE_LOG=1 -DCONFIG_P25=1 -DCONFIG_VFO_AUTO=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_AIR_RAW=1 -DHAL_VOCODER_LEND_BYTES=0x4000 -o $@ $(RCREC) -lm
 
 # sm00Z: the same with a codeplug store's limits
 TESTS   += radioCoreTestP25TStore
 radioCoreTestP25TStore: $(RCP25T) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) $(CORE)/dmr/dmrDataService.h \
                    $(CORE)/ui/ui_svc.h $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h)
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
-		-DCONFIG_CPSTORE=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_AIR_RAW=1 -DHAL_VOCODER_LEND_BYTES=0x4000 -o $@ $(RCP25T) -lm
+		-DCONFIG_CPSTORE=1 -DCONFIG_P25=1 -DCONFIG_VFO_AUTO=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_AIR_RAW=1 -DHAL_VOCODER_LEND_BYTES=0x4000 -o $@ $(RCP25T) -lm
 
 # The same with NXDN conventional (CONFIG_NXDN): the far end is an NXDN engine on the fake board.air; the voice goes
 # through the DMR side's vocoder path. No vocoder lends memory (as on the STM32 platform)
@@ -498,7 +560,21 @@ radioCoreTestP25Nxdn: $(RCP25NX) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE
                       $(CORE)/ui/ui_svc.h $(wildcard $(CORE)/nxdn/*.h) $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h) \
                       $(wildcard $(CORE)/dmr/ambe/*.h)
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
-		-DCONFIG_P25=1 -DCONFIG_NXDN=1 -DCONFIG_AIR_RAW=1 -o $@ $(RCP25NX) -lm
+		-DCONFIG_P25=1 -DCONFIG_VFO_AUTO=1 -DCONFIG_NXDN=1 -DCONFIG_AIR_RAW=1 -o $@ $(RCP25NX) -lm
+
+# The D-STAR receiver's bits: weak calls, one entered late, noise
+TESTS   += dstarStreamTest
+dstarStreamTest: dstarStreamTest.c $(wildcard $(CORE)/dstar/dv_*.c $(CORE)/dstar/*.h)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_DSTAR=1 -DCONFIG_AIR=1 -o $@ dstarStreamTest.c $(CORE)/dstar/dv_stream.c $(CORE)/dstar/dv_frame.c
+
+# sm00Z: every digital mode of the scanner in one build: P25 with trunking, NXDN, M17 and D-STAR, one engine at a time
+TESTS   += radioCoreTestModes
+RCYSF   := $(YSFSRC) $(CORE)/ysf/ysf_codeplug.c $(CORE)/radio/radio_ysf.c
+RCMODES := $(sort $(RCP25T) $(RCP25NX) $(RCM17) $(RCDSTAR) $(RCYSF))
+radioCoreTestModes: $(RCMODES) m17VoiceTest $(wildcard $(CORE)/radio/*.h $(CORE)/air/*.h $(CORE)/dstar/*.h $(CORE)/m17/*.h $(CORE)/ysf/*.h) radioYsf.h
+	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
+		-DCONFIG_P25=1 -DCONFIG_VFO_AUTO=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_M17=1 -DCONFIG_DSTAR=1 -DCONFIG_YSF=1 -DYSF_HOST_TEST -DCONFIG_AIR_RAW=1 \
+		-DHAL_VOCODER_LEND_BYTES=0x4000 -DCONFIG_MONITOR_SCAN=1 -DCONFIG_SPECTRUM=1 -o $@ $(RCMODES) out/codec2/*.o -Wl,--gc-sections -lm
 
 # The same with APRS: what the data service hears goes into the station list (a DMR APRS position, docs/spec/aprs.md 8.2)
 TESTS   += radioCoreTestAprs
@@ -506,7 +582,7 @@ RCAPRS  := $(RCORE) $(CORE)/aprs/aprs.c $(CORE)/aprs/aprs_ax25.c $(CORE)/aprs/ap
            $(CORE)/usbaudio/audio_mux.c $(CORE)/usbaudio/pcm_slip.c
 radioCoreTestAprs: $(RCAPRS) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) $(CORE)/dmr/dmrDataService.h \
                    $(CORE)/ui/ui_svc.h $(wildcard $(CORE)/aprs/*.h)
-	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -o $@ $(RCAPRS) -lm
+	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS_OWN=1 -o $@ $(RCAPRS) -lm
 
 # The digital modes on one modem, with APRS and MDC-1200 using the shared FM sample capture.
 TESTS += radioCoreTestAirInterop
@@ -514,8 +590,22 @@ RCINTEROP := $(sort $(RCP25NX) $(RCAPRS) $(CORE)/mdc/mdc1200.c)
 radioCoreTestAirInterop: $(RCINTEROP) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/air/*.h) \
                          $(wildcard $(CORE)/nxdn/*.h $(CORE)/p25/*.h)
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=1 -DCONFIG_MDC1200=1 \
-		-DCONFIG_P25=1 -DCONFIG_NXDN=1 -DCONFIG_AIR_RAW=1 -DHAL_VOCODER_LEND_BYTES=0x4000 \
+		-DCONFIG_P25=1 -DCONFIG_VFO_AUTO=1 -DCONFIG_NXDN=1 -DCONFIG_AIR_RAW=1 -DHAL_VOCODER_LEND_BYTES=0x4000 \
 		-o $@ $(RCINTEROP) -lm
+
+# sm00Z: two-tone pages in P25 voice, as the scanner ships (receive only, trunking, Phase 2, recordings)
+TESTS   += radioCoreTestP25Page
+RCPAGE  := $(sort $(CORE)/dtmf/dtmf_rx.c $(CORE)/dtmf/ambe_digits.c $(RCP25T2) $(RCAPRS) $(CORE)/mdc/mdc1200.c $(CORE)/mdc/firetone.c $(CORE)/mdc/tonelearn.c $(CORE)/codeplug/learned_tones.c $(CORE)/radio/alert_sound.c $(CORE)/storage/alertlog.c $(wildcard $(CORE)/weather/*.c) $(CORE)/pager/pocsag.c $(CORE)/ais/ais_list.c $(CORE)/acars/acars_list.c $(CORE)/storage/heardlog.c)
+radioCoreTestP25Page: $(RCPAGE) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/mdc/*.h)
+	$(CC) $(CFLAGS) $(P25T2F) -UCONFIG_APRS -DCONFIG_APRS=1 -DCONFIG_MDC1200=1 -DCONFIG_FIRE_TONES=1 -DCONFIG_FIRE_VOICE=1 -DCONFIG_DTMF_VOICE=1 -DCONFIG_DTMF_PAGES=1 -DCONFIG_TONE_LEARN=1 -DCONFIG_W2_AUDIO=1 -DCONFIG_RX_ONLY=1 -DCONFIG_ALERTS=1 -DCONFIG_WEATHER=1 -DCONFIG_TEN_CODES=1 -DCONFIG_PAGERS=1 -DCONFIG_AIS=1 -DCONFIG_ACARS=1 -DCONFIG_FM_RECORD=1 \
+		-o $@ $(RCPAGE) -lm
+
+# ... with NXDN beside them, as the scanner has it: touch tones and quiet until paged in its voice too
+TESTS   += radioCoreTestNxdnPage
+RCNXPAGE := $(sort $(RCPAGE) $(RCNXDN) $(RCYSF))
+radioCoreTestNxdnPage: $(RCNXPAGE) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/mdc/*.h) $(wildcard $(CORE)/ysf/*.h) radioYsf.h
+	$(CC) $(CFLAGS) $(P25T2F) -UCONFIG_APRS -DCONFIG_APRS=1 -DCONFIG_MDC1200=1 -DCONFIG_NXDN=1 -DCONFIG_YSF=1 -DYSF_HOST_TEST -DCONFIG_FIRE_TONES=1 -DCONFIG_FIRE_VOICE=1 -DCONFIG_DTMF_VOICE=1 -DCONFIG_DTMF_PAGES=1 -DCONFIG_TONE_LEARN=1 -DCONFIG_W2_AUDIO=1 -DCONFIG_RX_ONLY=1 -DCONFIG_ALERTS=1 -DCONFIG_WEATHER=1 -DCONFIG_TEN_CODES=1 -DCONFIG_PAGERS=1 -DCONFIG_AIS=1 -DCONFIG_ACARS=1 -DCONFIG_FM_RECORD=1 \
+		-o $@ $(RCNXPAGE) -lm
 
 # The same with APRS over DMR only (CONFIG_APRS_AFSK=0): the engine and the DMR backend, nothing of AX.25 compiled
 TESTS   += radioCoreTestAprsDmr
@@ -537,7 +627,7 @@ RFTEST  := radioFeaturesTest.c $(CORE)/radio/radio_sm.c $(CORE)/radio/voice_audi
 # CONFIG_NET_USRP without the gateway: only the radio core's half (host audio PTT, the shared stream) is tested here;
 # the network half is usrpNetTest
 radioFeaturesTest: $(RFTEST) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) $(wildcard $(CORE)/usbaudio/*.h)
-	$(CC) $(CFLAGS) $(CORE_HAL) -DCONFIG_RSSI_GRAPH=1 -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_HOTSPOT=0 -DCONFIG_APRS=0 \
+	$(CC) $(CFLAGS) $(CORE_HAL) -DCONFIG_KEY_SOUND=1 -DCONFIG_RSSI_GRAPH=1 -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_HOTSPOT=0 -DCONFIG_APRS=0 \
 		-DCONFIG_NET_USRP=1 -o $@ $(RFTEST) -lm
 
 TESTS += radioFeaturesReplayTest
@@ -581,7 +671,7 @@ APRSRT  := aprsRadioTest.c $(CORE)/radio/radio_sm.c $(CORE)/radio/voice_audio.c 
            $(POSLIB) $(CORE)/position/tz_na.c $(CORE)/ui/ui_svc_position.c
 
 aprsRadioTest: $(APRSRT) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/aprs/*.h)
-	$(CC) $(CFLAGS) $(CORE_HAL) -I. $(FMONLY) -o $@ $(APRSRT) -lm
+	$(CC) $(CFLAGS) $(CORE_HAL) -I. $(FMONLY) -DCONFIG_APRS_OWN=1 -o $@ $(APRSRT) -lm
 
 # The same with the MDC-1200 PTT ID (multi-mode derivative, core/mdc): its bursts go out through the same sender
 TESTS   += aprsRadioMdcTest
@@ -600,14 +690,21 @@ TESTS   += aprsRadioFireTest
 aprsRadioFireTest: $(APRSRT) $(CORE)/mdc/mdc1200.c $(CORE)/mdc/firetone.c $(wildcard $(CORE)/radio/*.h) \
 		   $(wildcard $(CORE)/aprs/*.h) $(wildcard $(CORE)/mdc/*.h)
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. $(FMONLY) -DCONFIG_MDC1200=1 -DCONFIG_FIRE_TONES=1 -o $@ $(APRSRT) \
-		$(CORE)/mdc/mdc1200.c $(CORE)/mdc/firetone.c -lm
+		$(CORE)/mdc/mdc1200.c $(CORE)/mdc/firetone.c $(CORE)/mdc/tonelearn.c -lm
+
+# Pages sent as touch tones, beside two-tone ones, and quiet until paged with them
+TESTS   += aprsRadioFireDtmfTest
+aprsRadioFireDtmfTest: $(APRSRT) $(CORE)/mdc/mdc1200.c $(CORE)/mdc/firetone.c $(CORE)/dtmf/dtmf_rx.c $(wildcard $(CORE)/radio/*.h) \
+		   $(wildcard $(CORE)/aprs/*.h) $(wildcard $(CORE)/mdc/*.h) $(CORE)/dtmf/dtmf_rx.h
+	$(CC) $(CFLAGS) $(CORE_HAL) -I. $(FMONLY) -DCONFIG_MDC1200=1 -DCONFIG_FIRE_TONES=1 -DCONFIG_DTMF_PAGES=1 -DCONFIG_TONE_LEARN=1 -o $@ $(APRSRT) \
+		$(CORE)/mdc/mdc1200.c $(CORE)/mdc/firetone.c $(CORE)/mdc/tonelearn.c $(CORE)/codeplug/learned_tones.c $(CORE)/dtmf/dtmf_rx.c -lm
 
 # Air band AM receive through the radio core (docs/spec/airband-and-broadcast.md 3), a fake board with CAP_AM_RX
 TESTS   += radioListenBandsTest
 AMTEST  := radioListenBandsTest.c $(filter-out radioFeaturesTest.c,$(RFTEST))
 
 radioListenBandsTest: $(AMTEST) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h)
-	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_HOTSPOT=0 -DCONFIG_APRS=0 -o $@ $(AMTEST) -lm
+	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_HOTSPOT=0 -DCONFIG_APRS=0 -DCONFIG_RDS_EXTRA=1 -o $@ $(AMTEST) -lm
 
 inputTest: inputTest.c $(CORE)/input/input_engine.c $(CORE)/input/input_engine.h $(CORE)/input/input.h
 	$(CC) $(CFLAGS) $(CORE_HAL) -o $@ inputTest.c $(CORE)/input/input_engine.c
@@ -627,7 +724,7 @@ keyassignTest: $(CORE)/input/input_forward.c $(CORE)/input/input_forward.h keyas
 # sm00Z: the functions a listen-only radio offers
 TESTS   += keyassignRxTest
 keyassignRxTest: keyassignRxTest.c $(CORE)/input/keyassign.c $(CORE)/input/keyassign.h
-	$(CC) $(CFLAGS) $(CORE_HAL) -DCONFIG_RX_ONLY=1 -o $@ keyassignRxTest.c $(CORE)/input/keyassign.c
+	$(CC) $(CFLAGS) $(CORE_HAL) -DCONFIG_RX_ONLY=1 -DCONFIG_LATCH_KEYS=1 -o $@ keyassignRxTest.c $(CORE)/input/keyassign.c
 
 # The rotary encoder's quadrature decoder (drivers/input/quadrature), shared by the boards
 quadratureTest: quadratureTest.c $(ROOT)/drivers/input/quadrature/quadrature.c $(ROOT)/drivers/input/quadrature/quadrature.h
@@ -850,7 +947,7 @@ UI      := $(CORE)/ui/gfx.c $(CORE)/ui/fonts.c $(CORE)/ui/fmt.c $(CORE)/ui/i18n.
 TESTS   += gfxTest
 
 gfxTest: gfxTest.c $(UI) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/ui/fonts/*.inc)
-	$(CC) $(CFLAGS) -I$(ROOT)/hal -Iout/gen -Wshadow -DGFX_INDEXED=1 -DCONFIG_NET_WEBCTL=1 -o $@ gfxTest.c $(UI)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Iout/gen -Wshadow -DGFX_INDEXED=1 -DCONFIG_NET_WEBCTL=1 -DCONFIG_UNITS=1 -o $@ gfxTest.c $(UI)
 
 TESTS += gfxSplashTest
 gfxSplashTest: gfxTest.c $(UI) $(CORE)/radio/radio_am.c $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/ui/fonts/*.inc)
@@ -862,6 +959,14 @@ CJK     := $(CORE)/ui/cjk_font.c $(CORE)/ui/cjk_font_data.c
 TESTS   += gfxTestZh
 gfxTestZh: gfxTest.c $(UI) $(CJK) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/ui/fonts/*.inc)
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Iout/gen -Wshadow -DGFX_INDEXED=1 -DCONFIG_NET_WEBCTL=1 -DCONFIG_LANG_ZH=1 -o $@ gfxTest.c $(UI) $(CJK)
+
+# The frame buffer's last bytes with a GFX_FB_BYTES that is not a multiple of 4 (the DM-32UV's, sized from its insets):
+# a safe area of exactly that size, drawn to its bottom right corner. Always under AddressSanitizer, which is what sees
+# a write past the buffer: without it the bytes land in the next variable and nothing fails
+TESTS   += gfxFbEdgeTest
+gfxFbEdgeTest: gfxFbEdgeTest.c $(CORE)/ui/gfx.c $(CORE)/ui/fonts.c $(wildcard $(CORE)/ui/*.h $(CORE)/ui/fonts/*.inc)
+	$(CC) $(CFLAGS) -fsanitize=address -fno-omit-frame-pointer -I$(ROOT)/hal -Wshadow -DGFX_INDEXED=1 -DGFX_FB_BYTES=34410u \
+	      -DGFX_MAX_ROWS=320u -o $@ gfxFbEdgeTest.c $(CORE)/ui/gfx.c $(CORE)/ui/fonts.c
 
 # The language lookup and the fonts' Latin-1 glyphs, with Spanish, without, and with Spanish the default (core/ui/i18n.c,
 # docs/spec/ui.md 2.5)
@@ -886,21 +991,23 @@ i18nTestDefault: i18nTest.c $(I18N) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/
 # the long-press rules; uiSim renders screens to PNG (make ui-gallery: docs/ux/screens/, contact sheets in
 # docs/ux/screens/sheets/). Built without the __attribute__ override above so the weak service stubs
 # (ui_svc_stub.c) give way to the simulator's.
-UIAPP   := $(UI) $(CORE)/ui/ui_app.c $(CORE)/ui/ui_menus.c $(CORE)/ui/ui_find.c $(CORE)/ui/ui_aprs.c $(CORE)/ui/ui_aprs_map.c $(CORE)/aprs/aprs_map.c $(CORE)/ui/ui_position.c $(CORE)/ui/ui_gps.c $(CORE)/ui/ui_rssi.c $(CORE)/ui/ui_dual.c $(CORE)/ui/ui_trunk.c $(CORE)/ui/ui_calls.c $(CORE)/p25/p25_zfollow.c $(CORE)/radio/tones.c \
+UIAPP   := $(UI) $(CORE)/dstar/dstar_codeplug.c $(CORE)/ui/ui_tencodes.c $(CORE)/ui/ui_scanzones.c $(CORE)/codeplug/scan_sets.c $(CORE)/ui/ui_pagers.c $(CORE)/ui/ui_learned.c $(CORE)/ui/ui_spectrum.c $(CORE)/ui/ui_alerted.c $(CORE)/codeplug/learned_tones.c $(CORE)/mdc/tonelearn.c $(CORE)/mdc/firetone.c $(CORE)/pager/pocsag.c $(CORE)/ui/ui_radar.c $(CORE)/ui/ui_ships.c $(CORE)/ui/ui_aircraft.c $(CORE)/ais/ais_list.c $(CORE)/acars/acars_list.c $(CORE)/aprs/aprs_fmt.c $(CORE)/ui/ui_weather.c $(CORE)/weather/weather.c $(CORE)/weather/same_events.c $(CORE)/weather/same.c $(CORE)/ui/ui_fmradio.c $(CORE)/radio/battery.c $(CORE)/ui/ui_app.c $(CORE)/ui/ui_menus.c $(CORE)/ui/ui_find.c $(CORE)/ui/ui_aprs.c $(CORE)/ui/ui_aprs_map.c $(CORE)/aprs/aprs_map.c $(CORE)/ui/ui_position.c $(CORE)/ui/ui_gps.c $(CORE)/ui/ui_rssi.c $(CORE)/ui/ui_dual.c $(CORE)/ui/ui_trunk.c $(CORE)/ui/ui_calls.c $(CORE)/p25/p25_zfollow.c $(CORE)/radio/tones.c \
            $(CORE)/codeplug/codeplug_talk.c $(CORE)/codeplug/zone_edit.c $(CORE)/codeplug/zone_shift.c $(CORE)/radio/radio_am.c \
            $(CORE)/radio/radio_bcast.c sim/ui_sim.c sim/ui_png.c
 # The About page's data header, as the firmware build makes it (tools/gen_about.py; the STM32F4 list stands in)
 ABOUT_H := out/gen/rfoundry_about.h
 $(shell python3 $(ROOT)/tools/gen_about.py $(ROOT)/AUTHORS $(ROOT)/platform/stm32f4/THIRD_PARTY $(ABOUT_H) >/dev/null)
 UIFLAGS := -std=gnu99 -Wall -Wextra -Wno-unused-parameter -Wshadow -g $(COVFLAGS) $(SANFLAGS) -I$(CORE) -I$(ROOT)/hal -I. -Iout/gen \
-           '-DGFX_FB_BYTES=(320u*320u*2u)' -DGFX_MAX_ROWS=320 -DCONFIG_FONT_XL=1 -DFONT_BOTH -DGFX_INDEXED=1 -DGFX_FIT_TRACE
+           '-DGFX_FB_BYTES=(320u*320u*2u)' -DGFX_MAX_ROWS=320 -DCONFIG_FONT_XL=1 -DFONT_BOTH -DGFX_INDEXED=1 -DGFX_FIT_TRACE -DCONFIG_UNITS=1
 UIDEPS  := $(UIAPP) $(ABOUT_H) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/ui/fonts/*.inc sim/ui_sim.h)
-uiFlowTest: UIFLAGS += -DCONFIG_M17=1
+uiFlowTest uiFlowTestScanner uiFlowTestMenus: UIFLAGS += -DCONFIG_RDS_EXTRA=1 -DCONFIG_APRS_OWN=1 -DCONFIG_THEME_RED=1 -DCONFIG_GPS_MGRS=1 -DCONFIG_CALLER_FULL=1 -DCONFIG_UNITS=1 -DCONFIG_KEY_SOUND=1 -DCONFIG_LATCH_KEYS=1 -DCONFIG_WEAK_UHF=1 -DCONFIG_SCAN_THOROUGH=1 -DCONFIG_SCAN_ZONES=1 -DCONFIG_CHANNEL_HEAR_ALL=1 $(if $(filter uiFlowTest,$@),,-DCONFIG_SCAN_P25T=1) $(if $(filter uiFlowTestMenus,$@),-DCONFIG_MONITOR_DMR=1)
+# sm00Z: the scanner has both
+uiFlowTest uiFlowTestScanner uiFlowTestMenus uiFlowTestStore: UIFLAGS += -DCONFIG_M17=1 -DCONFIG_DSTAR=1 -DCONFIG_YSF=1 -DCONFIG_TRACE_LOG=1
 TESTS   += uiFlowTest uiFlowTestNoColor uiFlowTestNxdnScrambler uiSim
 
 # Explicit target: built after the optional radio API patches are loaded, without RF hardware.
 uiSignalToolsTest: uiSignalToolsTest.c $(UIDEPS)
-	$(CC) $(UIFLAGS) -DCONFIG_MONITOR_SCAN=1 -DCONFIG_CW=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_W2_STYLES=1 \
+	$(CC) $(UIFLAGS) -DCONFIG_MONITOR_SCAN=1 -DCONFIG_SPECTRUM=1 -DCONFIG_CW=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_W2_STYLES=1 \
 		-o $@ uiSignalToolsTest.c $(UIAPP) -lz -lm
 
 TESTS += uiFlowTestReplay
@@ -908,11 +1015,11 @@ uiFlowTestReplay: uiFlowTest.c $(UIDEPS)
 	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_DMR_REPLAY=1 -o $@ uiFlowTest.c $(UIAPP) -lz -lm
 
 uiFlowTest: uiFlowTest.c $(UIDEPS)
-	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_W2_STYLES=1 -DCONFIG_W2_AUDIO=1 -o $@ uiFlowTest.c $(UIAPP) -lz -lm
+	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_GPS=1 -DCONFIG_P25_ALIAS=1 -DCONFIG_NXDN=1 -DCONFIG_W2_STYLES=1 -DCONFIG_W2_AUDIO=1 -o $@ uiFlowTest.c $(UIAPP) -lz -lm
 
 TESTS += uiFlowTestDstar
 uiFlowTestDstar: uiFlowTest.c $(UIDEPS) $(CORE)/dstar/dstar_codeplug.c $(CORE)/dstar/dstar_codeplug.h
-	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_DSTAR=1 -o $@ uiFlowTest.c $(UIAPP) $(CORE)/dstar/dstar_codeplug.c -lz -lm
+	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_DSTAR=1 -o $@ uiFlowTest.c $(UIAPP) -lz -lm
 
 uiFlowTestNxdnScrambler: uiFlowTest.c $(UIDEPS)
 	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_NXDN_SCRAMBLER=1 -o $@ uiFlowTest.c $(UIAPP) -lz -lm
@@ -923,21 +1030,29 @@ TESTS   += uiFlowTestMdc
 # Scanner fork: the scanner build's UI (receive only, VFO Auto): compiled and run; the VFO mode cycle tests that
 # expect FM after the last mode see Auto there instead
 uiFlowTestScanner: uiFlowTest.c $(UIDEPS)
-	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_RX_ONLY=1 -DCONFIG_FM_TX_TONES=0 -DRX_ONLY_MENUS=0 \
+	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_GPS=1 -DCONFIG_P25_ALIAS=1 -DCONFIG_NXDN=1 -DCONFIG_RX_ONLY=1 -DCONFIG_FM_TX_TONES=0 -DRX_ONLY_MENUS=0 \
 		-DCONFIG_VFO_AUTO=1 -DCONFIG_W2_STYLES=1 -DCONFIG_CRASH_REPORT=0 -DCONFIG_CALL_RECORD=1 -o $@ uiFlowTest.c $(UIAPP) -lz -lm
 # sm00Z: the scanner's menus as they ship (RX_ONLY_MENUS)
 uiFlowTestMenus: uiFlowTest.c $(UIDEPS) $(CORE)/ui/ui_pin.c sim/sim_pin.c
-	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_RX_ONLY=1 -DCONFIG_FM_TX_TONES=0 -DMENU_FLOWS_ONLY=1 -DCONFIG_MONITOR_SCAN=1 -DCONFIG_CW=1 -DCONFIG_STARTUP_PIN=1 \
-		-DCONFIG_VFO_AUTO=1 -DCONFIG_W2_STYLES=1 -DCONFIG_CRASH_REPORT=0 -DCONFIG_CALL_RECORD=1 -o $@ uiFlowTest.c $(UIAPP) $(CORE)/ui/ui_pin.c sim/sim_pin.c -lz -lm
+	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_GPS=1 -DCONFIG_P25_ALIAS=1 -DCONFIG_NXDN=1 -DCONFIG_RX_ONLY=1 -DCONFIG_FM_TX_TONES=0 -DMENU_FLOWS_ONLY=1 -DCONFIG_MONITOR_SCAN=1 -DCONFIG_SPECTRUM=1 -DCONFIG_CW=1 -DCONFIG_STARTUP_PIN=1 -DCONFIG_CODEPLUG_LOCK=1 \
+		-DCONFIG_VFO_AUTO=1 -DCONFIG_W2_STYLES=1 -DCONFIG_CRASH_REPORT=0 -DCONFIG_CALL_RECORD=1 -DCONFIG_ALERTS=1 -DCONFIG_SCAN_ZONES=1 -DCONFIG_CHANNEL_HEAR_ALL=1 -DCONFIG_CPSTORE=1 -DCONFIG_P25_SITES=1 -DCONFIG_P25_ZONE_FOLLOW=1 \
+		-DCONFIG_WEATHER=1 -DCONFIG_TEN_CODES=1 -DCONFIG_PAGERS=1 -DCONFIG_AIS=1 -DCONFIG_ACARS=1 -DCONFIG_FM_RECORD=1 -DCONFIG_FIRE_TONES=1 -DCONFIG_TONE_LEARN=1 -DCONFIG_RDS_EXTRA=1 -DCONFIG_APRS_OWN=1 \
+		-DCONFIG_THEME_RED=1 -DCONFIG_GPS_MGRS=1 -DCONFIG_CALLER_FULL=1 -DCONFIG_MDC1200=1 -DCONFIG_W2_AUDIO=1 -o $@ uiFlowTest.c $(UIAPP) $(CORE)/ui/ui_pin.c sim/sim_pin.c -lz -lm
 
 # sm00Z: the screens with a codeplug store's limits: 10,000 contacts, 4,000 channels
 TESTS   += uiFlowTestStore
 uiFlowTestStore: uiFlowTest.c $(UIDEPS)
-	$(CC) $(UIFLAGS) -DCONFIG_CPSTORE=1 -DCONFIG_P25_SITES=1 -DCONFIG_P25_ZONE_FOLLOW=1 -DCONFIG_CALL_RECORD=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_W2_STYLES=1 -DCONFIG_W2_AUDIO=1 -o $@ uiFlowTest.c $(UIAPP) -lz -lm
+	$(CC) $(UIFLAGS) -DCONFIG_SCAN_ZONES=1 -DCONFIG_CHANNEL_HEAR_ALL=1 -DCONFIG_CPSTORE=1 -DCONFIG_P25_SITES=1 -DCONFIG_P25_ZONE_FOLLOW=1 -DCONFIG_CALL_RECORD=1 -DCONFIG_ALERTS=1 -DCONFIG_WEATHER=1 -DCONFIG_TEN_CODES=1 -DCONFIG_PAGERS=1 -DCONFIG_AIS=1 -DCONFIG_ACARS=1 -DCONFIG_FM_RECORD=1 -DCONFIG_FIRE_TONES=1 -DCONFIG_TONE_LEARN=1 -DCONFIG_RDS_EXTRA=1 -DCONFIG_APRS_OWN=1 -DCONFIG_THEME_RED=1 -DCONFIG_GPS_MGRS=1 -DCONFIG_CALLER_FULL=1 -DCONFIG_MDC1200=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_W2_STYLES=1 -DCONFIG_W2_AUDIO=1 -o $@ uiFlowTest.c $(UIAPP) -lz -lm
 
 uiFlowTestMdc: uiFlowTest.c $(UIDEPS)
 	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_MDC1200=1 \
 		-DCONFIG_FIRE_TONES=1 -DCONFIG_W2_STYLES=1 -DCONFIG_W2_AUDIO=1 -DCONFIG_APRS_MAP=1 -o $@ uiFlowTest.c $(UIAPP) -lz -lm
+
+# sm00Z: the APRS Map with the Units setting
+TESTS   += uiFlowTestMapUnits
+uiFlowTestMapUnits: uiFlowTest.c $(UIDEPS)
+	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_MDC1200=1 \
+		-DCONFIG_FIRE_TONES=1 -DCONFIG_W2_STYLES=1 -DCONFIG_W2_AUDIO=1 -DCONFIG_APRS_MAP=1 -DCONFIG_UNITS=1 -o $@ uiFlowTest.c $(UIAPP) -lz -lm
 
 # The same flows built as a radio with only a monochrome screen builds them (CONFIG_UI_COLOR=n): no color rows;
 # without a translation (CONFIG_LANG_ES=n): the Language screen dims Spanish; and with the backlight tests
@@ -992,9 +1107,10 @@ ui-sheets: uiSim
 	UI_GALLERY_COLORS="$(UI_GALLERY_COLORS)" ./uiSim --sheets out/sheets $(GEOM)
 
 run: run-ui
-run-ui: gfxTest gfxTestZh i18nTest i18nTestNoLang i18nTestDefault uiFlowTest uiFlowTestNoColor uiFlowTestMdc uiFlowTestNxdnScrambler uiSim beepReel w2PowerTest
+run-ui: gfxTest gfxTestZh gfxFbEdgeTest i18nTest i18nTestNoLang i18nTestDefault uiFlowTest uiFlowTestNoColor uiFlowTestMdc uiFlowTestNxdnScrambler uiSim beepReel w2PowerTest
 	./gfxTest
 	./gfxTestZh
+	./gfxFbEdgeTest
 	./w2PowerTest
 	./i18nTest
 	./i18nTestNoLang
@@ -1130,13 +1246,13 @@ CALL    := dmrCallTest.c sim/dmr_sim_modem.c $(CORE)/dmr/call/dmr_call.c $(CORE)
 TESTS   += dmrCallTest
 
 dmrCallTest: $(CALL) $(wildcard $(CORE)/dmr/call/*.h sim/*.h)
-	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DHAS_SFR -DDMR_RX_TRACE=0 -o $@ $(CALL)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DHAS_SFR -DCONFIG_DMR_CAPPLUS=1 -DDMR_RX_TRACE=0 -o $@ $(CALL)
 # The same with DMR AES-256 (CONFIG_AIR_AES, which needs an air mode: P25 stands in), and the keystream alone against
 # a real recording (dmrAesTest)
 AESCALL := $(CORE)/dmr/dmrAes.c $(CORE)/crypto/aes256.c $(CORE)/crypto/air_nonce.c
 TESTS   += dmrCallTestAes dmrAesTest
 dmrCallTestAes: $(CALL) $(AESCALL) $(wildcard $(CORE)/dmr/call/*.h $(CORE)/dmr/dmrAes.h sim/*.h)
-	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DHAS_SFR -DDMR_RX_TRACE=0 -DCONFIG_P25=1 -DCONFIG_AIR_AES=1 -o $@ $(CALL) $(AESCALL)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DHAS_SFR -DDMR_RX_TRACE=0 -DCONFIG_DMR_CAPPLUS=1 -DCONFIG_P25=1 -DCONFIG_AIR_AES=1 -o $@ $(CALL) $(AESCALL)
 dmrAesTest: dmrAesTest.c $(CORE)/dmr/dmrAes.c $(CORE)/dmr/dmrAes.h $(CORE)/crypto/aes256.c $(CORE)/dmr/ambe/ambeFec.c
 	$(CC) $(CFLAGS) -Wshadow -DCONFIG_P25=1 -DCONFIG_AIR_AES=1 -o $@ dmrAesTest.c $(CORE)/dmr/dmrAes.c $(CORE)/crypto/aes256.c $(CORE)/dmr/ambe/ambeFec.c
 
@@ -1448,7 +1564,7 @@ I2CG    := $(ROOT)/drivers/bus/i2c_gpio
 
 rda5807mTest: rda5807mTest.c $(RDA)/rda5807m.c $(RDA)/rda5807m.h $(RDA)/rda5807m_hal.c $(RDA)/rda5807m_hal.h \
 		$(I2CG)/i2c_gpio.c $(I2CG)/i2c_gpio.h $(ROOT)/hal/hal_bcast.h
-	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -o $@ rda5807mTest.c $(RDA)/rda5807m.c $(RDA)/rda5807m_hal.c $(I2CG)/i2c_gpio.c
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -DCONFIG_RDS_EXTRA=1 -Wshadow -o $@ rda5807mTest.c $(RDA)/rda5807m.c $(RDA)/rda5807m_hal.c $(I2CG)/i2c_gpio.c
 
 # The LIS3DH accelerometer driver on a register model
 TESTS   += lis3dhTest
@@ -1536,6 +1652,18 @@ TESTS   += hrc7000RfburstTest
 hrc7000RfburstTest: hrc7000RfburstTest.c $(ROOT)/platform/hrc7000/dmr_rfburst_timing.h
 	$(CC) $(CFLAGS) -Wshadow -o $@ hrc7000RfburstTest.c
 
+# The HR_C7000's small text search (platform/hrc7000/strstr.c) against the computer's own
+TESTS   += hrc7000StrstrTest
+
+hrc7000StrstrTest: hrc7000StrstrTest.c $(ROOT)/platform/hrc7000/strstr.c
+	$(CC) $(CFLAGS) -Wshadow -o $@ hrc7000StrstrTest.c
+
+# The 64-bit division the firmware links in place of the compiler library's
+TESTS   += div64Test
+
+div64Test: div64Test.c $(CORE)/support/div64.c
+	$(CC) $(CFLAGS) -Wshadow -o $@ div64Test.c
+
 # The GPIO interrupt watch's lost-interrupt test (platform/hrc7000/irq_stall.h)
 TESTS   += hrc7000IrqStallTest
 
@@ -1551,7 +1679,7 @@ hrc7000CodecSlotTest: hrc7000CodecSlotTest.c $(ROOT)/platform/hrc7000/codec_slot
 
 run: run-platform
 run-platform: bk4819Test at1141Test fd6818shTest superhetTest rfbusI2cTest hrc7000ClockTest hrc7000UartFormatTest hrc7000CodecSlotTest \
-		hrc7000IrqStallTest hrc7000UartIdleTest hrc7000RfburstTest
+		hrc7000IrqStallTest hrc7000UartIdleTest hrc7000RfburstTest hrc7000StrstrTest div64Test
 	./bk4819Test
 	./at1141Test
 	./fd6818shTest
@@ -1562,6 +1690,8 @@ run-platform: bk4819Test at1141Test fd6818shTest superhetTest rfbusI2cTest hrc70
 	./hrc7000UartIdleTest
 	./hrc7000IrqStallTest
 	./hrc7000RfburstTest
+	./hrc7000StrstrTest
+	./div64Test
 	python3 -I $(ROOT)/tools/hrc7000_codec.py --test-slot hrc7000_test_slot.bin
 	./hrc7000CodecSlotTest hrc7000_test_slot.bin
 .PHONY: run-platform
@@ -1650,7 +1780,7 @@ TESTS   += settingsTest
 
 PINTEST := $(CORE)/settings/settings_pin.c $(CORE)/crypto/aes256.c
 settingsTest: settingsTest.c $(STORE) $(PINTEST) $(wildcard $(CORE)/storage/*.h $(CORE)/settings/*.h sim/sim_flash.h)
-	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -DCONFIG_STARTUP_PIN=1 -Wshadow -o $@ settingsTest.c $(STORE) $(PINTEST)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -DCONFIG_STARTUP_PIN=1 -DCONFIG_CODEPLUG_LOCK=1 -Wshadow -o $@ settingsTest.c $(STORE) $(PINTEST)
 
 run: run-settings
 run-settings: settingsTest spiNorTest spiNandTest nandSectorsTest
@@ -1696,7 +1826,7 @@ CPEDIT  := $(CORE)/codeplug/codeplug.c $(CORE)/codeplug/codeplug_kv.c $(CORE)/co
 TESTS   += codeplugEditTest
 
 codeplugEditTest: codeplugEditTest.c $(CPEDIT) $(wildcard $(CORE)/codeplug/*.h $(CORE)/storage/*.h sim/sim_flash.h)
-	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -o $@ codeplugEditTest.c $(CPEDIT)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_CHANNEL_HEAR_ALL=1 -DCONFIG_FM_RECORD=1 -DCONFIG_MDC1200=1 -DCONFIG_APRS_RX=1 -DCONFIG_CALL_RECORD=1 -DCONFIG_P25=1 -o $@ codeplugEditTest.c $(CPEDIT)
 
 ifneq ($(wildcard $(CORE)/dstar/dstar_codeplug.c),)
 TESTS += codeplugEditTestDstar
@@ -1741,10 +1871,36 @@ p25SitesTest: p25SitesTest.c $(CORE)/p25/p25_sites.c $(CORE)/p25/p25_sites.h $(C
 	$(CC) $(CFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_SITES=1 -I$(ROOT)/hal -I. -Wshadow -o $@ p25SitesTest.c $(CORE)/storage/storage.c sim/sim_flash.c
 
 # sm00Z: call recordings: power cuts, going round the area, locked and priority calls, worn sectors
-TESTS   += callrecTest
+TESTS   += callrecTest callrecTestFm
 TESTS   += callhistTest
-callhistTest: callhistTest.c $(CORE)/storage/callhist.c $(CORE)/storage/callhist.h $(CORE)/storage/callrec.h $(CORE)/storage/storage.c sim/sim_flash.c
-	$(CC) $(CFLAGS) -DCONFIG_CALL_RECORD=1 -I$(ROOT)/hal -I. -Wshadow -o $@ callhistTest.c $(CORE)/storage/storage.c sim/sim_flash.c
+TESTS   += tracelogTest
+tracelogTest: tracelogTest.c $(CORE)/storage/tracelog.c $(CORE)/storage/tracelog.h $(CORE)/storage/evring.c $(CORE)/storage/evring.h $(CORE)/storage/storage.c sim/sim_flash.c
+	$(CC) $(CFLAGS) -DCONFIG_TRACE_LOG=1 -I$(ROOT)/hal -I. -Wshadow -o $@ tracelogTest.c $(CORE)/storage/tracelog.c $(CORE)/storage/evring.c $(CORE)/storage/storage.c sim/sim_flash.c
+callhistTest: callhistTest.c $(CORE)/storage/callhist.c $(CORE)/storage/callhist.h $(CORE)/storage/evring.c $(CORE)/storage/evring.h $(CORE)/storage/callrec.h $(CORE)/storage/storage.c sim/sim_flash.c
+	$(CC) $(CFLAGS) -DCONFIG_CALL_RECORD=1 -I$(ROOT)/hal -I. -Wshadow -o $@ callhistTest.c $(CORE)/storage/callhist.c $(CORE)/storage/evring.c $(CORE)/storage/storage.c sim/sim_flash.c
+
+# Weather alerts (core/weather): SAME headers and the 1050 Hz tone; the signals are made by same_signal.h
+TESTS   += sameTest pocsagTest aisTest acarsTest
+aisTest: aisTest.c ais_signal.h $(CORE)/ais/ais_list.c $(CORE)/ais/ais_list.h $(CORE)/ais/ais_rx.h $(CORE)/storage/heardlog.c $(CORE)/storage/heardlog.h $(CORE)/storage/storage.c sim/sim_flash.c
+	$(CC) $(CFLAGS) -DCONFIG_CALL_RECORD=1 -DCONFIG_AIS=1 -DCONFIG_MDC1200=1 -DCONFIG_APRS_RX=1 -I$(ROOT)/hal -I. -Wshadow -o $@ aisTest.c $(CORE)/ais/ais_list.c $(CORE)/storage/heardlog.c $(CORE)/storage/storage.c sim/sim_flash.c -lm
+acarsTest: acarsTest.c acars_signal.h $(CORE)/acars/acars_list.c $(CORE)/acars/acars_list.h $(CORE)/acars/acars_rx.h
+	$(CC) $(CFLAGS) $(EXTRA) -DCONFIG_ACARS=1 -DCONFIG_MDC1200=1 -DCONFIG_APRS_RX=1 -DCONFIG_AM_RX=1 -Wshadow -o $@ acarsTest.c $(CORE)/acars/acars_list.c -lm
+pocsagTest: pocsagTest.c $(CORE)/pager/pocsag.c $(CORE)/pager/pocsag.h
+	$(CC) $(CFLAGS) -Wshadow -o $@ pocsagTest.c $(CORE)/pager/pocsag.c -lm
+SAME    := $(CORE)/weather/same.c $(CORE)/weather/same_events.c
+sameTest: sameTest.c same_signal.h $(SAME) $(CORE)/weather/same.h $(CORE)/weather/same_events.h
+	$(CC) $(CFLAGS) -Wshadow -o $@ sameTest.c $(SAME) -lm
+
+TESTS += alertSoundTest
+alertSoundTest: alertSoundTest.c $(CORE)/radio/alert_sound.c $(CORE)/radio/alert_sound.h $(CORE)/radio/beep.h
+	$(CC) $(CFLAGS) -DCONFIG_CALL_RECORD=1 -DCONFIG_ALERTS=1 -I$(ROOT)/hal -I. -Wshadow -o $@ alertSoundTest.c $(CORE)/radio/alert_sound.c
+
+TESTS += alertlogTest
+alertlogTest: alertlogTest.c $(CORE)/storage/alertlog.c $(CORE)/storage/alertlog.h $(CORE)/storage/callhist.c $(CORE)/storage/evring.c $(CORE)/storage/evring.h $(CORE)/storage/storage.c sim/sim_flash.c
+	$(CC) $(CFLAGS) -DCONFIG_CALL_RECORD=1 -DCONFIG_ALERTS=1 -I$(ROOT)/hal -I. -Wshadow -o $@ alertlogTest.c $(CORE)/storage/alertlog.c $(CORE)/storage/callhist.c $(CORE)/storage/evring.c $(CORE)/storage/storage.c sim/sim_flash.c
+
+callrecTestFm: callrecTest.c $(CORE)/storage/callrec.c $(CORE)/storage/callrec.h $(CORE)/storage/storage.c sim/sim_flash.c
+	$(CC) $(CFLAGS) -DCONFIG_CALL_RECORD=1 -DCONFIG_FM_RECORD=1 -DCONFIG_MDC1200=1 -DCONFIG_APRS_RX=1 -DCONFIG_P25=1 -I$(ROOT)/hal -I. -Wshadow -o $@ callrecTest.c $(CORE)/storage/storage.c sim/sim_flash.c
 
 callrecTest: callrecTest.c $(CORE)/storage/callrec.c $(CORE)/storage/callrec.h $(CORE)/storage/storage.c sim/sim_flash.c
 	$(CC) $(CFLAGS) -DCONFIG_CALL_RECORD=1 -I$(ROOT)/hal -I. -Wshadow -o $@ callrecTest.c $(CORE)/storage/storage.c sim/sim_flash.c
@@ -1813,6 +1969,18 @@ run-nxdncp: nxdnCodeplugTest nxdnCodeplugTestScrambler
 	./nxdnCodeplugTestScrambler
 .PHONY: run-nxdncp
 
+# System Fusion in the codeplug (core/ysf/ysf_codeplug.c): the shared vectors, a channel's DG-IDs, a channel saved from the radio
+TESTS   += ysfCodeplugTest
+YSFCP   := $(CPTAG) $(CORE)/codeplug/codeplug_talk.c $(CORE)/codeplug/codeplug_tag.c $(CORE)/codeplug/codeplug_records.c $(CORE)/ysf/ysf_codeplug.c
+
+ysfCodeplugTest: ysfCodeplugTest.c $(YSFCP) $(wildcard $(CORE)/codeplug/*.h $(CORE)/ysf/*.h) ../vectors/channel-modes.txt
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_AIR=1 -DCONFIG_YSF=1 -DCONFIG_P25=1 -DCONFIG_SUBTONE=1 -o $@ ysfCodeplugTest.c $(YSFCP)
+
+run: run-ysfcp
+run-ysfcp: ysfCodeplugTest
+	./ysfCodeplugTest
+.PHONY: run-ysfcp
+
 # Zone editing (core/codeplug/zone_edit.c) on the real codeplug over a simulated flash: add, move, remove, copy,
 # rename, delete, a new channel added in one step, the limits
 ZEDIT   := $(CORE)/codeplug/zone_edit.c $(CORE)/codeplug/zone_shift.c $(CORE)/codeplug/zone_settle.c $(CPEDIT) \
@@ -1822,8 +1990,21 @@ TESTS   += zoneEditTest
 zoneEditTest: zoneEditTest.c $(ZEDIT) $(wildcard $(CORE)/codeplug/*.h $(CORE)/storage/*.h sim/sim_flash.h)
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -o $@ zoneEditTest.c $(ZEDIT)
 
+# sm00Z: the sets of zones a scan covers (docs/spec/scan-sets.md)
+TESTS   += scanSetsTest
+# Pager tones learned (core/mdc/tonelearn.c, core/codeplug/learned_tones.c)
+TESTS   += toneLearnTest
+TLEARN  := $(CORE)/mdc/firetone.c $(CORE)/mdc/tonelearn.c $(CORE)/codeplug/learned_tones.c
+toneLearnTest: toneLearnTest.c $(ZEDIT) $(TLEARN) $(wildcard $(CORE)/codeplug/*.h) $(wildcard $(CORE)/mdc/*.h) sim/sim_flash.h
+	$(CC) $(CFLAGS) -DCONFIG_FIRE_TONES=1 -DCONFIG_TONE_LEARN=1 -I$(ROOT)/hal -I. -Wshadow -o $@ toneLearnTest.c $(ZEDIT) $(TLEARN) -lm
+
+scanSetsTest: scanSetsTest.c $(ZEDIT) $(CORE)/codeplug/scan_sets.c $(wildcard $(CORE)/codeplug/*.h) sim/sim_flash.h
+	$(CC) $(CFLAGS) -DCONFIG_SCAN_ZONES=1 -I$(ROOT)/hal -I. -Wshadow -o $@ scanSetsTest.c $(ZEDIT) $(CORE)/codeplug/scan_sets.c
+
 run: run-zedit
+run-zedit: scanSetsTest
 run-zedit: zoneEditTest
+	./scanSetsTest
 	./zoneEditTest
 .PHONY: run-zedit
 
@@ -1858,7 +2039,7 @@ CPS     := $(CORE)/cps/cps_openfw.c $(CORE)/codeplug/codeplug.c $(CORE)/codeplug
 TESTS   += cpsTest
 
 cpsTest: cpsTest.c $(CPS) $(PINTEST) $(wildcard $(CORE)/cps/*.h $(CORE)/codeplug/*.h $(CORE)/settings/*.h $(CORE)/storage/*.h)
-	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -DCONFIG_STARTUP_PIN=1 -Wshadow -o $@ cpsTest.c $(CPS) $(PINTEST)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -DCONFIG_STARTUP_PIN=1 -DCONFIG_CODEPLUG_LOCK=1 -Wshadow -o $@ cpsTest.c $(CPS) $(PINTEST)
 
 run: run-cps
 run-cps: cpsTest
@@ -1871,13 +2052,13 @@ CPSF    := $(CORE)/cps/cps_fast.c $(CORE)/cps/cps_lz4.c
 TESTS   += cpsFastTest
 
 cpsFastTest: cpsFastTest.c $(CPS) $(CPSF) $(PINTEST) $(CORE)/net/tftp_codeplug.c $(wildcard $(CORE)/cps/*.h $(CORE)/net/tftp*.h $(CORE)/storage/*.h)
-	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_TFTP_IDDB=0 -DCONFIG_STARTUP_PIN=1 -o $@ cpsFastTest.c $(CPS) $(CPSF) $(PINTEST) $(CORE)/net/tftp_codeplug.c
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_TFTP_IDDB=0 -DCONFIG_STARTUP_PIN=1 -DCONFIG_CODEPLUG_LOCK=1 -o $@ cpsFastTest.c $(CPS) $(CPSF) $(PINTEST) $(CORE)/net/tftp_codeplug.c
 
 # sm00Z: a codeplug store written and read by the PC (cps-fast.md 13)
 TESTS   += cpstoreSendTest
 CPSTORESEND := $(CPS) $(CORE)/cps/cps_fast.c $(CORE)/cps/cps_lz4.c $(CORE)/codeplug/cpstore.c $(CORE)/codeplug/cpstore_kv.c $(PINTEST)
 cpstoreSendTest: cpstoreSendTest.c sim/cpstore_make.h $(CPSTORESEND) $(wildcard $(CORE)/cps/*.h $(CORE)/codeplug/*.h)
-	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_CPSTORE=1 -DCONFIG_STARTUP_PIN=1 -DCONFIG_TFTP=0 -o $@ cpstoreSendTest.c $(CPSTORESEND)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_CPSTORE=1 -DCONFIG_STARTUP_PIN=1 -DCONFIG_CODEPLUG_LOCK=1 -DCONFIG_TFTP=0 -o $@ cpstoreSendTest.c $(CPSTORESEND)
 
 run: run-cpsfast
 run-cpsfast: cpsFastTest
@@ -1895,14 +2076,14 @@ cpsSim: cpsSim.c $(CPS) $(SIMDL) $(CORE)/codeplug/dmr_iddb.c $(wildcard $(CORE)/
 
 # sm00Z: the same radio with a codeplug store (--store), for the editor's tools/check_store_radio.mjs
 TESTS   += cpsSimStore
-cpsSimStore: cpsSim.c $(CPS) $(SIMDL) $(CORE)/codeplug/dmr_iddb.c $(CORE)/codeplug/cpstore.c $(CORE)/codeplug/cpstore_kv.c $(wildcard $(CORE)/cps/*.h $(CORE)/codeplug/*.h)
-	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_TFTP=0 -DCONFIG_CPSTORE=1 -o $@ cpsSim.c $(CPS) $(SIMDL) $(CORE)/codeplug/dmr_iddb.c $(CORE)/codeplug/cpstore.c $(CORE)/codeplug/cpstore_kv.c
+cpsSimStore: cpsSim.c $(CPS) $(SIMDL) $(CORE)/codeplug/dmr_iddb.c $(CORE)/codeplug/cpstore.c $(CORE)/codeplug/cpstore_kv.c $(PINTEST) $(wildcard $(CORE)/cps/*.h $(CORE)/codeplug/*.h)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_TFTP=0 -DCONFIG_CPSTORE=1 -DCONFIG_STARTUP_PIN=1 -DCONFIG_CODEPLUG_LOCK=1 -o $@ cpsSim.c $(CPS) $(SIMDL) $(CORE)/codeplug/dmr_iddb.c $(CORE)/codeplug/cpstore.c $(CORE)/codeplug/cpstore_kv.c $(PINTEST)
 
 # sm00Z: the same radio with recorded calls (--calls N), for the editor's tools/check_calls.mjs
 TESTS   += cpsSimCalls
-SIMCALLS := $(CORE)/cps/cps_calls.c $(CORE)/storage/callrec.c $(CORE)/storage/callhist.c
+SIMCALLS := $(CORE)/cps/cps_calls.c $(CORE)/storage/callrec.c $(CORE)/storage/callhist.c $(CORE)/storage/evring.c $(CORE)/storage/tracelog.c
 cpsSimCalls: cpsSim.c sim/calls_sim.h $(CPS) $(SIMDL) $(SIMCALLS) $(CORE)/codeplug/dmr_iddb.c $(wildcard $(CORE)/cps/*.h $(CORE)/storage/*.h)
-	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_TFTP=0 -DCONFIG_CALL_RECORD=1 -o $@ cpsSim.c $(CPS) $(SIMDL) $(SIMCALLS) $(CORE)/codeplug/dmr_iddb.c
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_TFTP=0 -DCONFIG_CALL_RECORD=1 -DCONFIG_TRACE_LOG=1 -o $@ cpsSim.c $(CPS) $(SIMDL) $(SIMCALLS) $(CORE)/codeplug/dmr_iddb.c
 
 # ... and the P25 decoder's samples for frames it is given, for the same check
 TESTS   += imbeDump
@@ -1934,6 +2115,7 @@ run-t3pdu: t3PduTest
 .PHONY: run-t3pdu
 TESTS   += t3MsTest
 TESTS   += t3CpTest
+TESTS   += t3CapTest
 # Tier III systems from the codeplug (core/radio/radio_trunk_cp.c) and DL_CMD_CPKV, on a simulated flash
 T3CP    := t3CodeplugTest.c $(CORE)/radio/radio_trunk.c $(CORE)/radio/radio_trunk_cp.c $(CORE)/codeplug/codeplug_records.c \
 	   $(CORE)/debuglink/debuglink_cpkv.c $(CPEDIT)
@@ -1948,6 +2130,9 @@ run-t3cp: t3CodeplugTest
 
 t3CpTest: t3CpTest.c $(T3PDU) $(CORE)/dmr/trunk/t3_ms.c $(wildcard $(CORE)/dmr/trunk/*.h)
 	$(CC) $(CFLAGS) -o $@ t3CpTest.c $(T3PDU) $(CORE)/dmr/trunk/t3_ms.c
+
+t3CapTest: t3CapTest.c $(T3PDU) $(CORE)/dmr/trunk/t3_ms.c $(wildcard $(CORE)/dmr/trunk/*.h)
+	$(CC) $(CFLAGS) -DCONFIG_DMR_CAPPLUS=1 -o $@ t3CapTest.c $(T3PDU) $(CORE)/dmr/trunk/t3_ms.c
 
 t3MsTest: t3MsTest.c $(T3PDU) $(CORE)/dmr/trunk/t3_ms.c $(wildcard $(CORE)/dmr/trunk/*.h)
 	$(CC) $(CFLAGS) -o $@ t3MsTest.c $(T3PDU) $(CORE)/dmr/trunk/t3_ms.c

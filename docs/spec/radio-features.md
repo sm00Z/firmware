@@ -75,8 +75,21 @@ tuned channel or frequency is the core view's as usual.
 
 
 Each stop: VFO, zone and dual-watch scans use a 25 ms settle to ignore readings from the previous frequency.
-Tools > Zone scan speed offers 25, 50, 75, 100, 150, 250 and 500 ms for empty channels. The default is 25 ms.
+Tools > Scan settings offers 25, 50, 75, 100, 150, 250 and 500 ms for empty channels. The default is 25 ms.
 The choice is saved and applies during a zone scan. VFO and dual watch use `scan_dwell_ms`.
+
+Three choices in the same menu change what a scan does. Each is a bit of `settings_t.cp_flags` (`SETTINGS_CP_OPT_*`),
+off in an older record and after a reset, and reaches the radio core through `radio_rx_options`.
+
+| Setting | Switch | On |
+|---|---|---|
+| P25 trunked in scan | `CONFIG_SCAN_P25T` | a zone scan started on another channel visits P25 trunked channels (RadioFoundry). It looks for the control channel for `RADIO_SCAN_P25T_ACQ_MS` (1.5 s), then stays `RADIO_SCAN_P25T_DWELL_MS` (1.5 s) for a grant the channel follows; a followed call holds the scan. Dual watch leaves them out |
+| Frequency scan: Thorough | `CONFIG_SCAN_THOROUGH` | a VFO scan settles 45 ms and stays 75 ms, for 25 and 25: about 8 steps a second for 13 |
+| Monitor finds DMR sys | `CONFIG_MONITOR_DMR` | Monitor Scan stops on a DMR control block with a good CRC, or a Tier III short link control (lyra XE1POC). Mode reads DMR Tier III or DMR Ctrl. The repeater probe takes 1200 ms for 660 |
+
+**Weak UHF boost** (`CONFIG_WEAK_UHF`, Settings > Advanced; `SETTINGS_CP_OPT_WEAK_UHF`) lets the board raise its receive
+gain on a weak signal through `hal_radio_t.weak_rx`. Where `weak_rx_useful` says the gain is full anyway the row says
+"Always on in this radio". Experimental: not yet measured on a radio.
 **Resume after call** in the same menu edits the existing `scan_delay_ms` setting for zone and VFO scans.
 The new delay applies to a running scan. Dual watch uses its independent delay.
 FM, P25 and NXDN stops can use 25 ms. DMR zone and VFO stops can advance at 50 ms. An extra RF reading on
@@ -134,7 +147,7 @@ VFO during the watch copies into a VFO the other channel isn't on: the one last 
 
 | Event | What happens |
 |---|---|
-| Start | Refused when both name the same channel, or one can't be read (an empty position, no such zone, a build without a VFO). The receiver listens where it is when that is one of the two, else it tunes the selected one |
+| Start | Refused when both name the same channel, or one can't be read (an empty position, no such zone, a build without a VFO), or is on a trunked system (`radio_dual_takes`: its call can come on any frequency; the screens' list of channels passes over those). The receiver listens where it is when that is one of the two, else it tunes the selected one |
 | The same pair again | Only the selection changes: no retune, the stop goes on (cheap; the UI asks again on every change) |
 | A new pair | The receiver stays where it is when that channel is still one of the two (a call it holds too), else it tunes the selected one |
 | A signal | Holds the receiver as in a scan, then the wait (`dual_delay_ms`, below). Resume mode stop counts as carrier: a signal never ends the watch |
@@ -160,7 +173,9 @@ A P25 or NXDN channel (a stored one, or the VFO in that mode) can be either side
 is one only where the board receives that mode at the channel's rate, never as a trunked channel, and a look there
 starts its engine, probes a carrier for up to 700 ms and holds for a call that plays. The air interface runs one engine
 at a time, so with two different air modes on the sides each hop stops one engine and starts the other. The UI
-refuses a trunked channel at once; a mode the board can't receive is refused by the radio core, and the watch doesn't
+refuses a trunked channel at once, and a start from the Dual watch key or tile never uses one it remembers or finds
+itself: when the last B (or the last A, taken when the radio is on the last B) is trunked or can't be read, B is the
+next channel that can be watched. A mode the board can't receive is refused by the radio core, and the watch doesn't
 start. The panes name the mode and show no tone or bandwidth for it, and don't show the caller of a P25 or NXDN call.
 
 ### 2.2 A second receiver
@@ -316,14 +331,23 @@ An FM channel's byte 0x37 selects its squelch: 0 follows the radio default, 1-21
 that returns to it clears the temporary flag. Digital channels and the VFO continue to use the radio default. An
 always-open channel does not make a scan stop on noise alone: the scan still needs a carrier.
 
-No reverse burst or tone-loss signal from the other station is acted on yet; closing early on CTCSS loss conflicts
-with the tone debounce (8 polls) that keeps fades from chopping audio.
+A driver that confirms a DCS turn-off (`radio_status_t.dcs_turnoff`, 134.4 Hz) counts half of the tone debounce
+(8 polls) a poll, so two such polls end the reception. No other reverse burst or tone-loss signal is acted on: closing
+early on CTCSS loss conflicts with the debounce, which keeps fades from chopping audio.
 
 The noise squelch shortens the tail itself. It closes after `RADIO_SQL_CLOSE_POLLS` (2) polls over the close line
 (base level threshold + `RADIO_SQL_HYST_DB`), 50 ms, but after one poll when the noise is `RADIO_SQL_FAST_CLOSE_DB` (12 dB)
 or more over it: a carrier that goes takes the noise far over the line at once, while a fade crosses it by a little.
+On a 12.5 kHz channel speech above about 2 kHz raises the noise for 100-300 ms while the carrier stays as strong as it
+was. With the signal strength within `RADIO_SQL_PEAK_RSSI_DB` (3 dB) of the last poll the squelch held and at least
+`RADIO_SQL_PEAK_FLOOR_DB` (10 dB) over the receiver's floor, the squelch closes only after `RADIO_SQL_PEAK_POLLS` (16)
+polls. A carrier that goes or fades loses that strength, so it closes as before.
 A board's `fm_squelch_l1_margin` can let FM level 1 open on a weaker carrier. The close line and RX tone gate
 stay the same. Carrier detection for scan and busy-channel lockout uses the adjusted opening line at that level.
+A board's `fm_squelch_min_close_polls` (from lyra XE1POC) is how many readings in a row must fail before ordinary FM closes, the
+fast close included: with 2, a single noise spike no longer cuts a voice, and a carrier that goes closes one poll later
+than before. AM and broadcast FM don't use it. In dual watch an FM reply that has just opened the squelch is held before
+the next look at the other channel.
 Squelch level 0 (always open) and the APRS hold (`RADIO_SQL_CLOSE_POLLS_APRS`) keep their own timing. On one board
 (BK4819 receiver) the tail at the speaker went from 55 ms to 15-35 ms in three calls (measured,
 `test_fm_rx_speaker`); what is left is the poll and the chip's noise reading lag.
@@ -490,7 +514,7 @@ The ID is 4 hex digits. There are no names for IDs yet. Untested on a radio.
 
 | Beep | Sound | When |
 |---|---|---|
-| key | 1000 Hz 25 ms | `radio_req_beep(BEEP_KEY)` from the UI, if `key_beep` |
+| key | 1000 Hz 25 ms; with `CONFIG_KEY_SOUND` the owner's choice (below) | `radio_req_beep(BEEP_KEY)` from the UI, if `key_beep` |
 | error | 400 Hz 150 ms | UI errors |
 | TX permit | 1568, 1047, 1568, 1319 Hz, 40 ms each, no gaps (the MOTOTRBO chirp) | DMR: the channel is granted (unless the codeplug channel has "no beep", or `talk_permit` is off: Settings > Sound > Talk permit tone) |
 | TX permit, before keying | the same chirp | The TX permit on boards with `CAP_BEEP_NOT_ON_AIR`, whose beeps can't sound while DMR transmits: once the call is admitted, the stack holds the key-up (`dmr_call_config_t.permit_hold_ms`, `permit_busy`) while the radio still receives and this tone plays. It keys once the tone and the driver's buffers have played out (`hal_audio_t.spk_pending`): at least 40 ms, at most 400 ms (`DMR_CALL_PERMIT_MAX_MS`). The same conditions as the TX permit |
@@ -502,7 +526,7 @@ The ID is 4 hex digits. There are no names for IDs yet. Untested on a radio.
 | battery low | 800 Hz, 600 Hz | entering low, then every 2 min, unless Settings > Sound > Battery tone is off (settings area key 0x0005) |
 | battery critical | 600 Hz three times | entering critical, then every 30 s; the same setting as battery low |
 | scan hold | 1400 Hz 40 ms | the scan stops on a signal, if `scan_beep` (Settings > Sound > Scan stop tone, off by default) |
-| emergency | 1500 / 900 Hz warble, 6 x 160 ms | someone's emergency heard (alarm or emergency call), if the emergency setting's tone is on (Settings > Sound > Emergency tone, `dmr-emergency.md`) |
+| emergency | 1500 / 900 Hz warble, 6 x 160 ms | someone's emergency heard (alarm or emergency call), if the emergency setting's tone is on (Settings > Sound, with `CONFIG_ALERTS` Settings > Alerts, > Emergency tone, `dmr-emergency.md`) |
 | message | 1000, 1300, 1700 Hz rising, 60-90 ms each | a text message arrived: the UI asks for it (`radio_req_beep(BEEP_MESSAGE)`) when Settings > Sound > Message / alert tones is on |
 | call alert | 1600 Hz twice, 130 ms each, 80 ms apart | an incoming DMR call alert when the same setting is on |
 | system back | 1000 Hz, 1400 Hz, 60 ms each | a trunked system found again from its fallback channel ([dmr-trunking.md](dmr-trunking.md) 12.5) |
@@ -515,19 +539,34 @@ start, on a codeplug reload, when `codeplug_kv_serial()` moves on and on every s
 5.2). Every request for those beeps is
 silenced, the debug link's (`RREQ_BEEP`) too.
 
+While the speaker already plays FM or AM the amplifier is awake: a beep then starts after one silent block
+(`beep_awake()`), not after the 0.1 s a sleeping one needs.
+
+**The key press's own sound** (`CONFIG_KEY_SOUND`, Settings > Sound, one byte: `settings_t.key_sound`, `RADIO_KEY_*` in `radio.h`):
+
+| Setting | Values |
+|---|---|
+| Key sound | Click (6 ms), Soft beep (20 ms, a third of the level; at first), Beep (40 ms) |
+| Key pitch | Low 500 Hz, Medium 700 Hz (at first), High 1000 Hz |
+| Key volume | 0 (silent) to 10, 5 at first, in place of `beep_level` |
+| Keys in calls | On at first. Off: a key press is silent while the speaker plays a reception or a recording (`SETTINGS_KEYS_QUIET` in `sound_flags`, `radio_keys_quiet`); other tones are as before |
+
 Synthesis: a 64-entry sine table with linear interpolation, 2 ms fades (no clicks); level 100 is about half of full
 scale so a beep mixed over voice doesn't clip. Beeps follow the radio's volume up to `beep_level`. A radio with an analog
 knob (no `hal_radio_t.volume`) and one whose volume hook also scales the PCM path (`volume_pcm`: an HR_C6000
 board's RX gain, an HR_C7000 board's line out gain) play the beep at `beep_level`, and the volume acts on it in the
 speaker path. On a radio where the MCU sets the volume somewhere the PCM path doesn't pass, the core plays each beep at the
 volume percent last given to the board, capped at `beep_level` (`radio_beep_level`): volume 0 gives no beep. When the DMR voice stream runs, the beep is mixed into it (`ambeVoiceSetMixer`). A DMR call
-leaves that stream running until the radio leaves DMR, so most beeps on a DMR channel are mixed. A mixed beep the
-amplifier isn't ready for (more than one lead-in block, below) gets the same lead-in as silence mixed in with the speaker
-routed; otherwise its tone starts in the first block. Without the voice stream the beep
+leaves that stream running until the radio leaves DMR, so most beeps on a DMR channel are mixed. A mixed beep
+gets the same lead-in as one on its own stream (below) as silence mixed in with the speaker routed, and the route is held
+for three blocks after it: turning the route on or off can empty the board's speaker queue, which would take a short beep
+with it (`beepMixTest`). Without the voice stream the beep
 starts the board's PCM audio stream itself, routes the speaker for silent lead-in blocks before the tone (one 20 ms
 block, or `hal_audio_t.speaker_lead_ms` rounded up to blocks, at most 200 ms, for an amplifier that unmutes slowly), holds
 the route for four silent blocks after the pattern, and then stops the stream. A beep in that hold plays at once, with no
-lead-in. A board with `speaker_hang_s` (a mobile on a supply; 0 on battery radios) keeps its amplifier powered and
+lead-in. With `speaker_warm_beeps` (a battery radio with a slow amplifier) the hold below starts with a beep alone, not with
+keys, PTT or reception: the first beep in the quiet takes the whole lead-in, those after it sound at once and alike, and a
+radio that makes no beeps powers nothing. A board with `speaker_hang_s` (a mobile on a supply; 0 on battery radios) keeps its amplifier powered and
 silent (`speaker_warm`) from any key, PTT, reception or beep until that many seconds after the last one, so a key click
 or the DMR talk permit tone plays at once: while it is warm, beeps take the one-block lead-in. If that stream delivers no
 block for 200 ms (8 radio polls), its clock has stopped: the beep stops the stream, gives the speaker route back and
@@ -595,11 +634,24 @@ hook; `hal_power_t.volume()` says where the level comes from (`radio_volume_src_
 | Knob position | `radio_view_t.volume_knob`: the knob's 0..100 % with the same 2 % filter, in force or not (also while held), -1 without a knob the MCU reads. While held, a change shows the unlock hint, as a key does. `radio_volume_knob()` (`UI_FEAT_VOLUME_KNOB`) says whether the board has such a knob; Settings > Key lock > Knob when locked (`UI_SET_KNOB_WHEN_LOCKED`) is shown only then |
 | Beeps | Key and status tones keep their own level (Tone volume, 4) and are mixed at the board's speaker path as before |
 
-**Digital RX level.** With `CONFIG_DIGITAL_RX_TRIM`, Settings > Sound offers 0, −6, −12, and −18 dB. The saved
-value takes effect on the next audio block. Each step halves the decoded receive PCM amplitude before tone mixing.
+**Digital RX level.** With `CONFIG_DIGITAL_RX_TRIM`, Settings > Sound offers 0, +6, +12, −6, −12, and −18 dB. The saved
+value takes effect on the next audio block. A negative step halves the decoded receive PCM amplitude before tone mixing;
+a positive one doubles it, held at the PCM limits.
 The trim applies to AMBE (DMR and NXDN), IMBE (P25), and Codec 2 (M17) on builds with those modes.
 The trim leaves the physical knob, analog reception, transmit samples, and tone level alone. Decoder peak
 statistics are measured before attenuation. The default 0 dB preserves every sample.
+
+With `CONFIG_DIGITAL_RX_AUTO` there are also **Auto up** and **Auto level** (from lyra XE1POC), a gain that follows the voice on
+each decoded 20 ms block. A block with a peak under −42 dBFS is a pause and teaches nothing. The gain rises 1/16 of the
+way to its target per block, falls at once when the voice gets louder, never pushes a block past full scale, and goes
+back to unity after a second of pauses, so the next talker starts fresh.
+
+| Setting | Follows | Target | Gain |
+|---|---|---|---|
+| Auto up | the block's peak | −12 dBFS | 0 to +12 dB: a voice loud enough is left alone |
+| Auto level | the mean of the samples' size | −18 dBFS | −12 to +12 dB; within 2 dB of unity nothing is done |
+
+`digitalRxAgcTest` covers them. The targets were chosen on made-up signals and not yet tuned on real calls.
 
 **Debug link.** RADIO op 30 (`debuglink.md` 3.8) sets a step 0..16, or `0xFF` for "back to the knob". On a `soft` radio
 it stores the step as the UI does (`0xFF` stores the default); on a `knob` radio it sets the override; on a radio with

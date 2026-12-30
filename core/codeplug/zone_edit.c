@@ -4,6 +4,10 @@
 // the codeplug calls take it too). The codeplug format is unchanged: these are codeplug_set_zone / _delete_zone.
 #include <string.h>
 #include "codeplug/zone_edit.h"
+#if CONFIG_SCAN_ZONES
+#include "codeplug/scan_sets.h"
+#include "radio/radio.h"	// radio_mdc_zone_hash
+#endif
 #include "codeplug/codeplug_tag.h"
 #include "storage/storage.h"
 
@@ -281,9 +285,17 @@ zone_edit_result_t zone_edit_rename(uint16_t zone, const char *name)
 	storage_lock();
 	zone_edit_result_t r = load(zone);
 	if (r == ZONE_EDIT_OK) {
+#if CONFIG_SCAN_ZONES
+		uint32_t was = radio_mdc_zone_hash(work.name, CODEPLUG_NAME_LEN);
+#endif
 		strncpy(work.name, name, CODEPLUG_NAME_LEN);
 		work.name[CODEPLUG_NAME_LEN] = '\0';
 		r = write_back(zone);
+#if CONFIG_SCAN_ZONES
+		if (r == ZONE_EDIT_OK) {
+			scan_sets_renamed(was, radio_mdc_zone_hash(work.name, CODEPLUG_NAME_LEN));
+		}
+#endif
 	}
 	storage_unlock();
 	return r;

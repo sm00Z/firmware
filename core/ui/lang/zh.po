@@ -24,7 +24,7 @@ msgctxt "STUB_HINT_POWER_CYCLE"
 msgid "Power-cycle to exit"
 msgstr "断电重启退出"
 
-#: core/ui/fmt.c core/ui/ui_aprs.c core/ui/ui_calls.c core/ui/ui_menus.c core/ui/ui_screens.c core/ui/ui_trunk.c
+#: core/ui/fmt.c core/ui/ui_aprs.c core/ui/ui_calls.c core/ui/ui_learned.c core/ui/ui_menus.c core/ui/ui_screens.c core/ui/ui_trunk.c
 msgctxt "VALUE_OFF"
 msgid "Off"
 msgstr "关"
@@ -33,6 +33,116 @@ msgstr "关"
 msgctxt "PART_AGO"
 msgid " ago"
 msgstr " 前"
+
+#: core/ui/ui_aircraft.c
+msgctxt "ACARS_LABEL_TEST"
+msgid "Link test"
+msgstr ""
+
+#: core/ui/ui_aircraft.c
+msgctxt "ACARS_LABEL_GROUND"
+msgid "Ground station"
+msgstr ""
+
+#: core/ui/ui_aircraft.c
+msgctxt "ACARS_LABEL_MEDIA"
+msgid "Link status"
+msgstr ""
+
+#: core/ui/ui_aircraft.c
+msgctxt "ACARS_LABEL_SYSTEMS"
+msgid "Aircraft systems"
+msgstr ""
+
+#: core/ui/ui_aircraft.c
+msgctxt "ACARS_VALUE_GROUND"
+msgid "Ground"
+msgstr ""
+
+#: core/ui/ui_aircraft.c core/ui/ui_ships.c
+msgctxt "SHIPS_VALUE_EARLIER"
+msgid "earlier"
+msgstr ""
+
+#: core/ui/ui_aircraft.c core/ui/ui_ships.c
+msgctxt "SHIPS_BODY_REFUSED"
+msgid "Not possible now. OK tries again"
+msgstr ""
+
+#: core/ui/ui_aircraft.c core/ui/ui_pagers.c core/ui/ui_ships.c
+msgctxt "PAGERS_BODY_STOPPED"
+msgid "Stopped. OK listens again"
+msgstr ""
+
+#: core/ui/ui_aircraft.c core/ui/ui_pagers.c core/ui/ui_ships.c
+msgctxt "PAGERS_BODY_EXPERIMENTAL"
+msgid "experimental"
+msgstr ""
+
+#: core/ui/ui_aircraft.c core/ui/ui_pagers.c
+msgctxt "PAGERS_EMPTY"
+msgid "No messages yet"
+msgstr ""
+
+#: core/ui/ui_aircraft.c core/ui/ui_ships.c
+msgctxt "SHIPS_TOAST_CLEARED"
+msgid "List cleared"
+msgstr ""
+
+#: core/ui/ui_aircraft.c core/ui/ui_ships.c
+msgctxt "SHIPS_TOAST_SURE"
+msgid "# again: clear the list"
+msgstr ""
+
+#: core/ui/ui_aircraft.c core/ui/ui_ships.c
+msgctxt "SHIPS_EMPTY_ONE"
+msgid "No longer in the list"
+msgstr ""
+
+#: core/ui/ui_aircraft.c
+msgctxt "ACARS_TEXT_FLIGHT"
+msgid "flight"
+msgstr ""
+
+#: core/ui/ui_aircraft.c
+msgctxt "ACARS_TITLE_TEXT"
+msgid "Message"
+msgstr ""
+
+#: core/ui/ui_aircraft.c core/ui/ui_find.c core/ui/ui_menus.c
+msgctxt "ACARS_TITLE_LIST"
+msgid "Aircraft"
+msgstr ""
+
+#: core/ui/ui_aircraft.c
+msgctxt "ACARS_HINT_LIST"
+msgid "OK  1 channel  # clear"
+msgstr ""
+
+#: core/ui/ui_alerted.c
+msgctxt "WEATHER_BANNER_TITLE"
+msgid "WEATHER ALERT"
+msgstr ""
+
+#: core/ui/ui_alerted.c
+msgctxt "PAGERS_TITLE_ALERT"
+msgid "PAGER MESSAGE"
+msgstr ""
+
+#: core/ui/ui_alerted.c
+msgctxt "FIRE_BANNER_TITLE"
+msgid "Fire/EMS PAGE"
+msgstr ""
+
+#: core/ui/ui_alerted.c
+msgctxt "ALERTS_HINT_CLOSE"
+msgid "OK close"
+msgstr ""
+
+#: core/ui/ui_alerted.c
+msgctxt "ALERTS_HINT_CLOSE_LIST"
+msgid "OK close  # Alerts"
+msgstr ""
 
 #: core/ui/ui_app.c core/ui/ui_screens.c
 msgctxt "HOME_HINT_MENU_QUICK"
@@ -48,6 +158,26 @@ msgstr "OK 菜单 长按OK 快捷"
 msgctxt "CPLUG_TOAST_NOT_SAVED"
 msgid "Not saved"
 msgstr "未保存"
+
+#: core/ui/ui_app.c
+msgctxt "HOLD_TOAST_NOT_TRUNKED"
+msgid "Not a trunked channel"
+msgstr "非集群信道"
+
+#: core/ui/ui_app.c core/ui/ui_menus.c
+msgctxt "TALK_TOAST_ALL_TALKGROUPS"
+msgid "All talkgroups"
+msgstr "全部通话组"
+
+#: core/ui/ui_app.c
+msgctxt "HOLD_TOAST_NO_CALL"
+msgid "No call to hold"
+msgstr "无通话可锁定"
+
+#: core/ui/ui_app.c core/ui/ui_menus.c
+msgctxt "TALK_TOAST_ONLY"
+msgid "Only: "
+msgstr "仅: "
 
 #: core/ui/ui_app.c
 msgctxt "FOLLOW_TOAST_OFF"
@@ -304,6 +434,11 @@ msgctxt "CHAN_TOAST_SAVE_BUSY"
 msgid "Save busy: try again"
 msgstr "保存忙：请重试"
 
+#: core/ui/ui_app.c core/ui/ui_screens.c
+msgctxt "RX_STATE_CANT_TUNE"
+msgid "Out of tuning range"
+msgstr "无法接收此频率"
+
 #: core/ui/ui_app.c
 msgctxt "ZONE_TOAST_HOME_ZONE"
 msgid "Home zone: "
@@ -313,6 +448,11 @@ msgstr "主区域： "
 msgctxt "ZONE_TOAST_ONLY_ONE"
 msgid "Only one zone"
 msgstr "只有一个区域"
+
+#: core/ui/ui_app.c core/ui/ui_dual.c
+msgctxt "DUAL_TOAST_NO_OTHER_ZONE"
+msgid "No other zone"
+msgstr "无其他区域"
 
 #: core/ui/ui_app.c
 msgctxt "VFO_TOAST_COPIED"
@@ -395,9 +535,29 @@ msgid "Scan: the zone's channels"
 msgstr "扫描：本区信道"
 
 #: core/ui/ui_app.c
+msgctxt "SCANSETS_TOAST_SET"
+msgid "Scan: the zones chosen"
+msgstr ""
+
+#: core/ui/ui_app.c
 msgctxt "W2_SCAN_TOAST_LIST"
 msgid "Scan: the channel's scan list"
 msgstr "扫描：本区扫描列表"
+
+#: core/ui/ui_app.c
+msgctxt "SCAN_TOAST_NOT_SCANNING"
+msgid "Not scanning"
+msgstr ""
+
+#: core/ui/ui_app.c core/ui/ui_menus.c
+msgctxt "SCAN_TOAST_SKIPPED_UNTIL_STOP"
+msgid "Skipped until the scan stops"
+msgstr "扫描停止前跳过"
+
+#: core/ui/ui_app.c core/ui/ui_menus.c
+msgctxt "SCAN_TOAST_NOTHING_TO_SKIP"
+msgid "Nothing to skip yet"
+msgstr "暂无可跳过"
 
 #: core/ui/ui_app.c
 msgctxt "TALK_TOAST_DEFAULT"
@@ -478,6 +638,16 @@ msgstr "VFO：本版本仅一种模式"
 msgctxt "WHY_VOX_NOT_ON_RADIO_YET"
 msgid "VOX: not on this radio yet"
 msgstr "VOX：本机尚未支持"
+
+#: core/ui/ui_app.c
+msgctxt "QUICK_WHY_NOT_FOR_CHANNEL"
+msgid "Not for this channel"
+msgstr ""
+
+#: core/ui/ui_app.c
+msgctxt "QUICK_WHY_DSTAR_HEARS_ALL"
+msgid "D-STAR: every call is heard"
+msgstr ""
 
 #: core/ui/ui_app.c
 msgctxt "QUICK_TOAST_BANDWIDTH_25_KHZ"
@@ -700,6 +870,11 @@ msgid "Talk target: DMR channels only"
 msgstr "通话目标：仅 DMR 信道"
 
 #: core/ui/ui_app.c
+msgctxt "FIRE_TOAST_QUIET"
+msgid "Quiet until the next page"
+msgstr ""
+
+#: core/ui/ui_app.c
 msgctxt "LOCK_TOAST_PTT_OFF_HOLD_STAR"
 msgid "PTT is off while locked: hold * to unlock"
 msgstr "锁定时 PTT 关：长按 * 解锁"
@@ -751,7 +926,7 @@ msgstr "等待数字信道空闲"
 
 #: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "SET_LABEL_TG_NAME_FIRST"
-msgid "Talkgroup name first"
+msgid "{Talkgroup name first|TG name first}"
 msgstr "通话组名称在前"
 
 #: core/ui/ui_app.c
@@ -808,11 +983,6 @@ msgstr "请求：无数据"
 msgctxt "ZONE_TOAST_WAS_DELETED"
 msgid "That zone was deleted"
 msgstr "该区域已删除"
-
-#: core/ui/ui_app.c
-msgctxt "FIRE_BANNER_TITLE"
-msgid "Fire/EMS PAGE"
-msgstr ""
 
 #: core/ui/ui_app.c
 msgctxt "ROAM_TOAST_MOVED_TO"
@@ -965,6 +1135,21 @@ msgid "  Sent "
 msgstr "  已发 "
 
 #: core/ui/ui_aprs.c
+msgctxt "APRS_HINT_TYPING"
+msgid "0-9 type  OK set  Back"
+msgstr ""
+
+#: core/ui/ui_aprs.c
+msgctxt "APRS_HINT_FREQ"
+msgid "Hold OK: type  Back"
+msgstr ""
+
+#: core/ui/ui_aprs.c
+msgctxt "HINT_0_9_PICK_BACK"
+msgid "0-9 pick  Back"
+msgstr "0-9 选  返回"
+
+#: core/ui/ui_aprs.c
 msgctxt "APRS_ROW_SEND_NOW"
 msgid "Send position now"
 msgstr "立即发送位置"
@@ -974,7 +1159,7 @@ msgctxt "APRS_LABEL_BEACONS"
 msgid "Automatic beacons"
 msgstr "自动信标"
 
-#: core/ui/ui_aprs.c core/ui/ui_menus.c
+#: core/ui/ui_aprs.c core/ui/ui_calls.c core/ui/ui_menus.c
 msgctxt "APRS_LABEL_FREQUENCY"
 msgid "Frequency"
 msgstr "频率"
@@ -1015,11 +1200,16 @@ msgid "Stations heard"
 msgstr "收到的台站"
 
 #: core/ui/ui_aprs.c
+msgctxt "APRS_LABEL_MUTE"
+msgid "Mute APRS sound"
+msgstr ""
+
+#: core/ui/ui_aprs.c
 msgctxt "APRS_LABEL_NMEA_ON_USB"
 msgid "NMEA on USB"
 msgstr "USB NMEA"
 
-#: core/ui/ui_aprs.c core/ui/ui_calls.c core/ui/ui_menus.c core/ui/ui_screens.c core/ui/ui_trunk.c
+#: core/ui/ui_aprs.c core/ui/ui_calls.c core/ui/ui_learned.c core/ui/ui_menus.c core/ui/ui_pin.c core/ui/ui_screens.c core/ui/ui_trunk.c
 msgctxt "VALUE_ON"
 msgid "On"
 msgstr "开"
@@ -1060,11 +1250,6 @@ msgid "This radio can't receive APRS"
 msgstr "本机无法接收 APRS"
 
 #: core/ui/ui_aprs.c
-msgctxt "HINT_0_9_PICK_BACK"
-msgid "0-9 pick  Back"
-msgstr "0-9 选  返回"
-
-#: core/ui/ui_aprs.c
 msgctxt "APRS_DIAG_REFRESH"
 msgid "Refresh"
 msgstr ""
@@ -1099,7 +1284,7 @@ msgctxt "APRS_DIAG_LAST_FRAME"
 msgid "Last AX.25 frame"
 msgstr ""
 
-#: core/ui/ui_aprs.c core/ui/ui_menus.c core/ui/ui_screens.c
+#: core/ui/ui_aprs.c core/ui/ui_menus.c core/ui/ui_screens.c core/ui/ui_ships.c
 msgctxt "HINT_BACK"
 msgid "Back"
 msgstr "返回"
@@ -1356,7 +1541,7 @@ msgstr ""
 
 #: core/ui/ui_calls.c
 msgctxt "CALLS_ROW_TO"
-msgid "Talk group"
+msgid "{Talk group|TG}"
 msgstr ""
 
 #: core/ui/ui_calls.c
@@ -1380,6 +1565,11 @@ msgid "Site"
 msgstr ""
 
 #: core/ui/ui_calls.c
+msgctxt "ALERTS_ROW_CHANNEL"
+msgid "Channel"
+msgstr ""
+
+#: core/ui/ui_calls.c
 msgctxt "CALLS_ROW_STOP"
 msgid "Stop"
 msgstr ""
@@ -1394,7 +1584,7 @@ msgctxt "CALLS_VALUE_GAP"
 msgid " (parts missing)"
 msgstr ""
 
-#: core/ui/ui_calls.c
+#: core/ui/ui_calls.c core/ui/ui_learned.c core/ui/ui_scanzones.c
 msgctxt "CALLS_TOAST_BUSY"
 msgid "Busy: try again"
 msgstr ""
@@ -1422,6 +1612,71 @@ msgstr ""
 #: core/ui/ui_calls.c core/ui/ui_menus.c
 msgctxt "CALL_LOG_HINT"
 msgid "OK talkgroup  # caller  Back"
+msgstr ""
+
+#: core/ui/ui_calls.c
+msgctxt "ALERTS_NAME_OTHER"
+msgid "Alert"
+msgstr ""
+
+#: core/ui/ui_calls.c
+msgctxt "ALERTS_VALUE_UNHEARD"
+msgid "Not heard "
+msgstr ""
+
+#: core/ui/ui_calls.c
+msgctxt "ALERTS_TOAST_CLEARED"
+msgid "Alerts cleared"
+msgstr ""
+
+#: core/ui/ui_calls.c
+msgctxt "ALERTS_TOAST_SURE"
+msgid "# again: clear all alerts"
+msgstr ""
+
+#: core/ui/ui_calls.c core/ui/ui_find.c core/ui/ui_menus.c
+msgctxt "ALERTS_TITLE_LIST"
+msgid "Alerts"
+msgstr ""
+
+#: core/ui/ui_calls.c
+msgctxt "ALERTS_HINT_LIST"
+msgid "OK open  # clear  Back"
+msgstr ""
+
+#: core/ui/ui_calls.c
+msgctxt "ALERTS_EMPTY"
+msgid "No alerts yet"
+msgstr ""
+
+#: core/ui/ui_calls.c
+msgctxt "ALERTS_ROW_WHAT"
+msgid "What"
+msgstr ""
+
+#: core/ui/ui_calls.c
+msgctxt "ALERTS_ROW_LASTS"
+msgid "Lasts"
+msgstr ""
+
+#: core/ui/ui_calls.c
+msgctxt "ALERTS_VALUE_NOT_HEARD"
+msgid "Not heard"
+msgstr ""
+
+#: core/ui/ui_calls.c
+msgctxt "ALERTS_VALUE_NO_RECORDING"
+msgid "No recording"
+msgstr ""
+
+#: core/ui/ui_calls.c
+msgctxt "ALERTS_ROW_PLACE"
+msgid "Place"
+msgstr ""
+
+#: core/ui/ui_calls.c
+msgctxt "ALERTS_TITLE_ONE"
+msgid "Alert"
 msgstr ""
 
 #: core/ui/ui_calls.c
@@ -1580,6 +1835,11 @@ msgid "{Only one channel in this zone|One channel in zone}"
 msgstr "{本区域仅一个信道|区域仅一个信道}"
 
 #: core/ui/ui_dual.c
+msgctxt "DUAL_TOAST_NO_OTHER_CHANNEL"
+msgid "{No other channel to watch|No other channel}"
+msgstr "{无其他信道可守候|无其他信道}"
+
+#: core/ui/ui_dual.c
 msgctxt "DUAL_TOAST_A_HAS_OTHER_CHANNEL"
 msgid "{No other channel here: A has it|A has the other channel}"
 msgstr "{此处无其他信道：在 A|另一信道在 A}"
@@ -1604,15 +1864,10 @@ msgctxt "DUAL_TOAST_A_ZONE"
 msgid "A zone: "
 msgstr "A 区域： "
 
-#: core/ui/ui_dual.c
-msgctxt "DUAL_TOAST_NO_OTHER_ZONE"
-msgid "No other zone"
-msgstr "无其他区域"
-
-#: core/ui/ui_dual.c
-msgctxt "DUAL_TOAST_NO_OTHER_CHANNEL"
-msgid "{No other channel to watch|No other channel}"
-msgstr "{无其他信道可守候|无其他信道}"
+#: core/ui/ui_dual.c core/ui/ui_menus.c
+msgctxt "ZONE_EMPTY_NO_CHANNELS"
+msgid "Empty zone"
+msgstr "空区域"
 
 #: core/ui/ui_dual.c
 msgctxt "DUAL_VALUE_DMR_CALL"
@@ -1729,6 +1984,41 @@ msgctxt "TITLE_CHANNELS"
 msgid "Channels"
 msgstr "信道"
 
+#: core/ui/ui_find.c core/ui/ui_menus.c core/ui/ui_ships.c
+msgctxt "SHIPS_TITLE_LIST"
+msgid "Boats"
+msgstr ""
+
+#: core/ui/ui_find.c core/ui/ui_menus.c core/ui/ui_spectrum.c
+msgctxt "SPECTRUM_TITLE"
+msgid "Spectrum"
+msgstr ""
+
+#: core/ui/ui_find.c core/ui/ui_learned.c core/ui/ui_menus.c
+msgctxt "LEARNED_TITLE"
+msgid "Learned tones"
+msgstr ""
+
+#: core/ui/ui_find.c core/ui/ui_menus.c core/ui/ui_pagers.c
+msgctxt "PAGERS_TITLE_LIST"
+msgid "Pagers"
+msgstr ""
+
+#: core/ui/ui_find.c core/ui/ui_menus.c core/ui/ui_scanzones.c
+msgctxt "SCANSETS_TITLE"
+msgid "Zones to Scan"
+msgstr ""
+
+#: core/ui/ui_find.c core/ui/ui_menus.c core/ui/ui_tencodes.c
+msgctxt "TENCODES_TITLE_LIST"
+msgid "10-codes"
+msgstr ""
+
+#: core/ui/ui_find.c
+msgctxt "TENCODES_FIND_LOCAL"
+msgid "Code 1, 2, 3"
+msgstr ""
+
 #: core/ui/ui_find.c core/ui/ui_menus.c
 msgctxt "TITLE_TOOLS"
 msgid "Tools"
@@ -1833,6 +2123,96 @@ msgstr "PTT 单次  OK 使用  # 更多"
 msgctxt "DMR_DIAL_EMPTY"
 msgid "Enter 1 to 16777214"
 msgstr "请输入 1 至 16777214"
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_TOAST_ALREADY_SAVED"
+msgid "Already a preset"
+msgstr "已是预设"
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_TOAST_FULL"
+msgid "Presets full"
+msgstr "预设已满"
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_TOAST_SAVED"
+msgid "Station saved"
+msgstr "电台已保存"
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_TOAST_NOT_SAVED"
+msgid "Not saved"
+msgstr "未保存"
+
+#: core/ui/ui_fmradio.c core/ui/ui_menus.c
+msgctxt "TITLE_FM_RADIO"
+msgid "FM radio"
+msgstr "FM 收音机"
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_BODY_PRESET"
+msgid "Preset "
+msgstr "预设 "
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_BODY_FAULT"
+msgid "No answer from the FM receiver"
+msgstr "FM 接收器无响应"
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_BODY_PAUSED"
+msgid "Paused"
+msgstr "已暂停"
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_BODY_ALSO_ON"
+msgid "Also on"
+msgstr ""
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_HINT_TYPING"
+msgid "OK tune  Back clear"
+msgstr "OK 调谐  返回 清除"
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_HINT"
+msgid "Up Down tune  OK presets"
+msgstr "上下 调谐  OK 预设"
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_TOAST_NOT_BCAST"
+msgid "Not an FM broadcast frequency"
+msgstr "不是 FM 广播频率"
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_ROW_SAVE"
+msgid "Save station"
+msgstr "保存电台"
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_VALUE_SAME"
+msgid "Same station"
+msgstr ""
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_VALUE_PLAYING"
+msgid "Playing"
+msgstr "正在播放"
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_TOAST_REMOVED"
+msgid "Preset removed"
+msgstr "预设已删除"
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_TITLE_PRESETS"
+msgid "Presets"
+msgstr "预设"
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_HINT_PRESETS"
+msgid "OK tune  Hold OK remove"
+msgstr "OK 调谐  长按 OK 删除"
 
 #: core/ui/ui_gps.c
 msgctxt "GPS_TITLE_STATUS"
@@ -1973,6 +2353,76 @@ msgstr "设置 > 位置"
 msgctxt "GPS_HINT"
 msgid "Up Down page  Back"
 msgstr "上下翻页  返回"
+
+#: core/ui/ui_learned.c
+msgctxt "LEARNED_WORD_KEYS"
+msgid "Keys "
+msgstr ""
+
+#: core/ui/ui_learned.c
+msgctxt "LEARNED_LABEL_LEARN"
+msgid "Learn"
+msgstr ""
+
+#: core/ui/ui_learned.c
+msgctxt "LEARNED_BODY_NONE"
+msgid "No pages heard yet"
+msgstr ""
+
+#: core/ui/ui_learned.c
+msgctxt "LEARNED_BODY_OFF"
+msgid "On: keeps the pager tones heard on FM and P25 channels"
+msgstr ""
+
+#: core/ui/ui_learned.c
+msgctxt "WORD_NAME"
+msgid "Name"
+msgstr ""
+
+#: core/ui/ui_learned.c
+msgctxt "LEARNED_LABEL_SURE"
+msgid "OK again: forget it"
+msgstr ""
+
+#: core/ui/ui_learned.c
+msgctxt "LEARNED_LABEL_FORGET"
+msgid "Forget"
+msgstr ""
+
+#: core/ui/ui_learned.c
+msgctxt "LEARNED_BODY_ABOUT"
+msgid "about: digital voice"
+msgstr ""
+
+#: core/ui/ui_learned.c
+msgctxt "LEARNED_BODY_NAME_IT"
+msgid "A name makes it an alert here"
+msgstr ""
+
+#: core/ui/ui_learned.c
+msgctxt "LEARNED_TOAST_VFO"
+msgid "Heard on the VFO: no alert"
+msgstr ""
+
+#: core/ui/ui_learned.c
+msgctxt "LEARNED_TOAST_NEW"
+msgid "New pager tones: Tools"
+msgstr ""
+
+#: core/ui/ui_learned.c
+msgctxt "LEARNED_TOAST_FULL"
+msgid "Learned tones are full"
+msgstr ""
+
+#: core/ui/ui_learned.c
+msgctxt "LEARNED_HINT"
+msgid "OK open  Back"
+msgstr ""
+
+#: core/ui/ui_learned.c
+msgctxt "LEARNED_TITLE_ONE"
+msgid "Pager tones"
+msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "HUB_ROW_LAST_CALLER"
@@ -2620,11 +3070,6 @@ msgid "OK go  0-9 find  Back"
 msgstr "OK 进入  0-9 查找  返回"
 
 #: core/ui/ui_menus.c
-msgctxt "ZONE_EMPTY_NO_CHANNELS"
-msgid "Empty zone"
-msgstr "空区域"
-
-#: core/ui/ui_menus.c
 msgctxt "TEXT_TOAST_FULL"
 msgid "That's the most it can hold"
 msgstr "已达上限"
@@ -2688,6 +3133,11 @@ msgstr " 个区域"
 msgctxt "CHAN_VALUE_RADIO_DEFAULT"
 msgid "Radio's"
 msgstr "电台的"
+
+#: core/ui/ui_menus.c core/ui/ui_screens.c
+msgctxt "QUICK_VALUE_ALL"
+msgid "All"
+msgstr "全部"
 
 #: core/ui/ui_menus.c
 msgctxt "CHAN_LABEL_NUMBER"
@@ -2760,6 +3210,11 @@ msgid "Decode IDs"
 msgstr "解码 ID"
 
 #: core/ui/ui_menus.c
+msgctxt "CHAN_LABEL_RECORD"
+msgid "Record its calls"
+msgstr ""
+
+#: core/ui/ui_menus.c
 msgctxt "CHAN_LABEL_COLOR_CODE"
 msgid "Color code"
 msgstr "色码"
@@ -2778,6 +3233,11 @@ msgstr "发射联系人"
 msgctxt "CHAN_LABEL_RX_GROUP_LIST"
 msgid "RX group list"
 msgstr "接收组列表"
+
+#: core/ui/ui_menus.c
+msgctxt "CHAN_LABEL_HEAR_ALL"
+msgid "Hear everything"
+msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "CHAN_LABEL_DIRECT_MODE"
@@ -2993,6 +3453,11 @@ msgstr "广播：仅接收"
 msgctxt "WHY_TONES_NOT_IN_BUILD"
 msgid "Tones: not in this build"
 msgstr "亚音：本版本无"
+
+#: core/ui/ui_menus.c
+msgctxt "CHAN_TOAST_RECORD_SPACE"
+msgid "Counts when Space for FM/AM is set"
+msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "CHAN_TOAST_NUMBER_IS_FIXED"
@@ -3214,7 +3679,7 @@ msgctxt "ZONE_EMPTY_ALL_CHANNELS_IN"
 msgid "Every channel is in it"
 msgstr "所有信道已在其中"
 
-#: core/ui/ui_menus.c
+#: core/ui/ui_menus.c core/ui/ui_scanzones.c
 msgctxt "ZONE_VALUE_IN"
 msgid "In"
 msgstr "在"
@@ -4110,6 +4575,11 @@ msgid "Sweep couldn't start"
 msgstr "无法开始扫描"
 
 #: core/ui/ui_menus.c
+msgctxt "NEARBY_SEARCHING"
+msgid "Searching..."
+msgstr ""
+
+#: core/ui/ui_menus.c
 msgctxt "NEARBY_NO_FIX"
 msgid "Waiting for GPS fix"
 msgstr ""
@@ -4186,7 +4656,7 @@ msgstr "收到的区域/信道"
 
 #: core/ui/ui_menus.c
 msgctxt "TOOLS_ROW_ZONE_SCAN_SPEED"
-msgid "Zone scan speed"
+msgid "Scan settings"
 msgstr ""
 
 #: core/ui/ui_menus.c
@@ -4224,6 +4694,11 @@ msgctxt "MORSE_TOOL_TITLE"
 msgid "Morse"
 msgstr "Morse"
 
+#: core/ui/ui_menus.c core/ui/ui_tencodes.c
+msgctxt "TENCODES_TITLE_RESPONSE"
+msgid "Response codes"
+msgstr ""
+
 #: core/ui/ui_menus.c
 msgctxt "WORD_DUAL_WATCH"
 msgid "Dual watch"
@@ -4259,7 +4734,7 @@ msgctxt "MSCAN_ALL"
 msgid "All modes"
 msgstr "所有模式"
 
-#: core/ui/ui_menus.c
+#: core/ui/ui_menus.c core/ui/ui_spectrum.c
 msgctxt "MSCAN_RESTORE_FAULT_RX"
 msgid "Restore failed"
 msgstr ""
@@ -4305,7 +4780,7 @@ msgid "Sweeping. TX locked."
 msgstr "扫描中，发射锁定"
 
 #: core/ui/ui_menus.c
-msgctxt "MSCAN_EXPERIMENTAL"
+msgctxt "SIGTOOL_VALUE_EXPERIMENTAL"
 msgid "Experimental"
 msgstr ""
 
@@ -4560,31 +5035,6 @@ msgid "Never"
 msgstr "从不"
 
 #: core/ui/ui_menus.c
-msgctxt "SET_VALUE_ACCENT_PINK"
-msgid "Pink"
-msgstr "粉"
-
-#: core/ui/ui_menus.c
-msgctxt "SET_VALUE_STYLE_CENTERED"
-msgid "Centered Home"
-msgstr "主页中置"
-
-#: core/ui/ui_menus.c
-msgctxt "SET_VALUE_THEME_DARK"
-msgid "Dark"
-msgstr "深色"
-
-#: core/ui/ui_menus.c
-msgctxt "SET_VALUE_THEME_LIGHT"
-msgid "Light"
-msgstr "浅色"
-
-#: core/ui/ui_menus.c
-msgctxt "SET_VALUE_THEME_HIGH_CONTRAST"
-msgid "High contrast"
-msgstr "高对比度"
-
-#: core/ui/ui_menus.c
 msgctxt "SET_VALUE_STYLE_STANDARD"
 msgid "Standard"
 msgstr ""
@@ -4602,6 +5052,26 @@ msgstr ""
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_STYLE_WAVEX"
 msgid "WaveX"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_THEME_DARK"
+msgid "Dark"
+msgstr "深色"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_THEME_LIGHT"
+msgid "Light"
+msgstr "浅色"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_THEME_HIGH_CONTRAST"
+msgid "High contrast"
+msgstr "高对比度"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_THEME_RED"
+msgid "Red on black"
 msgstr ""
 
 #: core/ui/ui_menus.c core/ui/ui_screens.c
@@ -4640,9 +5110,49 @@ msgid "Purple"
 msgstr "紫"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_VALUE_ACCENT_PINK"
+msgid "Pink"
+msgstr "粉"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_UNTIL_CLOSED"
+msgid "{Until closed|Stays}"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_PAGE_GREEN"
+msgid "Green"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_PAGE_BLUE"
+msgid "Blue"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_PAGE_WHITE"
+msgid "White"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_PAGE_BLACK"
+msgid "Black"
+msgstr ""
+
+#: core/ui/ui_menus.c
 msgctxt "VALUE_3_MIN"
 msgid "3 min"
 msgstr "3 分钟"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_UNITS_METRIC"
+msgid "Metric"
+msgstr "km, m"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_UNITS_IMPERIAL"
+msgid "Imperial"
+msgstr "mi, ft"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_POSFMT_DEGREES"
@@ -4754,6 +5264,21 @@ msgctxt "KEYFN_VALUE_ZONE_FOLLOW"
 msgid "Resume zone follow"
 msgstr ""
 
+#: core/ui/ui_menus.c
+msgctxt "KEYFN_VALUE_HOLD_TG"
+msgid "Hold talk group"
+msgstr "锁定通话组"
+
+#: core/ui/ui_menus.c
+msgctxt "KEYFN_VALUE_SCAN_SKIP"
+msgid "Scan skip"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "KEYFN_VALUE_MONITOR_TOGGLE"
+msgid "Monitor toggle"
+msgstr ""
+
 #: core/ui/ui_menus.c core/ui/ui_screens.c
 msgctxt "TITLE_EMERGENCY"
 msgid "Emergency"
@@ -4800,6 +5325,16 @@ msgid "Dual-path RX"
 msgstr "双路接收"
 
 #: core/ui/ui_menus.c
+msgctxt "SCAN_VALUE_FAST"
+msgid "Fast"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SCAN_VALUE_THOROUGH"
+msgid "Thorough"
+msgstr ""
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_EMPTY_CHANNEL_DWELL"
 msgid "Empty-channel dwell"
 msgstr ""
@@ -4808,6 +5343,21 @@ msgstr ""
 msgctxt "SET_LABEL_SCAN_RESUME_DELAY"
 msgid "Resume after call"
 msgstr "通话结束后恢复扫描"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_SCAN_P25T"
+msgid "P25 trunked in scan"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_SCAN_THOROUGH"
+msgid "Frequency scan"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_MONITOR_DMR"
+msgid "Monitor finds DMR sys"
+msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_PERMIT_CHIRP"
@@ -4820,9 +5370,114 @@ msgid "Triple beep"
 msgstr "3 声提示"
 
 #: core/ui/ui_menus.c
+msgctxt "DIGITAL_RX_LEVEL_AUTO"
+msgid "Auto up"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "DIGITAL_RX_LEVEL_AUTO_LEVEL"
+msgid "Auto level"
+msgstr ""
+
+#: core/ui/ui_menus.c
 msgctxt "SET_VALUE_FM_ROGER_CLASSIC"
 msgid "Classic"
 msgstr "双音"
+
+#: core/ui/ui_menus.c
+msgctxt "WEATHER_VALUE_WATCHES"
+msgid "{Watches and warnings|Watches}"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "WEATHER_VALUE_ALL"
+msgid "All"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "WEATHER_VALUE_WARNINGS"
+msgid "Warnings only"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "ALERTS_SOUND_STANDARD"
+msgid "Standard"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "ALERTS_SOUND_CHIME"
+msgid "Chime"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "ALERTS_SOUND_WARBLE"
+msgid "Warble"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "ALERTS_SOUND_RING"
+msgid "Double ring"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "ALERTS_SOUND_BEEPS"
+msgid "Three beeps"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "ALERTS_SOUND_LONG"
+msgid "Long tone"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "ALERTS_SOUND_URGENT"
+msgid "Urgent"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "ALERTS_SOUND_OWN1"
+msgid "My sound 1"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "ALERTS_SOUND_OWN2"
+msgid "My sound 2"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "ALERTS_SOUND_OWN3"
+msgid "My sound 3"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "KEYSOUND_VALUE_CLICK"
+msgid "Click"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "KEYSOUND_VALUE_SOFT"
+msgid "Soft beep"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "KEYSOUND_VALUE_BEEP"
+msgid "Beep"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "KEYSOUND_VALUE_LOW"
+msgid "Low"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "KEYSOUND_VALUE_MEDIUM"
+msgid "Medium"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "KEYSOUND_VALUE_HIGH"
+msgid "High"
+msgstr ""
 
 #: core/ui/ui_menus.c core/ui/ui_screens.c
 msgctxt "TITLE_VOLUME"
@@ -4833,6 +5488,26 @@ msgstr "音量"
 msgctxt "SET_LABEL_KEY_TONES"
 msgid "Key tones"
 msgstr "按键音"
+
+#: core/ui/ui_menus.c
+msgctxt "KEYSOUND_LABEL_SOUND"
+msgid "Key sound"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "KEYSOUND_LABEL_PITCH"
+msgid "Key pitch"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "KEYSOUND_LABEL_VOLUME"
+msgid "Key volume"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "KEYSOUND_LABEL_IN_CALL"
+msgid "Keys in calls"
+msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_TONE_VOLUME"
@@ -4881,7 +5556,7 @@ msgstr "语音提示"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_MESSAGE_TONE"
-msgid "Message / alert tones"
+msgid "{Message / alert tones|Message tones}"
 msgstr "消息与呼叫提示音"
 
 #: core/ui/ui_menus.c
@@ -4936,7 +5611,7 @@ msgstr "亮度"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_BACKLIGHT_DIM_OFF"
-msgid "Backlight Dim/Off"
+msgid "{Backlight Dim/Off|Backlight}"
 msgstr "背光变暗/关闭"
 
 #: core/ui/ui_menus.c
@@ -4946,7 +5621,7 @@ msgstr "主题"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_HIGHLIGHT_COLOR"
-msgid "Highlight color"
+msgid "{Highlight color|Highlight}"
 msgstr "高亮颜色"
 
 #: core/ui/ui_menus.c
@@ -4965,16 +5640,6 @@ msgid "Hint row"
 msgstr "提示行"
 
 #: core/ui/ui_menus.c
-msgctxt "SET_LABEL_VISUAL_STYLE"
-msgid "Visual style"
-msgstr "界面风格"
-
-#: core/ui/ui_menus.c
-msgctxt "SET_LABEL_LARGE_CHANNEL_NAME"
-msgid "Large channel name"
-msgstr "大号信道名"
-
-#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_STATUS_LEDS"
 msgid "Status LEDs"
 msgstr "状态 LED"
@@ -4986,18 +5651,23 @@ msgstr "主页区域"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_HOME_TEXT_COLOR"
-msgid "Home text color"
+msgid "{Home text color|Home color}"
 msgstr "主页文字颜色"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_HOME_COMPACT_DUAL"
-msgid "Hide second watch pane"
+msgid "{Hide second watch pane|Hide 2nd pane}"
 msgstr "只显示当前信道"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_SCAN_CHANNEL_NUMBER"
-msgid "Scan channel number"
+msgid "{Scan channel number|Scan number}"
 msgstr "扫描时显示频道号"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_UNITS"
+msgid "Units"
+msgstr "单位"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_DISPLAY_STYLE"
@@ -5006,8 +5676,88 @@ msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_LANGUAGE"
-msgid "Language"
+msgid "{Language|Lang.}"
 msgstr "语言"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_SHOW_PAGE"
+msgid "Show pages"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "ALERTS_LABEL_PAGE_SOUND"
+msgid "Page sound"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_PAGE_COLOR"
+msgid "Page color"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_SHOW_EMERGENCY"
+msgid "{Show emergencies|Show emerg.}"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "ALERTS_LABEL_EMERGENCY_SOUND"
+msgid "{Emergency sound|Emerg. sound}"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_EMERG_COLOR"
+msgid "{Emergency color|Emerg. color}"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "ALERTS_LABEL_ALL_EMERGENCIES"
+msgid "{List all emergencies|All emergencies}"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "WEATHER_LABEL_ALERTS"
+msgid "{Weather alerts|Weather}"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "WEATHER_LABEL_QUIET"
+msgid "{Quiet weather channel|Quiet weather}"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_SHOW_WEATHER"
+msgid "Show weather"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "ALERTS_LABEL_WEATHER_SOUND"
+msgid "{Weather sound|Weath. sound}"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_WEATHER_COLOR"
+msgid "Weather color"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_SHOW_PAGER"
+msgid "Show my pagers"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "ALERTS_LABEL_PAGER_SOUND"
+msgid "Pager sound"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_PAGER_COLOR"
+msgid "Pager color"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_ALERT_REMIND"
+msgid "Repeat sound"
+msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_REPLY_WINDOW"
@@ -5036,7 +5786,7 @@ msgstr "调频广播步进"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_MONITOR_BY_DEFAULT"
-msgid "Monitor by default"
+msgid "{Monitor by default|Monitor}"
 msgstr "默认监听"
 
 #: core/ui/ui_menus.c
@@ -5051,7 +5801,7 @@ msgstr "双守候回话"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_DUAL_DELAY"
-msgid "Dual watch delay"
+msgid "{Dual watch delay|Dual delay}"
 msgstr "双守候延时"
 
 #: core/ui/ui_menus.c
@@ -5068,6 +5818,16 @@ msgstr "单频中继 CW ID"
 msgctxt "SET_LABEL_DMR_RECORDING"
 msgid "Record calls"
 msgstr "通话录音"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_FM_RECORD"
+msgid "Space for FM/AM"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_REPLY_WAIT"
+msgid "Wait for reply"
+msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_VALUE_LOW"
@@ -5156,7 +5916,17 @@ msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_LABEL_RX_SENSITIVITY"
-msgid "Receive sensitivity"
+msgid "{Receive sensitivity|Sensitivity}"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_FIRE_QUIET"
+msgid "Quiet until paged"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_TONE_LEARN"
+msgid "Learn pager tones"
 msgstr ""
 
 #: core/ui/ui_menus.c
@@ -5186,7 +5956,7 @@ msgstr "锁定时旋钮"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_POSITION_FORMAT"
-msgid "Position format"
+msgid "{Position format|Format}"
 msgstr "位置格式"
 
 #: core/ui/ui_menus.c
@@ -5271,7 +6041,7 @@ msgstr "自动关机"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_LOW_BATTERY_WARNING"
-msgid "Low battery warning"
+msgid "{Low battery warning|Low battery}"
 msgstr "低电量提示"
 
 #: core/ui/ui_menus.c
@@ -5286,7 +6056,7 @@ msgstr " 长按"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_LONG_PRESS_TIME"
-msgid "Long press time"
+msgid "{Long press time|Long press}"
 msgstr "长按时间"
 
 #: core/ui/ui_menus.c
@@ -5296,7 +6066,7 @@ msgstr "按键重复"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_UP_DOWN_ON_HOME"
-msgid "Up/Down on Home"
+msgid "{Up/Down on Home|Up/Down keys}"
 msgstr "主页上下键"
 
 #: core/ui/ui_menus.c
@@ -5314,14 +6084,9 @@ msgctxt "PIN_MENU_REMOVE"
 msgid "Remove startup PIN"
 msgstr "关闭开机 PIN"
 
-#: core/ui/ui_menus.c
-msgctxt "PIN_READ_SET"
-msgid "Set CPS read PIN"
-msgstr ""
-
-#: core/ui/ui_menus.c
-msgctxt "PIN_READ_REMOVE"
-msgid "Remove CPS read PIN"
+#: core/ui/ui_menus.c core/ui/ui_pin.c
+msgctxt "CPLOCK_TITLE"
+msgid "Codeplug password"
 msgstr ""
 
 #: core/ui/ui_menus.c
@@ -5345,6 +6110,16 @@ msgid "Crash log"
 msgstr "崩溃日志"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_LABEL_WEAK_UHF"
+msgid "Weak UHF boost"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SET_ROW_TRACE"
+msgid "Debugging log"
+msgstr "调试日志"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_ROW_FREQ_TRIM"
 msgid "Freq trim"
 msgstr "频率微调"
@@ -5358,6 +6133,11 @@ msgstr "声音"
 msgctxt "SET_ROW_DISPLAY"
 msgid "Display"
 msgstr "显示"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_ROW_LISTENING"
+msgid "Listening"
+msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "SET_ROW_TALK_LISTEN"
@@ -5430,6 +6210,11 @@ msgid "DMR: not in this build"
 msgstr "DMR：本版本无"
 
 #: core/ui/ui_menus.c
+msgctxt "WHY_WEAK_UHF_ALREADY_ON"
+msgid "Always on in this radio"
+msgstr ""
+
+#: core/ui/ui_menus.c
 msgctxt "SET_WHY_NO_VIBRATION_MOTOR"
 msgid "This radio has no vibration motor"
 msgstr "本机无振动马达"
@@ -5438,6 +6223,11 @@ msgstr "本机无振动马达"
 msgctxt "SET_WHY_COLOR_SCREENS_ONLY"
 msgid "Colors are for color screens"
 msgstr "颜色仅用于彩屏"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_WHY_THEME_RED"
+msgid "This theme has only red"
+msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "WHY_MIC_GAIN_NOT_IN_BUILD"
@@ -5540,6 +6330,11 @@ msgid "Reset: not in this build"
 msgstr "重置：本版本无"
 
 #: core/ui/ui_menus.c
+msgctxt "RESET_ASK_LOCKED"
+msgid "The codeplug is protected: a reset erases channels, recordings and logs too. This takes up to 3 minutes."
+msgstr ""
+
+#: core/ui/ui_menus.c
 msgctxt "RESET_ASK"
 msgid "Reset all settings to factory defaults? Channels stay. This can't be undone."
 msgstr "恢复所有设置为出厂值？信道保留，且无法撤销。"
@@ -5610,14 +6405,19 @@ msgid "Every talk group"
 msgstr "全部通话组"
 
 #: core/ui/ui_menus.c
-msgctxt "TALK_TOAST_ALL_TALKGROUPS"
-msgid "All talkgroups"
-msgstr "全部通话组"
-
-#: core/ui/ui_menus.c
 msgctxt "TGL_NOW"
 msgid "Now"
 msgstr "当前"
+
+#: core/ui/ui_menus.c
+msgctxt "TGL_TOAST_FOLLOWING"
+msgid "Following: "
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "TGL_TOAST_SKIPPING"
+msgid "Skipping: "
+msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "TGL_TOAST_EVERY_ON"
@@ -5628,11 +6428,6 @@ msgstr "监听全部通话组"
 msgctxt "TGL_TOAST_EVERY_OFF"
 msgid "Following the channel's list"
 msgstr "监听信道列表"
-
-#: core/ui/ui_menus.c
-msgctxt "TALK_TOAST_ONLY"
-msgid "Only: "
-msgstr "仅: "
 
 #: core/ui/ui_menus.c
 msgctxt "TGL_TITLE"
@@ -5660,24 +6455,14 @@ msgid "Always skip"
 msgstr "总是跳过"
 
 #: core/ui/ui_menus.c
-msgctxt "SCAN_TOAST_SKIPPED_UNTIL_STOP"
-msgid "Skipped until the scan stops"
-msgstr "扫描停止前跳过"
-
-#: core/ui/ui_menus.c
-msgctxt "SCAN_TOAST_NOTHING_TO_SKIP"
-msgid "Nothing to skip yet"
-msgstr "暂无可跳过"
-
-#: core/ui/ui_menus.c
 msgctxt "SCAN_TOAST_STOPPED_HERE"
 msgid "Scan stopped here"
 msgstr "扫描停在此处"
 
 #: core/ui/ui_menus.c
-msgctxt "SCAN_TOAST_LISTS_USE_QDMR"
-msgid "Edit scan lists in qdmr"
-msgstr "在 qdmr 中编辑扫描列表"
+msgctxt "SCAN_TOAST_SKIPPED_ALWAYS"
+msgid "Left out of scans from now on"
+msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "LANG_VALUE_IN_USE"
@@ -5719,6 +6504,36 @@ msgctxt "CPLUG_TITLE_OLD"
 msgid "Old codeplug"
 msgstr "旧电台频率"
 
+#: core/ui/ui_pagers.c
+msgctxt "PAGERS_VALUE_TONE"
+msgid "Tone only"
+msgstr ""
+
+#: core/ui/ui_pagers.c
+msgctxt "PAGERS_BODY_REFUSED"
+msgid "Go to a quiet FM channel first"
+msgstr ""
+
+#: core/ui/ui_pagers.c
+msgctxt "PAGERS_BODY_OWN"
+msgid "My pagers. 1: all"
+msgstr ""
+
+#: core/ui/ui_pagers.c
+msgctxt "PAGERS_BODY_ALL"
+msgid "All pagers. 1: mine"
+msgstr ""
+
+#: core/ui/ui_pagers.c
+msgctxt "PAGERS_TITLE_PAGE"
+msgid "Page"
+msgstr ""
+
+#: core/ui/ui_pagers.c
+msgctxt "PAGERS_HINT_LIST"
+msgid "OK read  Back"
+msgstr ""
+
 #: core/ui/ui_pin.c
 msgctxt "PIN_FOUR_HINT"
 msgid "4 digits then OK"
@@ -5728,6 +6543,16 @@ msgstr ""
 msgctxt "PIN_DIGIT_HINT"
 msgid "6 digits then OK"
 msgstr "输入 6 位后按 OK"
+
+#: core/ui/ui_pin.c
+msgctxt "CPLOCK_ERASING"
+msgid "Erasing codeplug"
+msgstr ""
+
+#: core/ui/ui_pin.c
+msgctxt "CPLOCK_KEEP_ON"
+msgid "Keep the radio on"
+msgstr ""
 
 #: core/ui/ui_pin.c
 msgctxt "PIN_ENTER_STARTUP"
@@ -5750,8 +6575,8 @@ msgid "PIN setup unavailable"
 msgstr "不能设置 PIN"
 
 #: core/ui/ui_pin.c
-msgctxt "PIN_READ_OFF"
-msgid "CPS read PIN is off"
+msgctxt "CPLOCK_OFF"
+msgid "Codeplug password off"
 msgstr ""
 
 #: core/ui/ui_pin.c
@@ -5765,8 +6590,8 @@ msgid "Programming lock is off"
 msgstr "CPS 锁已关"
 
 #: core/ui/ui_pin.c
-msgctxt "PIN_NEW_READ"
-msgid "New CPS read PIN"
+msgctxt "CPLOCK_NEW"
+msgid "New codeplug password"
 msgstr ""
 
 #: core/ui/ui_pin.c
@@ -5775,14 +6600,14 @@ msgid "New startup PIN"
 msgstr "输入新开机 PIN"
 
 #: core/ui/ui_pin.c
+msgctxt "CPLOCK_AGAIN"
+msgid "Repeat the password"
+msgstr ""
+
+#: core/ui/ui_pin.c
 msgctxt "PIN_ENTER_AGAIN"
 msgid "Repeat new PIN"
 msgstr "再次输入 PIN"
-
-#: core/ui/ui_pin.c
-msgctxt "PIN_READ_CURRENT"
-msgid "Current CPS read PIN"
-msgstr ""
 
 #: core/ui/ui_pin.c
 msgctxt "PIN_CPS_RELOCK"
@@ -5825,14 +6650,44 @@ msgid "PINs do not match"
 msgstr "PIN 不一致"
 
 #: core/ui/ui_pin.c
-msgctxt "PIN_READ_ON"
-msgid "CPS read PIN is on"
+msgctxt "CPLOCK_ON"
+msgid "Codeplug password on"
 msgstr ""
 
 #: core/ui/ui_pin.c
 msgctxt "PIN_SET"
 msgid "Startup PIN is on"
 msgstr "开机 PIN 已开"
+
+#: core/ui/ui_pin.c
+msgctxt "CPLOCK_BOTH"
+msgid "Read and write"
+msgstr ""
+
+#: core/ui/ui_pin.c
+msgctxt "CPLOCK_READ"
+msgid "Reading only"
+msgstr ""
+
+#: core/ui/ui_pin.c
+msgctxt "CPLOCK_WRITE"
+msgid "Writing only"
+msgstr ""
+
+#: core/ui/ui_pin.c
+msgctxt "CPLOCK_CHANGE"
+msgid "New password"
+msgstr ""
+
+#: core/ui/ui_pin.c
+msgctxt "CPLOCK_REMOVE"
+msgid "Remove password"
+msgstr ""
+
+#: core/ui/ui_pin.c
+msgctxt "CPLOCK_BODY"
+msgid "A computer needs the password for:"
+msgstr ""
 
 #: core/ui/ui_position.c
 msgctxt "POS_LABEL_LATITUDE"
@@ -5853,6 +6708,41 @@ msgstr "北南 90，东西 180"
 msgctxt "RSSI_GRAPH_HINT"
 msgid "Up/Down Time  OK Scale"
 msgstr "上下 时间  OK 范围"
+
+#: core/ui/ui_scanzones.c
+msgctxt "SCANSETS_VALUE_THIS_ZONE"
+msgid "This zone"
+msgstr ""
+
+#: core/ui/ui_scanzones.c
+msgctxt "SCANSETS_VALUE_SET"
+msgid "Set "
+msgstr ""
+
+#: core/ui/ui_scanzones.c
+msgctxt "SCANSETS_LABEL_SCAN"
+msgid "Scan"
+msgstr ""
+
+#: core/ui/ui_scanzones.c
+msgctxt "SCANSETS_TOAST_FULL"
+msgid "The set is full: 32 zones"
+msgstr ""
+
+#: core/ui/ui_screens.c
+msgctxt "MODE_NAME_FM_RADIO"
+msgid "FM RADIO"
+msgstr "FM 广播"
+
+#: core/ui/ui_screens.c
+msgctxt "MODE_NAME_P25_PHASE2"
+msgid "P25 PHASE 2"
+msgstr ""
+
+#: core/ui/ui_screens.c
+msgctxt "MODE_NAME_P25_PHASE1"
+msgid "P25 PHASE 1"
+msgstr ""
 
 #: core/ui/ui_screens.c
 msgctxt "TOP_STATE_IDLE"
@@ -5973,6 +6863,11 @@ msgstr "请关机再开机"
 msgctxt "HW_FIX_SETTINGS_PATH"
 msgid "Settings>Advanced>Hardware"
 msgstr "设置>高级>Hardware"
+
+#: core/ui/ui_screens.c
+msgctxt "RX_STATE_MODE_MISSING"
+msgid "Mode not in firmware"
+msgstr ""
 
 #: core/ui/ui_screens.c
 msgctxt "DENY_WHY_BANDS"
@@ -6270,14 +7165,74 @@ msgid "MON: digital monitor"
 msgstr "MON：数字监听"
 
 #: core/ui/ui_screens.c
-msgctxt "ACTIVITY_STATE_SQUELCH_OPEN"
-msgid "Squelch open"
-msgstr "静噪打开"
+msgctxt "WEATHER_STATE_WAITS"
+msgid "Quiet until alert"
+msgstr ""
+
+#: core/ui/ui_screens.c
+msgctxt "FIRE_STATE_WAITS"
+msgid "Quiet until paged"
+msgstr ""
+
+#: core/ui/ui_screens.c
+msgctxt "CALL_WHY_P2_WEAK"
+msgid "Phase 2: too weak"
+msgstr ""
+
+#: core/ui/ui_screens.c
+msgctxt "CALL_WHY_P2_WAIT"
+msgid "Phase 2: wait"
+msgstr ""
+
+#: core/ui/ui_screens.c
+msgctxt "CALL_WHY_OTHER_CAN"
+msgid "Other CAN: not played"
+msgstr ""
+
+#: core/ui/ui_screens.c
+msgctxt "CALL_WHY_DATA"
+msgid "Data call: not played"
+msgstr ""
+
+#: core/ui/ui_screens.c
+msgctxt "CALL_WHY_OTHER_DGID"
+msgid "Other DG-ID: not played"
+msgstr ""
 
 #: core/ui/ui_screens.c
 msgctxt "STATE_RECEIVING"
 msgid "Receiving"
 msgstr "接收中"
+
+#: core/ui/ui_screens.c
+msgctxt "CALL_WHY_ENC_SKIPPED"
+msgid "ENC call skipped"
+msgstr "加密: 跳过"
+
+#: core/ui/ui_screens.c
+msgctxt "CALL_WHY_P2_SKIPPED"
+msgid "Phase 2: skipped"
+msgstr ""
+
+#: core/ui/ui_screens.c
+msgctxt "CALL_WHY_CHAN_UNKNOWN"
+msgid "Unknown channel"
+msgstr ""
+
+#: core/ui/ui_screens.c
+msgctxt "FMR_BODY_ALARM"
+msgid "Emergency message"
+msgstr ""
+
+#: core/ui/ui_screens.c
+msgctxt "FMR_BODY_TRAFFIC"
+msgid "Traffic news"
+msgstr ""
+
+#: core/ui/ui_screens.c
+msgctxt "ACTIVITY_STATE_SQUELCH_OPEN"
+msgid "Squelch open"
+msgstr "静噪打开"
 
 #: core/ui/ui_screens.c
 msgctxt "STATE_SENDING"
@@ -6480,11 +7435,6 @@ msgid "# Actions"
 msgstr "# 操作"
 
 #: core/ui/ui_screens.c
-msgctxt "BANNER_HINT_ANY_KEY"
-msgid "Any key hides"
-msgstr ""
-
-#: core/ui/ui_screens.c
 msgctxt "BANNER_HINT_HIDE"
 msgid "Back hide"
 msgstr "返回 隐藏"
@@ -6670,11 +7620,6 @@ msgid "6.25k"
 msgstr "6.25k"
 
 #: core/ui/ui_screens.c
-msgctxt "QUICK_VALUE_ALL"
-msgid "All"
-msgstr "全部"
-
-#: core/ui/ui_screens.c
 msgctxt "QUICK_VALUE_TRUNK_GROUP"
 msgid "Grp"
 msgstr "本组"
@@ -6713,6 +7658,231 @@ msgstr "0 所有设置  长按 OK 保存"
 msgctxt "DIAG_HINT"
 msgid "* more  Back"
 msgstr "* 更多  返回"
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_EMPTY"
+msgid "No boats heard yet"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_KIND_BASE"
+msgid "Shore station"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_KIND_MARK"
+msgid "Sea mark"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_KIND_FISHING"
+msgid "Fishing boat"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_KIND_TUG"
+msgid "Tug"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_KIND_MILITARY"
+msgid "Military"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_KIND_SAIL"
+msgid "Sailing boat"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_KIND_PLEASURE"
+msgid "Pleasure craft"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_KIND_PILOT"
+msgid "Pilot boat"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_KIND_RESCUE"
+msgid "Search and rescue"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_KIND_POLICE"
+msgid "Law enforcement"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_KIND_FAST"
+msgid "High-speed craft"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_KIND_PASSENGER"
+msgid "Passenger ship"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_KIND_CARGO"
+msgid "Cargo ship"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_KIND_TANKER"
+msgid "Tanker"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_KIND_SMALL"
+msgid "Small boat"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_KIND_SHIP"
+msgid "Ship"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_STATUS_WAY"
+msgid "Under way"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_STATUS_ANCHOR"
+msgid "At anchor"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_STATUS_NO_COMMAND"
+msgid "Not under command"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_STATUS_RESTRICTED"
+msgid "Restricted movement"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_STATUS_DRAUGHT"
+msgid "Limited by depth"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_STATUS_MOORED"
+msgid "Moored"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_STATUS_AGROUND"
+msgid "Aground"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_STATUS_FISHING"
+msgid "Fishing"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_STATUS_SART"
+msgid "Distress beacon"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_ROW_KIND"
+msgid "Kind"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_ROW_STATUS"
+msgid "Status"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_ROW_DISTANCE"
+msgid "Distance"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_ROW_SPEED"
+msgid "Speed"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_ROW_COURSE"
+msgid "Course"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_ROW_DEST"
+msgid "Bound for"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_ROW_HEARD"
+msgid "Heard"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_ROW_CALL"
+msgid "Call sign"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_ROW_LAT"
+msgid "Latitude"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_ROW_LON"
+msgid "Longitude"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_ROW_NOTE"
+msgid "Not for navigation"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_TITLE_RADAR"
+msgid "Boats Radar"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_RADAR_NO_POSITION"
+msgid "No positions yet"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_RADAR_NO_GPS"
+msgid "No GPS position"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_RADAR_FARTHER"
+msgid "None this near: Dn"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_RADAR_HINT"
+msgid "Up/Dn zoom  Back"
+msgstr ""
+
+#: core/ui/ui_ships.c
+msgctxt "SHIPS_HINT_LIST"
+msgid "OK  1 radar  # clear"
+msgstr ""
+
+#: core/ui/ui_spectrum.c
+msgctxt "SPECTRUM_WAITING"
+msgid "Waiting for a quiet channel"
+msgstr ""
+
+#: core/ui/ui_spectrum.c
+msgctxt "SPECTRUM_HINT"
+msgid "OK listen  1-5 width"
+msgstr ""
 
 #: core/ui/ui_svc_storage.c
 msgctxt "STORE_ERR_CODEPLUG_WRITE"
@@ -6808,6 +7978,561 @@ msgstr "本机无法识别该区域"
 msgctxt "SHARE_ERR_OFFER_GONE"
 msgid "The offer is gone"
 msgstr "该邀请已失效"
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_00"
+msgid "Deceased, or caution"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_01"
+msgid "Signal weak"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_02"
+msgid "Signal good"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_03"
+msgid "Stop transmitting"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_04"
+msgid "OK, understood"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_05"
+msgid "Relay"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_06"
+msgid "Busy"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_07"
+msgid "Out of service"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_08"
+msgid "In service"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_09"
+msgid "Say again"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_10"
+msgid "Fight"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_11"
+msgid "Animal problem"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_12"
+msgid "Stand by"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_13"
+msgid "Weather, road report"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_14"
+msgid "Prowler"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_15"
+msgid "Civil disturbance"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_16"
+msgid "Domestic disturbance"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_17"
+msgid "Meet complainant"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_18"
+msgid "Quickly"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_19"
+msgid "Go to station"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_20"
+msgid "Location"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_21"
+msgid "Call by phone"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_22"
+msgid "Disregard"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_23"
+msgid "Arrived at scene"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_24"
+msgid "Assignment done"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_25"
+msgid "Meet in person"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_26"
+msgid "Holding subject, hurry"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_27"
+msgid "Driver license check"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_28"
+msgid "Registration check"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_29"
+msgid "Check if wanted"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_30"
+msgid "Needless radio use"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_31"
+msgid "Crime in progress"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_32"
+msgid "Person with gun"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_33"
+msgid "Emergency"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_34"
+msgid "Riot"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_35"
+msgid "Major crime alert"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_36"
+msgid "Correct time"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_37"
+msgid "Suspicious vehicle"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_38"
+msgid "Stopping a vehicle"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_39"
+msgid "Urgent: lights, siren"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_40"
+msgid "Silent run, no siren"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_41"
+msgid "On duty"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_42"
+msgid "Off duty"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_43"
+msgid "Information"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_44"
+msgid "May I leave?"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_45"
+msgid "Dead animal"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_46"
+msgid "Help a motorist"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_47"
+msgid "Urgent road repair"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_48"
+msgid "Traffic control"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_49"
+msgid "Traffic light out"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_50"
+msgid "Traffic accident"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_51"
+msgid "Tow truck needed"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_52"
+msgid "Ambulance needed"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_53"
+msgid "Road blocked"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_54"
+msgid "Livestock on road"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_55"
+msgid "Drunk driver?"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_56"
+msgid "Drunk pedestrian"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_57"
+msgid "Hit and run"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_58"
+msgid "Direct traffic"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_59"
+msgid "Convoy or escort"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_60"
+msgid "Squad nearby"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_61"
+msgid "Personnel nearby"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_62"
+msgid "Reply to message"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_63"
+msgid "Get ready to write"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_64"
+msgid "Message to deliver"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_65"
+msgid "Net message coming"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_66"
+msgid "Message canceled"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_67"
+msgid "Clear for net message"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_68"
+msgid "Dispatch information"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_69"
+msgid "Message received"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_70"
+msgid "Fire alarm"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_71"
+msgid "What kind of alarm?"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_72"
+msgid "Fire progress report"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_73"
+msgid "Smoke report"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_74"
+msgid "Negative"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_75"
+msgid "In contact with"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_76"
+msgid "On the way"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_77"
+msgid "Arrival time"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_78"
+msgid "Needs assistance"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_79"
+msgid "Notify coroner"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_80"
+msgid "Chase in progress"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_81"
+msgid "Breath test"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_82"
+msgid "Reserve lodging"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_83"
+msgid "School crossing"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_84"
+msgid "Say your arrival time"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_85"
+msgid "Delayed"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_86"
+msgid "Officer on duty"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_87"
+msgid "Pick up"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_88"
+msgid "Phone number of"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_89"
+msgid "Bomb threat"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_90"
+msgid "Bank alarm"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_91"
+msgid "Pick up a prisoner"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_92"
+msgid "Badly parked vehicle"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_93"
+msgid "Blockage"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_94"
+msgid "Drag racing"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_95"
+msgid "Prisoner in custody"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_96"
+msgid "Detain subject"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_97"
+msgid "Signal test"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_98"
+msgid "Jail break"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_NAME_99"
+msgid "Wanted or stolen"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_PLAIN_1"
+msgid "Routine, no siren"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_PLAIN_2"
+msgid "Urgent, no siren"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_PLAIN_3"
+msgid "Lights and siren"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_PLAIN_4"
+msgid "No more help needed"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_PLAIN_5"
+msgid "Stakeout, stay away"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_PLAIN_6"
+msgid "Out investigating"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_PLAIN_7"
+msgid "Meal break"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_TITLE_PLACES"
+msgid "Location codes"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_WORD_ELSEWHERE"
+msgid "Elsewhere: "
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_HINT_LIST"
+msgid "0-9 go to a code  Back"
+msgstr ""
+
+#: core/ui/ui_tencodes.c
+msgctxt "TENCODES_EMPTY_PLACES"
+msgid "Add yours with the CPS"
+msgstr ""
 
 #: core/ui/ui_trunk.c
 msgctxt "TRUNK_TOAST_BUSY"
@@ -7135,9 +8860,69 @@ msgid "LAST"
 msgstr "上次"
 
 #: core/ui/ui_w2_styles.c
+msgctxt "WX_P25_NO_SITE_HERE"
+msgid "NO SITE HERE"
+msgstr ""
+
+#: core/ui/ui_w2_styles.c
+msgctxt "WX_P25_FINDING_SYSTEM"
+msgid "FINDING SYSTEM"
+msgstr ""
+
+#: core/ui/ui_w2_styles.c
+msgctxt "WX_P25_SITE"
+msgid "SITE "
+msgstr ""
+
+#: core/ui/ui_w2_styles.c
+msgctxt "WX_P25_CONTROL_CHANNEL"
+msgid "CONTROL CHANNEL"
+msgstr ""
+
+#: core/ui/ui_w2_styles.c
 msgctxt "WX_MONITORING"
 msgid "MONITORING"
 msgstr "监听"
+
+#: core/ui/ui_w2_styles.c
+msgctxt "WX_P25_NO_SITE"
+msgid "NO SITE"
+msgstr ""
+
+#: core/ui/ui_w2_styles.c
+msgctxt "WX_P25_FINDING"
+msgid "FINDING"
+msgstr ""
+
+#: core/ui/ui_w2_styles.c
+msgctxt "WX_P25_ROAMING"
+msgid "ROAMING"
+msgstr ""
+
+#: core/ui/ui_w2_styles.c
+msgctxt "WX_P25_CONTROL"
+msgid "CONTROL"
+msgstr ""
+
+#: core/ui/ui_w2_styles.c
+msgctxt "WX_PHASE_2"
+msgid "PHASE 2"
+msgstr ""
+
+#: core/ui/ui_w2_styles.c
+msgctxt "WX_PHASE_1"
+msgid "PHASE 1"
+msgstr ""
+
+#: core/ui/ui_w2_styles.c
+msgctxt "WX_P25_LINE_FINDING"
+msgid "Finding system"
+msgstr ""
+
+#: core/ui/ui_w2_styles.c
+msgctxt "WX_P25_LINE_LISTENING"
+msgid "Listening"
+msgstr ""
 
 #: core/ui/ui_w2_styles.c
 msgctxt "WX_SIDE_B"
@@ -7212,4 +8997,299 @@ msgstr ""
 #: core/ui/ui_w2_styles.c
 msgctxt "WX_GPS_OFF"
 msgid "GPS off"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_ADR"
+msgid "Administrative Message"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_AVA"
+msgid "Avalanche Watch"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_AVW"
+msgid "Avalanche Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_BLU"
+msgid "Blue Alert"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_BZW"
+msgid "Blizzard Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_CAE"
+msgid "Child Abduction"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_CDW"
+msgid "Civil Danger Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_CEM"
+msgid "Civil Emergency Message"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_CFA"
+msgid "Coastal Flood Watch"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_CFW"
+msgid "Coastal Flood Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_DMO"
+msgid "Practice/Demo Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_DSW"
+msgid "Dust Storm Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_EAN"
+msgid "National Emergency"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_EQW"
+msgid "Earthquake Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_EVI"
+msgid "Evacuation Immediate"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_EWW"
+msgid "Extreme Wind Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_FFA"
+msgid "Flash Flood Watch"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_FFS"
+msgid "Flash Flood Statement"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_FFW"
+msgid "Flash Flood Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_FLA"
+msgid "Flood Watch"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_FLS"
+msgid "Flood Statement"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_FLW"
+msgid "Flood Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_FRW"
+msgid "Fire Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_HLS"
+msgid "Hurricane Statement"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_HMW"
+msgid "Hazmat Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_HUA"
+msgid "Hurricane Watch"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_HUW"
+msgid "Hurricane Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_HWA"
+msgid "High Wind Watch"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_HWW"
+msgid "High Wind Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_LAE"
+msgid "Local Area Emergency"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_LEW"
+msgid "Law Enforcement Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_MEP"
+msgid "Missing/Endangered"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_NIC"
+msgid "National Info Center"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_NMN"
+msgid "Network Message"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_NPT"
+msgid "National Periodic Test"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_NUW"
+msgid "Nuclear Plant Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_RHW"
+msgid "Radiological Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_RMT"
+msgid "Required Monthly Test"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_RWT"
+msgid "Required Weekly Test"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_SMW"
+msgid "Special Marine Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_SPS"
+msgid "Special Weather Notice"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_SPW"
+msgid "Shelter in Place Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_SQW"
+msgid "Snow Squall Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_SSA"
+msgid "Storm Surge Watch"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_SSW"
+msgid "Storm Surge Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_SVA"
+msgid "Severe T-storm Watch"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_SVR"
+msgid "Severe T-storm Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_SVS"
+msgid "Severe Weather Statement"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_TOA"
+msgid "Tornado Watch"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_TOE"
+msgid "911 Outage Emergency"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_TOR"
+msgid "Tornado Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_TRA"
+msgid "Tropical Storm Watch"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_TRW"
+msgid "Tropical Storm Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_TSA"
+msgid "Tsunami Watch"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_TSW"
+msgid "Tsunami Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_VOW"
+msgid "Volcano Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_WSA"
+msgid "Winter Storm Watch"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_EVENT_WSW"
+msgid "Winter Storm Warning"
+msgstr ""
+
+#: core/ui/ui_weather.c
+msgctxt "WEATHER_NAME_ALARM_TONE"
+msgid "Weather alarm tone"
 msgstr ""

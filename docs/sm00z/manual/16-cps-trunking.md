@@ -35,9 +35,9 @@ A system holds 250 control channels. All systems together hold 4,000 entries.
 
 Importing a RadioReference page does all of that at once ([chapter 18](18-cps-import.md#from-radioreference)).
 
-### DMR Tier III and Connect Plus
+### DMR Tier III, Connect Plus and Capacity Plus
 
-Choose **DMR Tier III Trunking**. The network model, NET number and color code come from the system's operator or a listing. **Learn the system from the air** takes the first control channel it hears. Connect Plus is an option in the same form. Capacity Plus and Hytera XPT can't be followed.
+Choose **DMR Tier III Trunking**. The network model, NET number and color code come from the system's operator or a listing. **Learn the system from the air** takes the first control channel it hears. **Connect Plus** and **Motorola Capacity Plus** (one site, experimental) are choices in the same form. Linked Capacity Plus and Hytera XPT are different systems and can't be followed.
 
 ## Talk groups followed
 

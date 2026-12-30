@@ -25,7 +25,18 @@ PTT always uses.
 | Our own ID as source | not while we transmit or for `DMR_CALL_OWN_ECHO_MS` (700 ms) after our call ended or was cut short (the repeater's echo of it); later it is judged as any other call, so a parrot's playback of our call plays (#294). A terminator from our ID ends only the call with its LC, never another station's |
 | Encrypted | only with a privacy key, and never after a PI header (section 5) |
 
+**A channel that hears everything** (`channel_t.hear_all`, `CONFIG_CHANNEL_HEAR_ALL`) has digital monitor of its own: every
+group and private call, either timeslot, any color code, and voice without a link control. The MONITOR key adds nothing
+there and takes nothing away. It is a stored channel's option only: the VFO copied from it, and a trunked system's channel,
+don't have it. The second receiver's talkgroup filter can't do it, so dual watch alternates onto such a channel.
+
 A call that doesn't pass is shown as busy ("not played") while it lasts, and counts for polite channel access.
+
+A voice LC header or terminator whose RS(12,9) check fails is dropped. With the channel's Accept invalid CRC
+(`dmr_listen_filter_t.accept_bad_crc`) it is taken when the same 9 LC octets are among the last 12 different ones that
+failed (`rx_seen`): a system that sends every LC that way repeats it, and a burst damaged on the air rarely decodes the
+same twice. The call stack counts those (`rx_lc_taken`). The embedded LC is the modem's to check, so on such a system a
+call plays only from its header.
 
 The caller is shown by name when one is known: the channel's talk target and listen list contacts first, then every
 codeplug contact with that ID (group and private IDs are separate name spaces), then, for a private ID, the DMR ID
@@ -203,9 +214,25 @@ in two superframes. Playback starts at the burst that completed the LC. A new ta
 passing overs without a header) switches the caller from the embedded LC. The host tests cover joining at burst C,
 the lone burst, the stale LC needing confirmation, a fresh LC taken at once, and a talker change.
 
-A call lost for a moment, with no terminator heard, ends and has to be joined again. Where the modem can prove the
-same call is back, that takes one superframe instead of two, and it counts as one call
-([dmr-modem.md](dmr-modem.md) 2.4).
+On a weak signal the embedded LC can stay unreadable for seconds while the voice is still good enough to follow. Two
+consecutive voice bursts therefore play without an LC when it is known whose they are (`rx_presume`):
+
+| Voice without an LC | Taken for | Until |
+|---|---|---|
+| After a call that faded or lost its sync, no terminator heard, the same frequency, slot and color code (with digital monitor on, both must be known) | that call, and it counts as one ([dmr-modem.md](dmr-modem.md) 2.4) | 1.5 s after the call ended |
+| On a channel a trunked system granted (`dmr_call_expect`) | the granted call. The talker is the grant's; in a group call after a terminator nobody until an LC names one, and the screens show the talkgroup. A terminator names the talker of a call that ends without an LC | the next channel |
+
+The first LC read settles it. The same target plays on without a break, under the talker the LC names. Another target
+ends the presumed call and is judged by the listen rules. Nothing is presumed:
+
+| Case | Why |
+|---|---|
+| in the fade time after a terminator | its call's last bursts can be reported behind it |
+| through a repeater, for a burst whose slot is not known | it may be the other slot's |
+| for a granted target last heard encrypted, or not the last heard and its first whole superframe not over | a grant doesn't say whether a call is encrypted, its LC does |
+| for 1.5 s after a PI header, or when a good EMB of the voice has the PI bit set | the call may be encrypted: section 5 |
+| for a faded call played with an MI-based key | the keystream is one talker's |
+| while our own over may be coming back | [1](#1-who-we-hear) |
 
 ## 5. Privacy
 
@@ -228,6 +255,8 @@ encrypted and its first two octets are kept for display (algorithm and key ID in
 A PI header heard just before a late entry is attached to that call. A PI header means an MI-based scheme the static
 keystream can't undo, so such a call is never played, key or not. We never send PI headers.
 
+The EMB PI bit is the pre-emption and power control indicator, set on clear calls too: a call its LC named takes its
+privacy from the LC and the PI header only. The bit counts on a call no LC names yet ([air-encryption.md](air-encryption.md)).
 The HR_C6000 reports the EMB PI bit unreliably for voice, so its driver clears it (`modem-hrc6000.md`); on that modem
 privacy is recognized from the service options and PI headers only.
 

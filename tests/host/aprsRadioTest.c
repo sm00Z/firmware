@@ -10,6 +10,10 @@
 #include <string.h>
 #include "board.h"
 #include "radio/radio_sm.h"
+#if CONFIG_TONE_LEARN
+#include "codeplug/learned_tones.h"
+#include "codeplug/codeplug_kv.h"
+#endif
 #include "settings/settings.h"
 #include "aprs/aprs.h"
 #include "aprs/aprs_host.h"
@@ -108,7 +112,7 @@ static void r_tx_off(void)
 static void r_status(radio_status_t *st)
 {
 	st->noise = hw.rx_hz == APRS_HZ ? hw.noise_on_aprs : hw.noise_on_ch != 0 ? hw.noise_on_ch : 120;
-	st->rssi_dbm = hw.rssi != 0 ? hw.rssi : -120;
+	st->rssi_dbm = hw.rssi != 0 ? hw.rssi : st->noise < 64 ? -80 : -120;	// a signal reads above the floor
 	st->carrier = false;
 	st->tone_ok = true;
 }
@@ -335,8 +339,29 @@ int codeplug_kv_next(codeplug_kv_cursor_t *c, uint16_t *key, void *buf, uint16_t
 	{ (void)c; (void)key; (void)buf; (void)max; return -1; }
 uint8_t codeplug_kv_serial(void) { return 0; }
 // W2WFP: the scan lists live in the settings area (w2wfp.md 18), which this test's fake codeplug has none of
+#if CONFIG_TONE_LEARN
+static uint8_t kv_tones[LEARNED_TONES_MAX * LEARNED_TONE_BYTES];
+static uint16_t kv_tones_len;
+bool codeplug_kv_set(uint16_t key, const void *v, uint16_t len)
+{
+	if (key != CODEPLUG_KEY_LEARNED_TONES || len > sizeof kv_tones)
+		return false;
+	memcpy(kv_tones, v, len);
+	kv_tones_len = len;
+	return true;
+}
+bool codeplug_kv_remove(uint16_t key) { kv_tones_len = key == CODEPLUG_KEY_LEARNED_TONES ? 0 : kv_tones_len; return true; }
+#endif
 int codeplug_kv_get_at(uint16_t key, uint16_t offset, void *buf, uint16_t max)
 {
+#if CONFIG_TONE_LEARN
+	if (key == CODEPLUG_KEY_LEARNED_TONES && kv_tones_len > offset) {
+		uint16_t left = (uint16_t)(kv_tones_len - offset);
+		if (max)	// (0: only its length is asked for, and there is no buffer)
+			memcpy(buf, kv_tones + offset, max < left ? max : left);
+		return left;
+	}
+#endif
 	(void)key;
 	(void)offset;
 	(void)buf;
@@ -347,6 +372,10 @@ int codeplug_kv_get_at(uint16_t key, uint16_t offset, void *buf, uint16_t max)
 static int32_t kv_mdc_id = -1;		// the codeplug's radio MDC-1200 ID (CODEPLUG_KEY_MDC_ID), -1 absent
 int codeplug_kv_get(uint16_t key, void *buf, uint16_t max)
 {
+#if CONFIG_TONE_LEARN
+	if (key == CODEPLUG_KEY_LEARNED_TONES)
+		return codeplug_kv_get_at(key, 0, buf, max);
+#endif
 #if CONFIG_MDC1200
 	if (key != CODEPLUG_KEY_MDC_ID || kv_mdc_id < 0) {
 		return -1;
@@ -1511,6 +1540,71 @@ static void test_gps_status(void)
 	CHECK(position_gps(&g, now) && !g.fix);		// the old fix was dropped with the setting
 }
 
+// A fix long out of date is forgotten. Its time stamp is not compared for good: half the clock's range later
+// (24.8 days) its age would read as negative, and the old position would count as new
+static void test_stale_fix_uptime(void)
+{
+	const char *rmc = "$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*6A";
+	static const uint32_t later[] = { 0x40000000u, 0x80000000u, 0xC0000000u };
+	position_fix_t fx;
+	position_gps_t g;
+
+	reset();
+	aprs_set_test_call("Q1TST");
+	configure(0, false);
+	uint32_t t0 = now;
+	position_nmea(rmc, strlen(rmc), false, now);	// a host on the port for a while, then gone
+	CHECK(position_fix(&fx, now) == POSITION_SRC_HOST && fx.lat == 481173000);
+	CHECK(position_fix(&fx, now + 61000) == POSITION_SRC_FIXED);	// a look ahead leaves the fix as it is
+	CHECK(position_fix(&fx, now) == POSITION_SRC_HOST);
+	run(61000);
+	CHECK(position_fix(&fx, now) == POSITION_SRC_FIXED);
+	for (size_t k = 0; k < sizeof later / sizeof later[0]; k++) {
+		now = t0 + later[k];
+		run(RADIO_POLL_MS);
+		CHECK(position_fix(&fx, now) == POSITION_SRC_FIXED);
+	}
+	// The board's GPS, silent since: not heard, at a minute and after
+	t0 = now;
+	position_nmea(rmc, strlen(rmc), true, now);
+	CHECK(position_gps(&g, now) && g.fix);
+	for (size_t k = 0; k < sizeof later / sizeof later[0]; k++) {
+		CHECK(!position_gps(&g, t0 + 61000));
+		CHECK(!position_gps(&g, t0 + later[k]));
+	}
+	position_nmea(rmc, strlen(rmc), true, t0 + 0xC0000000u);	// until it speaks again
+	CHECK(position_gps(&g, t0 + 0xC0000000u) && g.fix);
+}
+
+// A stamp nothing reads goes out of date for good too (position_tick, from the radio's poll): a host position taken
+// once is not back as new when the board GPS, in use for 30 days since, loses its fix. The same for the GPS last heard,
+// which only the Position screen asks about
+static void test_unread_fix_uptime(void)
+{
+	const char *rmc = "$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*6A";
+	position_fix_t fx;
+	position_gps_t g;
+
+	reset();
+	aprs_set_test_call("Q1TST");
+	configure(0, false);
+	position_nmea(rmc, strlen(rmc), false, now);
+	for (int day = 0; day < 30; day++) {
+		position_nmea(rmc, strlen(rmc), true, now);
+		run(RADIO_POLL_MS);
+		CHECK(position_fix(&fx, now) == POSITION_SRC_GPS);
+		now += 86400000u;
+	}
+	run(RADIO_POLL_MS);
+	CHECK(position_fix(&fx, now) == POSITION_SRC_FIXED);
+	for (int day = 0; day < 30; day++) {
+		now += 86400000u;
+		run(RADIO_POLL_MS);
+	}
+	CHECK(!position_gps(&g, now));
+	CHECK(position_fix(&fx, now) == POSITION_SRC_FIXED);
+}
+
 // DMR destination: EP the default and stored values (a stored 5057 is kept as stored), BVA at the ends of the
 // 24-bit range (0 and above 16777215 load as the default), PBT random IDs survive store and reload
 static uint32_t dst_after_reload(uint32_t id)
@@ -1860,6 +1954,52 @@ static void feed(const int16_t *s)
 	run(RADIO_POLL_MS);
 }
 
+#if CONFIG_APRS_OWN
+// The APRS frequency without sound (sm00Z): the reception, the LED and the decoder go on, Monitor plays it, and another
+// frequency plays; the choice and a frequency of one's own outlive a restart
+static void test_rx_mute(void)
+{
+	fake_tap.caps = AUDIO_TAP_FM_RX;
+	memset(&pcm, 0, sizeof(pcm));
+	reset();
+	zone.count = 2;
+	zone.channels[1] = 2;
+	chan.rx_hz = chan.tx_hz = 145825000u;
+	settings_init();
+	radio_sm_init(&sm, now);
+	aprs_cfg_t c;
+	aprs_get_cfg(&c);
+	c.region = APRS_REGION_CUSTOM;
+	c.freq_hz = 145825000u;
+	aprs_set_cfg(&c, now);
+	run(200);
+	hw.noise_on_aprs = 20;		// a carrier on both channels
+	hw.noise_on_ch = 20;
+	run(300);
+	CHECK(sm.view.state == RS_RX && hw.speaker && aprs_rx_listening());
+	aprs_get_cfg(&c);
+	c.rx_mute = true;
+	aprs_set_cfg(&c, now);
+	run(200);
+	CHECK(sm.view.state == RS_RX && !hw.speaker && (sm.view.leds & RADIO_LED_GREEN) != 0 && aprs_rx_listening());
+	req(RREQ_MONITOR, 1);
+	run(100);
+	CHECK(hw.speaker);
+	req(RREQ_MONITOR, 0);
+	run(100);
+	CHECK(!hw.speaker);
+	req(RREQ_CH_STEP, 1);
+	run(300);
+	CHECK(sm.view.state == RS_RX && hw.speaker);
+	reload_settings();
+	run(200);
+	aprs_get_cfg(&c);
+	CHECK(c.rx_mute && c.region == APRS_REGION_CUSTOM && c.freq_hz == 145825000u);
+	hw.noise_on_aprs = hw.noise_on_ch = 120;
+	fake_tap.caps = 0;
+}
+#endif
+
 // FM receive audio on the PCM stream (AUDIO_TAP_FM_RX) into the demodulator: only on the APRS frequency, battery saving
 // held off while it listens (docs/spec/aprs.md 5.3)
 static void test_rx_stream(void)
@@ -2124,7 +2264,7 @@ static void timed_burst(const char *line, uint16_t flags)
 	brx.air_ms = now;
 	brx.s = audio;
 	brx.n = afsk_mod(&m, tones, e.nbits, 8000, audio, sizeof(audio) / sizeof(audio[0]));
-	CHECK(m.bit + 1u == e.nbits && brx.n > 8u * RADIO_SCAN_DUAL_MIN_DWELL_MS);
+	CHECK(m.bit == e.nbits && brx.n > 8u * RADIO_SCAN_DUAL_MIN_DWELL_MS);
 }
 
 static bool wait_rx_hz(uint32_t hz, uint32_t limit_ms)
@@ -2845,6 +2985,112 @@ static void test_fire_scan(void)
 }
 #endif
 
+#if CONFIG_FIRE_TONES
+// Quiet until paged (sm00Z): a carrier with other audio shows and stays silent, the monitor opens it, ENGINE 1's two
+// tones open it with the banner, and it shuts again: after its time and the call, or at the user's key. Without the
+// tone receiver, or on a channel not set to it, nothing is quiet
+static void page_air(double a, double b)
+{
+	static int16_t air[5u * 8000u];
+	double ph = 0;
+	for (uint32_t i = 0; i < sizeof air / sizeof air[0]; i++) {
+		ph += 2 * 3.14159265358979 * (i < 8000u ? a : b) / 8000.0;
+		air[i] = i < 32000u ? (int16_t)(6000 * sin(ph)) : 0;
+	}
+	brx.s = air;
+	brx.n = sizeof air / sizeof air[0];
+	brx.pos = 0;
+	run(5200);
+}
+
+static void fire_flags(uint8_t flags)
+{
+	uint8_t *t = flash_mem + FIRETONE_AREA + FIRETONE_HEADER_BYTES;
+	t[FIRETONE_ENTRY_BYTES + 3] = flags;	// channel 1's record
+	uint32_t crc = firetone_crc32(0, t, FIRETONE_ENTRY_BYTES + 10);
+	for (int i = 0; i < 4; i++) {
+		flash_mem[FIRETONE_AREA + 8 + i] = (uint8_t)(crc >> (8 * i));
+	}
+	cp_serial++;
+}
+
+static void test_quiet_until_paged(void)
+{
+	hal_afsk_t saved = fake_afsk;
+	fake_afsk.rx_rate_hz = 8000;
+	fake_afsk.rx_start = b_rx_start;
+	fake_afsk.rx_read = b_rx_read;
+	fake_afsk.rx_stop = b_rx_stop;
+	memset(&brx, 0, sizeof(brx));
+	reset();
+	fire_area();
+	fire_flags(FIRETONE_MUTE_TIMED);
+	zone.count = 2;
+	zone.channels[1] = 2;
+	radio_sm_init(&sm, now);
+	run(200);
+	CHECK(sm.view.fire.mute == RADIO_FIRE_WAITS && !hw.speaker);
+	hw.noise_on_ch = 30;
+	run(300);
+	CHECK(sm.view.state == RS_RX && !hw.speaker);
+	page_air(500.0, 800.0);			// another department's
+	CHECK(sm.view.fire.mute == RADIO_FIRE_WAITS && !hw.speaker);
+	req(RREQ_MONITOR, 1);
+	run(100);
+	CHECK(hw.speaker);
+	req(RREQ_MONITOR, 0);
+	run(300);
+	CHECK(!hw.speaker);
+	uint16_t seq = sm.view.fire.seq;
+	page_air(349.0, 600.9);
+	CHECK(sm.view.fire.seq == (uint16_t)(seq + 1) && sm.view.fire.mute == RADIO_FIRE_OPEN && hw.speaker);
+	run(40000);				// the call outlasts the time
+	CHECK(sm.view.fire.mute == RADIO_FIRE_OPEN && hw.speaker);
+	hw.noise_on_ch = 0;
+	run(300);
+	CHECK(sm.view.fire.mute == RADIO_FIRE_WAITS && !hw.speaker);
+
+	// Channel 2 listens for the same page and isn't quiet; back on channel 1 it waits again
+	hw.noise_on_ch = 30;
+	req(RREQ_ZONE_POS, 1);
+	run(300);
+	CHECK(sm.view.fire.mute == RADIO_FIRE_OFF && hw.speaker);
+	req(RREQ_ZONE_POS, 0);
+	run(300);
+	CHECK(sm.view.fire.mute == RADIO_FIRE_WAITS && !hw.speaker);
+
+	// Open until a key
+	fire_flags(FIRETONE_MUTE_LATCH);
+	run(100);
+	page_air(349.0, 600.9);
+	CHECK(sm.view.fire.mute == RADIO_FIRE_OPEN_KEY && hw.speaker);
+	hw.noise_on_ch = 0;
+	run(120000);
+	hw.noise_on_ch = 30;
+	run(300);
+	CHECK(hw.speaker);
+	req(RREQ_FIRE_RESET, 0);
+	run(100);
+	CHECK(sm.view.fire.mute == RADIO_FIRE_WAITS && !hw.speaker);
+
+	// The tone receiver can't start: heard as any channel, never silent for good
+	req(RREQ_ZONE_POS, 1);
+	run(100);
+	brx.refuse = 1000;
+	req(RREQ_ZONE_POS, 0);
+	sm.mdc_rx = false;
+	run(300);
+	CHECK(sm.view.fire.mute == RADIO_FIRE_OFF && hw.speaker);
+	brx.refuse = 0;
+	hw.noise_on_ch = 0;
+	memset(flash_mem, 0xFF, sizeof flash_mem);
+	cp_serial++;
+	run(200);
+	CHECK(sm.view.fire.mute == RADIO_FIRE_OFF);
+	fake_afsk = saved;
+}
+#endif
+
 #if CONFIG_CW && CONFIG_MDC1200
 // Morse at 20 words per minute from the time now: beeps on a steady carrier, a carrier keyed on and off, or both
 static void cw_air(const char *text, bool beeps, bool taps)
@@ -2935,10 +3181,273 @@ static void test_cw_beeps(void)
 }
 #endif
 
+#if CONFIG_DTMF_PAGES
+static void fire_area_seal(void)
+{
+	uint8_t *t = flash_mem + FIRETONE_AREA + FIRETONE_HEADER_BYTES;
+	uint32_t len = 3 * FIRETONE_ENTRY_BYTES + 7;
+	uint32_t crc = firetone_crc32(0, t, len);
+	uint8_t h[FIRETONE_HEADER_BYTES] = { 'F', 'T', 'N', '1', 3, 0, 1, 0, (uint8_t)crc, (uint8_t)(crc >> 8),
+		(uint8_t)(crc >> 16), (uint8_t)(crc >> 24), (uint8_t)len, (uint8_t)(len >> 8), 0, 0 };
+	memcpy(flash_mem + FIRETONE_AREA, h, sizeof h);
+}
+
+// N2UGS DTMF pages (mdc/firetone.h): channel 1 listens for a two-tone department and two DTMF pages whose codes share
+// a prefix ("1234", "123")
+static void fire_area_dtmf(void)
+{
+	memset(flash_mem, 0xFF, sizeof flash_mem);
+	uint8_t *t = flash_mem + FIRETONE_AREA + FIRETONE_HEADER_BYTES;
+	memset(t, 0, 3 * FIRETONE_ENTRY_BYTES);
+	t[0] = 3490 & 0xFF; t[1] = 3490 >> 8; t[2] = 6009 & 0xFF; t[3] = 6009 >> 8; t[4] = 10; t[5] = 30;
+	memcpy(t + 6, "ENGINE 1", 8);
+	uint8_t *d = t + FIRETONE_ENTRY_BYTES;
+	d[0] = 4; d[1] = 0xFF; d[2] = 0x21; d[3] = 0x43;	// "1234": a digit a nibble, the first low
+	memcpy(d + 6, "STATION 4", 9);
+	d += FIRETONE_ENTRY_BYTES;
+	d[0] = 3; d[1] = 0xFF; d[2] = 0x21; d[3] = 0x03;	// "123"
+	memcpy(d + 6, "STATION 3", 9);
+	const uint8_t recs[] = { 1, 0, 3, 0, 0, 1, 2 };		// channel 1: all three
+	memcpy(t + 3 * FIRETONE_ENTRY_BYTES, recs, sizeof recs);
+	fire_area_seal();
+}
+
+static int16_t dtmf_pcm[8000 * 4];
+
+// digits sent 100 ms on, 100 ms off; gap_ms more silence where the string has a space; then a second of silence (the
+// decoder ends a string 600 ms after its last digit)
+static void dtmf_feed(const char *digits, unsigned gap_ms)
+{
+	static const char keys[] = "123A456B789C*0#D";
+	static const double row[4] = { 697, 770, 852, 941 }, col[4] = { 1209, 1336, 1477, 1633 };
+	size_t at = 0;
+	memset(dtmf_pcm, 0, sizeof dtmf_pcm);
+	for (const char *c = digits; *c != '\0'; c++) {
+		if (*c == ' ') {
+			at += (size_t)gap_ms * 8u;
+			continue;
+		}
+		const char *k = strchr(keys, *c);
+		int i = (int)(k - keys);
+		for (size_t n = 0; n < 800 && at + n < sizeof dtmf_pcm / sizeof dtmf_pcm[0]; n++) {
+			double v = 5000.0 * sin(2.0 * M_PI * row[i / 4] * (double)n / 8000.0) +
+				   5000.0 * sin(2.0 * M_PI * col[i % 4] * (double)n / 8000.0);
+			dtmf_pcm[at + n] = (int16_t)v;
+		}
+		at += 1600;
+	}
+	brx.s = dtmf_pcm;
+	brx.n = sizeof dtmf_pcm / sizeof dtmf_pcm[0];
+	brx.pos = 0;
+}
+
+static int16_t page_pcm[8000 * 5];
+static void page_feed(void)
+{
+	// ENGINE 1 (fire_area): A 349.0 Hz for 1 s, B 600.9 Hz for 3 s, then a second of silence (the decoder's latch
+	// waits for the tone to end)
+	for (size_t i = 0; i < sizeof page_pcm / sizeof page_pcm[0]; i++) {
+		double f = i < 8000 ? 349.0 : 600.9;
+		page_pcm[i] = i < 32000 ? (int16_t)(8000.0 * sin(2.0 * M_PI * f * (double)i / 8000.0)) : 0;
+	}
+	brx.s = page_pcm;
+	brx.n = sizeof page_pcm / sizeof page_pcm[0];
+	brx.pos = 0;
+}
+
+static bool paged(uint16_t seq0)
+{
+	for (int i = 0; i < 300 && sm.view.fire.seq == seq0; i++) {
+		run(RADIO_POLL_MS);
+	}
+	return sm.view.fire.seq != seq0;
+}
+
+static void test_dtmf_page(void)
+{
+	hal_afsk_t saved = fake_afsk;
+	fake_afsk.rx_rate_hz = 8000;
+	fake_afsk.rx_start = b_rx_start;
+	fake_afsk.rx_read = b_rx_read;
+	fake_afsk.rx_stop = b_rx_stop;
+	memset(&brx, 0, sizeof(brx));
+	reset();
+	fire_area_dtmf();
+	cp_serial++;
+	radio_sm_init(&sm, now);
+	run(200);
+	CHECK(sm.fire_on && sm.fire_ch == 1 && firetone_has_dtmf(&sm.fire));
+	char code[FIRETONE_DTMF_MAX + 1];
+	firetone_dtmf_code(&sm.fire.e[1], code);
+	CHECK(strcmp(code, "1234") == 0);
+	firetone_dtmf_code(&sm.fire.e[0], code);
+	CHECK(code[0] == '\0');		// a two-tone department has no code
+
+	// A DTMF-only channel decodes for its pages: the code pages its department, with the fire page's banner
+	uint16_t seq = sm.view.fire.seq;
+	dtmf_feed("1234", 0);
+	hw.noise_on_ch = 30;
+	CHECK(paged(seq) && strcmp(sm.view.fire.name, "STATION 4") == 0 && sm.view.fire.channel == 1);
+	// The shorter code sharing the prefix pages its own department
+	seq = sm.view.fire.seq;
+	dtmf_feed("123", 0);
+	CHECK(paged(seq) && strcmp(sm.view.fire.name, "STATION 3") == 0);
+	// A wrong digit, a longer string and a string cut by a long pause page nothing
+	seq = sm.view.fire.seq;
+	dtmf_feed("1235", 0);
+	CHECK(!paged(seq));
+	dtmf_feed("12345", 0);
+	CHECK(!paged(seq));
+	dtmf_feed("12 34", 800);		// over 600 ms between digits: two strings, "12" and "34"
+	CHECK(!paged(seq));
+	// The two-tone department on the same channel still pages
+	page_feed();
+	CHECK(paged(seq) && strcmp(sm.view.fire.name, "ENGINE 1") == 0);
+
+	// Quiet until paged: the code opens the speaker, another one doesn't
+	flash_mem[FIRETONE_AREA + FIRETONE_HEADER_BYTES + 3 * FIRETONE_ENTRY_BYTES + 3] = FIRETONE_MUTE_LATCH;
+	fire_area_seal();
+	cp_serial++;
+	run(200);
+	CHECK(sm.view.fire.mute == RADIO_FIRE_WAITS);
+	seq = sm.view.fire.seq;
+	dtmf_feed("5678", 0);
+	CHECK(!paged(seq) && sm.view.fire.mute == RADIO_FIRE_WAITS);
+	dtmf_feed("1234", 0);
+	CHECK(paged(seq));
+	run(RADIO_POLL_MS);
+	CHECK(sm.view.fire.mute == RADIO_FIRE_OPEN_KEY);
+	// A new codeplug in the middle of a code: its first digits don't count with the ones after
+	seq = sm.view.fire.seq;
+	dtmf_feed("12", 0);
+	brx.n = 2 * 1600;		// no silence after them: the string isn't over
+	run(200);
+	dtmf_feed("34", 0);
+	CHECK(paged(seq));		// one code in two pieces
+	seq = sm.view.fire.seq;
+	dtmf_feed("12", 0);
+	brx.n = 2 * 1600;
+	run(200);
+	cp_serial++;
+	run(RADIO_POLL_MS * 2);
+	dtmf_feed("34", 0);
+	CHECK(!paged(seq));
+	hw.noise_on_ch = 0;
+	run(2000);
+	memset(flash_mem, 0xFF, sizeof flash_mem);
+	cp_serial++;
+	run(200);
+	fake_afsk = saved;
+}
+#endif
+
+#if CONFIG_TONE_LEARN
+static bool heard(learned_tone_t *t)
+{
+	for (int i = 0; i < 300; i++) {
+		run(RADIO_POLL_MS);
+		if (radio_learned_tone(t))
+			return true;
+	}
+	return false;
+}
+
+// Pager tones learned (docs/spec/paging.md 4), on FM: off at first; two tones and touch tones; not the departments the
+// channel has; one with a name is an alert on its channel only, and stops being one when it is forgotten
+static void test_tone_learn(void)
+{
+	hal_afsk_t saved = fake_afsk;
+	fake_afsk.rx_rate_hz = 8000;
+	fake_afsk.rx_start = b_rx_start;
+	fake_afsk.rx_read = b_rx_read;
+	fake_afsk.rx_stop = b_rx_stop;
+	memset(&brx, 0, sizeof brx);
+	memset(flash_mem, 0xFF, sizeof flash_mem);
+	reset();
+	chan.ani_opts = 0;		// no MDC-1200: nothing else listens
+	zone.count = 2;
+	zone.channels[1] = 2;
+	cp_serial++;
+	radio_sm_init(&sm, now);
+	run(200);
+	learned_tone_t t;
+	hw.noise_on_ch = 30;
+	CHECK(!sm.fire_on && !sm.mdc_rx);
+	page_feed();
+	CHECK(!heard(&t) && !sm.mdc_rx);
+	brx.n = 0;			// that one is over
+	radio_tone_learn(true);
+	run(200);
+	CHECK(sm.mdc_rx && !sm.fire_on && sm.view.fire.mute == RADIO_FIRE_OFF);
+	page_feed();
+	CHECK(heard(&t) && abs(t.a_dhz - 3490) < 20 && abs(t.b_dhz - 6009) < 20 && t.channel == 1 && t.flags == 0 && t.group == 0 &&
+	      t.a_ds >= 8 && t.a_ds <= 11 && t.b_ds >= 27);
+	CHECK(learned_tone_heard(&t) == LEARN_NEW && !radio_learned_tone(&t));
+	uint16_t seq = sm.view.fire.seq;
+	page_feed();			// not named: heard, no alert
+	CHECK(heard(&t) && learned_tone_heard(&t) == LEARN_KNOWN && sm.view.fire.seq == seq);
+	dtmf_feed("5678", 0);
+	learned_tone_t d;
+	CHECK(heard(&d));
+	CHECK(d.a_dhz == 0xFF04 && d.b_dhz == 0x8765 && d.channel == 1);
+	CHECK(learned_tone_heard(&d) == LEARN_NEW && learned_tones_count() == 2 && sm.view.fire.seq == seq);
+	dtmf_feed("7", 0);
+	CHECK(!radio_learned_tone(&d) && !heard(&d));
+	// Named: an alert, touch tones too, with learning off as well
+	CHECK(learned_tone(1, &d) && learned_tone_name(&t, "Cedar") && learned_tone_name(&d, "Harbor"));
+	run(200);
+	CHECK(sm.fire_on && sm.fire.count == 2);
+	page_feed();
+	CHECK(paged(seq) && strcmp(sm.view.fire.name, "Cedar") == 0 && sm.view.fire.channel == 1);
+	CHECK(heard(&t));		// and counted
+	radio_tone_learn(false);
+	seq = sm.view.fire.seq;
+	dtmf_feed("5678", 0);
+	CHECK(paged(seq) && strcmp(sm.view.fire.name, "Harbor") == 0 && !heard(&d));
+	// Another channel, and the VFO, don't listen for them
+	CHECK(learned_tone(0, &t));
+	t.channel = 2;
+	req(RREQ_ZONE_POS, 1);
+	run(300);
+	CHECK(sm.view.channel_number == 2 && !sm.fire_on);
+	req(RREQ_ZONE_POS, 0);
+	run(300);
+	CHECK(sm.fire_on);
+	// The table's own departments aren't learned; the learned ones come after them
+	fire_area_dtmf();
+	cp_serial++;
+	radio_tone_learn(true);
+	run(200);
+	CHECK(sm.fire_on && sm.fire.count == 5);
+	while (radio_learned_tone(&t))
+		;
+	seq = sm.view.fire.seq;
+	page_feed();
+	CHECK(paged(seq) && strcmp(sm.view.fire.name, "ENGINE 1") == 0 && !heard(&t));
+	seq = sm.view.fire.seq;
+	dtmf_feed("1234", 0);
+	CHECK(paged(seq) && strcmp(sm.view.fire.name, "STATION 4") == 0 && !heard(&t));
+	// Forgotten: no alert any more
+	memset(flash_mem, 0xFF, sizeof flash_mem);
+	cp_serial++;
+	while (learned_tones_count() != 0)
+		CHECK(learned_tone(0, &t) && learned_tone_forget(&t));
+	run(200);
+	CHECK(!sm.fire_on && sm.mdc_rx);
+	radio_tone_learn(false);
+	run(200);
+	CHECK(!sm.mdc_rx);
+	hw.noise_on_ch = 0;
+	run(2000);
+	fake_afsk = saved;
+}
+#endif
+
 int main(void)
 {
 #if CONFIG_FIRE_TONES
 	test_fire_scan();
+	test_quiet_until_paged();
 #endif
 #if CONFIG_MDC1200
 	test_mdc_ptt_id();
@@ -2981,6 +3490,8 @@ int main(void)
 	test_dmr_position();
 	test_gps_setting();
 	test_gps_status();
+	test_stale_fix_uptime();
+	test_unread_fix_uptime();
 	test_cfg_store();
 	test_dmr_dst();
 	test_codeplug_path();
@@ -2990,6 +3501,9 @@ int main(void)
 #if CONFIG_APRS_RX
 	test_stations_digi_igate();
 	test_rx_release_on_retune();
+#if CONFIG_APRS_OWN
+	test_rx_mute();
+#endif
 	test_rx_stream();
 	test_rx_board_only();
 #if CONFIG_DUAL_WATCH
@@ -2998,6 +3512,12 @@ int main(void)
 #endif
 	test_station_lookup();
 	test_station_range();
+#endif
+#if CONFIG_DTMF_PAGES
+	test_dtmf_page();
+#if CONFIG_TONE_LEARN
+	test_tone_learn();
+#endif
 #endif
 	printf("# aprsRadioTest: %d checks, %s\n", checks, failures ? "FAILED" : "PASSED");
 	return failures ? 1 : 0;

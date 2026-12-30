@@ -9,6 +9,7 @@
 #include "radio/radio.h"
 #include "radio/radio_sm.h"	// radio_sm_scan_list_of
 #include "radio/beep.h"
+#include "radio/alert_sound.h"
 #include "radio/vibe.h"
 #include "radio/mic_gain.h"
 #include "radio/voice_audio.h"
@@ -16,6 +17,8 @@
 #include "radio/radio_cwid.h"
 #include "radio/radio_bcast.h"
 #include "codeplug/codeplug_modes.h"	// channel kinds: a trunked one is never watched
+#include "codeplug/scan_sets.h"
+#include "ui_nav.h"
 #include "codeplug/codeplug_kv.h"	// the strip's scan list name (ui_svc_scan_list_name)
 #include "input/input.h"
 #include "settings/settings.h"
@@ -35,6 +38,9 @@
 #endif
 #if CONFIG_M17
 #include "radio/radio_m17.h"
+#endif
+#if CONFIG_YSF
+#include "radio/radio_ysf.h"
 #endif
 #if CONFIG_P25
 #include "radio/radio_p25.h"
@@ -82,7 +88,7 @@ static void rs_send(const radio_settings_t *was)
 // FM monitor latch: the squelch held open until off (a press of the MONITOR key ends it too)
 bool ui_svc_monitor(bool on)
 {
-	radio_req_monitor(on);
+	radio_req_monitor_latch(on);
 	return true;
 }
 #endif
@@ -264,7 +270,7 @@ bool ui_svc_mode(uint8_t mode)
 {
 	if (mode != RADIO_MODE_FM && mode != RADIO_MODE_DMR && !(mode == RADIO_MODE_P25 && CONFIG_P25) &&
 	    !(mode == RADIO_MODE_NXDN && CONFIG_NXDN) &&
-	    !(mode == RADIO_MODE_M17 && CONFIG_M17) && !(mode == RADIO_MODE_DSTAR && CONFIG_DSTAR)) {
+	    !(mode == RADIO_MODE_M17 && CONFIG_M17) && !(mode == RADIO_MODE_YSF && CONFIG_YSF) && !(mode == RADIO_MODE_DSTAR && CONFIG_DSTAR)) {
 		return false;
 	}
 	radio_req_mode(mode);
@@ -362,6 +368,9 @@ uint32_t ui_svc_feat_radio(void)
 #if CONFIG_DSTAR
 	       (radio_dstar_fits() ? UI_FEAT_DSTAR : 0) |
 #endif
+#if CONFIG_YSF
+	       (radio_ysf_fits() ? UI_FEAT_YSF : 0) |
+#endif
 	       0;
 }
 
@@ -411,6 +420,12 @@ bool ui_svc_scan_skip(void)
 // N2UGS: the scan list a zone scan from this channel uses (radio_sm_scan_list_of); 0: the zone's channels
 uint8_t ui_svc_scan_list_for(uint16_t channel)
 {
+#if CONFIG_SCAN_ZONES
+	uint32_t h;
+	if (scan_set_zones(scan_set_used(), &h, 1) != 0) {
+		return SCAN_LIST_SET;
+	}
+#endif
 	return radio_sm_scan_list_of(channel);
 }
 
@@ -425,6 +440,12 @@ const char *ui_svc_scan_list_name(uint8_t list)
 		read_list = 0;
 		return "";
 	}
+#if CONFIG_SCAN_ZONES
+	if (list == SCAN_LIST_SET && list != read_list) {	// sm00Z: a set of zones, by its name
+		ui_scan_set_title(scan_set_used(), name, sizeof name);
+		read_list = list;
+	}
+#endif
 	if (list != read_list) {
 		uint8_t b[CODEPLUG_SCANLIST_HDR + CODEPLUG_NAME_LEN];
 		name[0] = '\0';
@@ -456,7 +477,6 @@ bool ui_svc_dual(const ui_dual_ref_t ref[2], uint8_t sel)
 		return true;
 	}
 	static zone_t z;	// static: not on the UI task's stack
-	static channel_t ch;
 	radio_dual_ref_t r[2];
 	for (uint8_t i = 0; i < 2; i++) {
 		r[i] = (radio_dual_ref_t){ ref[i].vfo, ref[i].vfo ? 0 : ref[i].zone,
@@ -465,8 +485,8 @@ bool ui_svc_dual(const ui_dual_ref_t ref[2], uint8_t sel)
 			if (!(CONFIG_VFO_FM || CONFIG_VFO_DMR))
 				return false;
 		} else if (r[i].pos >= CODEPLUG_ZONE_MAX || !codeplug_zone(r[i].zone, &z) || r[i].pos >= z.count ||
-			   !codeplug_channel(z.channels[r[i].pos], &ch) || ch.kind == CODEPLUG_KIND_P25_TRUNK) {
-			return false;	// a trunked channel follows its system: not one to watch
+			   !radio_dual_takes(z.channels[r[i].pos])) {
+			return false;	// a trunked channel, say, follows its system: not one to watch
 		}
 	}
 	if (sel > 1 || (r[0].vfo == r[1].vfo && r[0].zone == r[1].zone && r[0].pos == r[1].pos))
@@ -485,6 +505,8 @@ bool ui_svc_dual_get(ui_dual_ref_t ref[2], uint8_t *sel)
 		ref[i] = (ui_dual_ref_t){ r[i].vfo, r[i].zone, r[i].pos };
 	return true;
 }
+
+bool ui_svc_dual_takes(uint16_t number) { return radio_dual_takes(number); }
 
 // Two with a second receiver (board.rx2: the radio core gives it the channel not selected), else one: dual watch
 // alternates
@@ -658,6 +680,11 @@ void ui_svc_apply(uint8_t id, int32_t value)
 	case UI_SET_SCAN_DELAY_MS:
 		rs.scan_delay_ms = v16;
 		break;
+#if CONFIG_FIRE_TONES
+	case UI_SET_FIRE_QUIET:
+		radio_fire_quiet(value != 0);
+		return;
+#endif
 	case UI_SET_VFO_STEP:		// 10 Hz units; 833 is the exact 8.33 kHz grid
 		radio_req_vfo_step_size(value == 833 ? 8333u : value > 0 && value <= 100000 ? (uint32_t)value * 10u : 0u);
 		return;
@@ -695,6 +722,16 @@ void ui_svc_apply(uint8_t id, int32_t value)
 	case UI_SET_TONE_VOLUME:		// 0..10
 		rs.beep_level = (uint8_t)(v16 > 10 ? 100 : v16 * 10u);
 		break;
+#if CONFIG_KEY_SOUND
+	case UI_SET_KEY_SOUND:
+	case UI_SET_KEY_PITCH:
+	case UI_SET_KEY_VOLUME: {
+		uint8_t k = rs.key_sound, v = (uint8_t)(v16 > 10 ? 10 : v16), c = v > 2 ? 0 : v;
+		rs.key_sound = RADIO_KEY_BYTE(id == UI_SET_KEY_SOUND ? c : RADIO_KEY_SOUND(k),
+			id == UI_SET_KEY_PITCH ? c : RADIO_KEY_PITCH(k), id == UI_SET_KEY_VOLUME ? v : RADIO_KEY_VOLUME(k));
+		break;
+	}
+#endif
 	case UI_SET_TOT_S:
 		rs.tot_s = v16;
 		break;
@@ -772,21 +809,27 @@ void ui_svc_apply(uint8_t id, int32_t value)
 	rs_send(&was);
 }
 
+void ui_svc_vfo_auto(bool on) { radio_req_vfo_auto(on); }	// scanner fork
 #if CONFIG_P25_TRUNK
 #include "radio/radio_p25.h"
 // Scanner fork: the follower's view as the radio task last copied it (Diagnostics)
-bool ui_svc_p25_trunk_view(p25_follow_view_t *out)
+const p25_follow_view_t *ui_svc_p25_trunk_view(void)
 {
 	static radio_p25_trunk_view_t tv;	// not on the UI task's stack
 	radio_p25_trunk_view(&tv);
-	if (!tv.on)
-		return false;
-	*out = tv.v;
-	return true;
+	return tv.on ? &tv.v : NULL;
 }
 void ui_svc_p25_lockout(uint16_t tg) { radio_req_p25_lockout(tg); }
 void ui_svc_p25_all(bool on) { radio_req_p25_all(on); }	// sm00Z
-void ui_svc_vfo_auto(bool on) { radio_req_vfo_auto(on); }	// scanner fork
 bool ui_svc_p25_locked_out(uint16_t tg) { return radio_p25_locked_out(tg); }
 void ui_svc_p25_own_sites(bool on) { radio_p25_own_sites(on); }
+#endif
+
+#if UI_ALERT_SCREENS
+// The repeated sound of an alert still on the screen. Without sounds of their own (CONFIG_ALERTS) only an emergency has the
+// emergency's
+void ui_svc_alert_again(uint8_t kind)
+{
+	radio_req_beep(CONFIG_ALERTS ? ALERT_REQ_KIND(kind) : kind == ALERT_SND_EMERGENCY ? BEEP_EMERGENCY : BEEP_MESSAGE);
+}
 #endif

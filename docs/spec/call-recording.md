@@ -30,7 +30,7 @@ The area is up to two ranges of whole 4 KB sectors, 9 MB from the first to the l
 
 | Offset | Size | Field |
 |---|---|---|
-| 0 | 1 | 0xC5 |
+| 0 | 1 | 0xC5; 0xC6 in the space of FM and AM calls (4) |
 | 1 | 1 | 1 P25 full-rate frames, 2 half-rate frames, 3 the end of a call |
 | 2 | 1 | frames in the page |
 | 3 | 1 | check of the header's other 11 bytes |
@@ -71,6 +71,20 @@ From the end of the ID database (never below its second area) to `record_end` of
 holds one: two ranges then, before the map and after it. It is worked out at the start and again when a computer has written the
 flash. Nothing is recorded while a computer writes.
 
+**FM and AM** (`CONFIG_FM_RECORD`) have a part of their own, the last sectors of the area, so neither kind makes room for the
+other. Each part is a ring by itself: its own laps, erased sectors, locks and priority rounds. The calls' numbers go on through both, and
+a list shows them in one order.
+
+| Setting **Space for FM/AM** | The parts |
+|---|---|
+| 0 % (as it comes) | none: FM and AM aren't recorded |
+| 5 to 95 % | that share of the sectors, never fewer than 16 for either |
+| 100 % | all of it: P25 and DMR calls aren't recorded |
+
+- A new share is used when the setting has rested for 3 s. The sectors that change sides lose what they held, locked calls too;
+  the rest stays.
+- Item 49 of key 0x8101 sets it from the editor.
+
 ## 5. What is recorded
 
 | Setting **Record calls** | Recorded |
@@ -85,6 +99,20 @@ flash. Nothing is recorded while a computer writes.
   2 s, and the call is marked as having a gap.
 - The queue holds 4,800 bytes, 8 s of P25. Voice that finds it full is counted as lost. What is heard never waits for it.
 - Encrypted calls are neither recorded nor logged.
+
+**FM and AM channels** (`CONFIG_FM_RECORD`, experimental). A channel is recorded when it is marked: bits 4-7 of byte 0x2C of its
+record are 2 ([open-firmware-cps.md](open-firmware-cps.md)). All, Priority only and Manual are about talk groups: a marked channel is
+recorded with each of them, and with Off not.
+
+- A recording lasts while the squelch is open (with the channel's tone, when it has one). It goes on when the squelch opens again
+  within 1 s, without the pause, and a new one begins after 5 minutes.
+- The sound comes the way the tone decoders' does (`hal_afsk_t.rx_read`), and P25's open encoder (`core/mbe/imbe_enc.c`) makes full-rate
+  frames of it in the memory P25's voice path has while P25 runs. Music and tones suffer; speech is understood.
+- What is heard is recorded, a channel quiet until paged too. Signals passed by a moving scan and the VFO aren't.
+- A recording has the flags 0x10 (FM or AM) and 0x20 (AM), called ID 0, and the frequency in Hz as the caller. It isn't in the
+  call log.
+- While a recording plays on an FM or AM channel, its memory is the player's. A call that comes in stops the playing and is
+  recorded.
 
 **Manual.** A talk group is chosen when a contact with its ID has bit 0 of byte 30 set (codeplug-store.md 4.4; settings key 0x8104
 in the open-firmware layout). The contact counts when it is of the call's mode or of any mode, whatever trunked system it names.
@@ -104,7 +132,7 @@ built-in decoder; DMR needs the voice codec.
 
 ## 7. The call log
 
-A ring of 32-byte entries in the flash map's `history` area. Entry number n, from 1, is always in slot (n - 1) of the ring.
+A ring of 32-byte entries in the flash map's `history` area (`core/storage/evring.c`, shared with [alerts.md](alerts.md)). Entry number n, from 1, is always in slot (n - 1) of the ring.
 
 | Offset | Size | Field |
 |---|---|---|
@@ -132,7 +160,7 @@ Requests of the fast codeplug protocol ([cps-fast.md](cps-fast.md)), little endi
 Reading them needs what reading the codeplug needs (the startup PIN), SET what writing it needs.
 
 A call's 24 bytes are the end page's from offset 16: time (4), called ID (4), caller (4), channel (2), frames (2), codec, flags,
-priority, RFSS, site, system, offset from UTC, 0 (1 each). Flags: 1 called ID is a unit's, 2 emergency, 4 has a gap, 8 locked. A
+priority, RFSS, site, system, offset from UTC, 0 (1 each). Flags: 1 called ID is a unit's, 2 emergency, 4 has a gap, 8 locked, 16 FM or AM, 32 AM. A
 reference is 20 bytes, given back as it came.
 
 | Op | Request | Answer |
@@ -142,7 +170,8 @@ reference is 20 bytes, given back as it came.
 | 34 READ | reference, codec (1), first frame (2) | first frame (2), count (1), frames of 11 or 7 bytes. Count 0: the end, or overwritten |
 | 35 LOG | entry (4, 0: the newest), count (1) | count, then the entry's number (4) and a call each, back in time |
 | 36 PCM | 0, reference, call: start. 1: next. 2: stop | state (0 idle, 1 decoding, 2 done), why it stopped, blocks (1), blocks of 84 bytes |
-| 37 SET | 0 unlock, 1 lock, 2 delete, then the reference. 3: clear the log | |
+| 37 SET | 0 unlock, 1 lock, 2 delete, then the reference. 3: clear the log. 4: clear the debugging log | |
+| 38 TRACE | entry (4, 0: the newest), count (1) | count, then the entry's number (4) and its 24 bytes ([debug-log.md](debug-log.md)) each, back in time. Only with `TRACE_LOG` in the features |
 
 PCM decodes a DMR call with the radio's codec, at the speed it was spoken and unheard on the speaker. A block is 160 samples at
 8 kHz in IMA ADPCM: first value (2), index (1), 0, 80 bytes, low nibble first. A computer that is slow is waited for. Without a
@@ -155,6 +184,8 @@ A radio with this lists `CALL_RECORD` in its features.
 | Test | Covers |
 |---|---|
 | `callrecTest`, `callhistTest` | the two stores: power cuts, rounds, locks, worn sectors |
+| `callrecTestFm` | both again with two parts: every share, a share that changes, power cuts, a full list's flash reads |
+| `radioCoreTestP25Page` | FM and AM channels recorded and played (`test_fm_record`) |
 | `radioCoreTestRec` | recording, playing and the computer's requests with the voice paths |
 | `uiFlowTestScanner` | the screens |
 | `cpsSimCalls`, `imbeDump` | the web editor's code against this: `tools/check_calls.mjs` in its repository |

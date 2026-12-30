@@ -23,7 +23,7 @@ static void set_bit(uint8_t *bytes, unsigned at, uint8_t value)
 	bytes[at / 8] |= value << (at % 8);
 }
 
-static uint16_t header_fcs(const uint8_t *bytes)
+uint16_t dstar_header_fcs(const uint8_t *bytes)
 {
 	uint16_t fcs = 0xFFFF;
 	for (unsigned i = 0; i < DSTAR_HEADER_BYTES; ++i) {
@@ -62,7 +62,7 @@ static void scramble(uint8_t air[DSTAR_HEADER_AIR_BYTES])
 void dstar_header_pack(const dstar_header_t *header, uint8_t raw[DSTAR_HEADER_WITH_FCS])
 {
 	memcpy(raw, header, DSTAR_HEADER_BYTES);
-	uint16_t fcs = header_fcs(raw);
+	uint16_t fcs = dstar_header_fcs(raw);
 	raw[DSTAR_HEADER_BYTES] = (uint8_t)fcs;
 	raw[DSTAR_HEADER_BYTES + 1] = (uint8_t)(fcs >> 8);
 }
@@ -146,7 +146,7 @@ bool dstar_header_decode(const uint8_t air[DSTAR_HEADER_AIR_BYTES], dstar_header
 		state = (state >> 1) | (((survivors[i] >> state) & 1u) << 1);
 	}
 	uint16_t fcs = raw[DSTAR_HEADER_BYTES] | ((uint16_t)raw[DSTAR_HEADER_BYTES + 1] << 8);
-	if (header_fcs(raw) != fcs)
+	if (dstar_header_fcs(raw) != fcs)
 		return false;
 	memcpy(header, raw, DSTAR_HEADER_BYTES);
 	return true;

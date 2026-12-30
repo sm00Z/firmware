@@ -26,9 +26,16 @@ static bool wanted(const p25_engine_t *e, const p25_call_t *c)
 		return true;
 	if (c->have_lc && c->lc.lcf == P25_LCF_UNIT)
 		return c->lc.dst == e->cfg.unit_id;
-	// Before the link control is in, the header's talk group decides; a late entry waits for its first LDU1
-	if (!c->have_lc && c->late)
+	// Before the link control is in, the header's talk group decides; a late entry waits for its first LDU1.
+	// sm00Z: on a trunked voice channel the grant said whose call it is: one joined at its LDU2 plays from there, once
+	// that says it is clear (rx_fields), or a short call would end unheard
+	if (!c->have_lc && c->late) {
+#if CONFIG_P25_TRUNK
+		return e->cfg.trunk && c->have_alg;
+#else
 		return false;
+#endif
+	}
 #if CONFIG_P25_TRUNK
 	if (c->have_lc && c->lc.regroup_enc)
 		return false;	// sm00Z (RadioFoundry d290b8a5): a protected supergroup call

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 The sm00Z Authors -->
 
-# 10. GPS, clock, APRS and the map
+# 10. GPS, APRS, boats and aircraft
 
 ## Position
 
@@ -36,8 +36,9 @@ APRS is a network on which stations send their position, weather or short notes.
 | Key | Row | Does |
 |---|---|---|
 | **1** | Stations heard | The last 12, with distance, speed and course |
-| **2** | Frequency | Your region. North America is 144.39 MHz |
-| **3** | KISS on USB | Passes heard packets to a program on a computer |
+| **2** | Frequency | Your region. North America is 144.39 MHz. Hold **OK** to type one of your own, such as 145.825 for satellites |
+| **3** | Mute APRS sound | The speaker stays silent on that frequency. Packets are still read |
+| **4** | KISS on USB | Passes heard packets to a program on a computer |
 
 ## APRS Map
 
@@ -61,3 +62,37 @@ The red dot is you. The streets come from a map that you build in the CPS ([chap
 ## Weather balloons
 
 An FM channel between 400.15 and 406 MHz can show the data of RS41 weather balloons: **Tools > APRS**, hold **OK** on **Stations heard**, **Weather sonde**.
+
+## Boats
+
+*Experimental. Not for navigation: the list is incomplete and can be old.*
+
+Ships and many small boats send their position by radio (AIS). **Tools > Boats** tunes to the two marine channels, 161.975 and 162.025 MHz, and lists the last 24. Your own channel comes back when you leave.
+
+![Boats](img/radio-boats.webp)
+
+![The radar](img/radio-boats-radar.webp)
+
+| Key | Does |
+|---|---|
+| **OK** | Everything known about one boat |
+| **1** | The radar: you in the middle, the boats around you. A line shows where one is heading |
+| **#** twice | Clears the list |
+
+The distance and direction need your position from GPS. The list stays for 12 hours, also while the radio is off.
+
+## Aircraft
+
+*Experimental.*
+
+**Tools > Aircraft** lists short text messages between aircraft and the ground (ACARS), such as positions, gates and times. It isn't a map of aircraft.
+
+![Aircraft](img/radio-planes.webp)
+
+| Key | Does |
+|---|---|
+| **1** | The next of the 9 channels. 131.550 MHz is the first. It is remembered |
+| **OK** | The whole message |
+| **#** twice | Clears the list |
+
+Much of today's traffic uses other systems that this radio can't receive, so it can stay quiet for a long time.

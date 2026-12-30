@@ -2,6 +2,7 @@
 // Copyright (c) 2026 The RadioFoundry Authors
 // DMR voice link control: full LC, RS(12,9), embedded LC, CRC-CCITT, talker alias, GPS Info (see dmr_lc.h)
 #include <string.h>
+#include "config.h"
 #include "dmr/call/dmr_lc.h"
 #include "dmr/fec/dmrFec.h"
 
@@ -35,6 +36,14 @@ bool dmr_lc_is_voice(const uint8_t lc[DMR_LC_BYTES])
 	uint8_t flco = lc[0] & 0x3F;
 
 	return flco == DMR_FLCO_GROUP_VOICE || flco == DMR_FLCO_UNIT_VOICE;
+}
+
+void dmr_lc_standard(uint8_t lc[DMR_LC_BYTES])
+{
+	if (CONFIG_DMR_CAPPLUS && (lc[0] & 0x3F) == DMR_FLCO_TA_HEADER && lc[1] == 0x10) {	// a talker alias header has FID 0
+		lc[0] = DMR_FLCO_GROUP_VOICE;
+		lc[3] = lc[4] = lc[6] = 0;
+	}
 }
 
 // --- GF(256), primitive polynomial x^8 + x^4 + x^3 + x^2 + 1 ---
@@ -151,6 +160,28 @@ uint16_t dmr_crc_ccitt(const uint8_t *buf, uint8_t len)
 			crc = (crc & 0x8000) ? (uint16_t)((crc << 1) ^ 0x1021) : (uint16_t)(crc << 1);
 	}
 	return (uint16_t)~crc;
+}
+
+// The hash is h x 31 + octet: 31 is odd, so two messages that differ in one octet never hash the same. One that hashes
+// to 0 matches an empty entry, as likely as any other collision
+bool rx_seen(rx_seen_t *s, const uint8_t *d, uint8_t n)
+{
+	uint16_t h = 1;
+
+	while (n--)
+		h = (uint16_t)(h * 31u + *d++);
+	// Every entry ahead of it moves back one, up to where it was or the end
+	uint16_t next = h;
+
+	for (uint8_t i = 0; i < RX_SEEN_N; i++) {
+		uint16_t was = s->h[i];
+
+		s->h[i] = next;
+		if (was == h)
+			return true;
+		next = was;
+	}
+	return false;
 }
 
 void dmr_crc16_append(uint8_t buf[12], uint16_t mask)

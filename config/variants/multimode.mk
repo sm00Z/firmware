@@ -4,4 +4,5 @@
 ## summary: FM, DMR, P25 and NXDN
 
 CONFIG_DSTAR ?= n
+CONFIG_YSF ?= n
 CONFIG_M17 ?= n

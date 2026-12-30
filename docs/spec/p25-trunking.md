@@ -22,7 +22,7 @@ State:
 | Inbound requests and their answers (2.1) | yes | yes | the three requests decoded off air by `p25tool.py`; the bench's answers taken |
 | Registration, affiliation, voice request, transmit on the grant, return (5) | yes | yes (`radioCoreTestP25T`, a fake site) | `test_p25_trunk_tx` |
 | Bench control channel and inbound decode (`tools/bench/p25tool.py`, 8) | yes | `p25tool.py selftest` | yes |
-| Unit to unit calls out, emergency, deregistration, location registration, acknowledgements, roaming by signal level, TDMA (Phase 2) voice channels, multi-block message bodies | no | | |
+| Unit to unit calls out, emergency, deregistration, location registration, acknowledgements, roaming by signal level, multi-block message bodies | no | | |
 
 The radio runs are against a control channel `p25tool.py` writes from the same descriptions as the firmware, so they
 check the radio's timing, retunes and transmissions, not the layouts: no live system has been heard or answered.
@@ -150,8 +150,8 @@ one lock).
 | State | What it does | Leaves |
 |---|---|---|
 | HUNT | tunes the control channel candidates in turn: the programmed ones (`cfg.cc`, first the primary), then the ones learned off air (adjacent sites, secondary channels of this system), from the last one that answered | a candidate decodes and is the system: CONTROL |
-| CONTROL | reads every block; learns identifiers and control channels; follows grants it wants | a grant followed: VOICE. Nothing decoded for 3 s (`P25_FOLLOW_CC_LOST_MS`: a short fade doesn't start a hunt), or the network status names another system: HUNT |
-| VOICE | the conventional call layer plays the call | a terminator after a decoded header or voice unit (or on a look), a TDULC whose link control names the granted group and talker, no voice for 1 s, the longest call, another call on the channel, an encrypted call skipped: CONTROL |
+| CONTROL | reads every block; learns identifiers and control channels; follows grants it wants | a grant followed: VOICE. Nothing decoded for 3 s (`P25_FOLLOW_CC_LOST_MS`: a short fade doesn't start a hunt, which could end on a neighbor site: with one in range and fades of 1.5 to 4 s, 37 of 86 calls were missed with 1 s, 23 with 2 s, 9 with 3 s; the radio task reads the clock inside the follower's guard, so a block can't be newer than it), or the network status names another system: HUNT |
+| VOICE | the conventional call layer plays the call | the call's end (below), no voice for 1 s, the longest call, another call on the channel, an encrypted call skipped: CONTROL |
 
 Hunting:
 
@@ -199,10 +199,11 @@ to or from `unit_id`, unless `P25_FOLLOW_NO_UNIT`):
 |---|---|
 | Service options say protected, and `P25_FOLLOW_SKIP_ENC` | not followed (view: refused ENC). Its repeated grants and its updates are skipped while they keep coming (1.5 s apart at most) |
 | Its identifier unknown | not followed (view: refused NO_IDEN); followed once the identifier arrives |
-| A TDMA identifier other than single-slot full rate | not followed (view: refused TDMA): the voice path plays Phase 1 only |
-| A group grant whose source is our own unit | not followed: not a call to listen to. As the answer to our voice request it is taken by the transmit side (5) |
-| A call left on its terminator | its updates are not followed for 1.5 s; a new grant is |
-| `hold_ms` after a followed group call | only that group is followed |
+| Its frequency outside the receiver's bands | not followed (view: refused NO_TUNE), the control channel is not left |
+| A TDMA identifier other than single-slot full rate | with `CONFIG_P25_PHASE2` on a radio that receives it, followed on its slot ([p25-phase2.md](p25-phase2.md) 7.2); else not followed (view: refused TDMA) |
+| A group grant whose source is our own unit, with `P25_FOLLOW_TX` | not followed: not a call to listen to. Without it the radio has no calls of its own, and an ID like its own is another radio's: followed (sm00Z). As the answer to our voice request it is taken by the transmit side (5) |
+| A unit call, or a call followed under `P25_FOLLOW_ALL_GROUPS` with `hold_ms` 0, left on its terminator | its updates get one look for voice at once, then one every 300 ms, from 2.5 s after its last voice one every 1.5 s; a new grant is followed |
+| `hold_ms` after a followed group call's last voice (after a fade, from the return to the control channel) | only that group is followed |
 | Otherwise | `tune(hz, GROUP or UNIT, group or target)`, state VOICE |
 
 sm00Z (from RadioFoundry d290b8a5, receive only): patches and simulselects (TIA-102.AABH). The follower keeps up to
@@ -216,6 +217,7 @@ again at every use):
 | MFID A4 opcode 0x30, delete | ends it, if the sequence number matches (and the group named is its member) |
 | MFID 90 opcode 0, supergroup add (three member slots) | kept for its first Priority 1 member |
 | MFID 90 opcode 1, delete naming its member or the supergroup | ends it |
+| The standard group grant as a packet with both channels (AMBTC, opcode 0, one data block: reserved 16, channel (T) 16, channel (R) 16, group 16; the service options in the header's octet 8, the source in 3-5) | followed as the one-block grant (sm00Z; the layout as SDRTrunk, OP25 and trunk-recorder read it) |
 | MFID 90 opcode 2 and 3, the supergroup's grant and update (standard grant layouts); the AMBTC explicit grant (opcode 2, its outbound channel) | followed as a grant of the supergroup |
 | A standard grant of a kept supergroup | followed |
 | A standard grant of its member | ends a patch (not a simulselect) and is followed as usual |
@@ -235,8 +237,33 @@ it back (the channel was given to another call; sm00Z: its repeated grants are t
 `P25_FOLLOW_SKIP_ENC`, sends it back and skips that call's grants and updates as above. The engine never plays
 encrypted voice in any case.
 
-Timers (`p25_follow.h`): dwell 600 ms, identity 4 s, control channel lost 1 s, backoff 2 s to 30 s, rejoin 1.5 s,
-voice lost 1 s (`cfg.voice_lost_ms`), longest call 120 s (`cfg.call_max_ms`).
+A terminator ends an over, not the call. A site keeps a group's channel for the reply and sends terminators (Phase 2:
+MAC_END_PTT, MAC_HANGTIME) while it does, and it can send them ahead of a call's first voice too:
+
+| On the voice channel | Result |
+|---|---|
+| A terminator before any voice, on every kind of channel | stay while they come, for up to 2.5 s after the grant, then 1 s more for voice |
+| A terminator after voice, one group or a list followed | stay while they come, for as long as **Wait for reply** says (below) or `hold_ms` if that is longer. With `P25_FOLLOW_ALL_GROUPS`, up to `hold_ms`: the other groups wait that long anyway. A reply is heard from its start, and the longest call counts from it |
+| Terminators stop and no voice comes | back after 400 ms, but never sooner than 1.5 s after a plain TDU |
+| Terminators go on past the limit: the site holds the channel for nobody | back; its updates are not followed for 1.5 s, then for a look: voice there (a late reply) is stayed on, a terminator ends the look and the next is 1.5 s later. A look without voice starts no `hold_ms`. Another radio's grant, or any announcement more than 5 s after the last look, is followed as any |
+| sm00Z: a site goes on announcing a call that ended, by updates or by its grant repeated (one or two blocks) | the last four channels left with nobody talking are remembered (`quiet`, with the group and the radio heard last; a hunt forgets them). Announced again within 5 s: an update gets a look (`P25_FOLLOW_PROBE_MS`); the same radio's first grant may be its next call and gets the full wait for voice, once, then looks. The next look comes 300 ms after one without voice, from the third on 1.5 s after. A channel the site still holds with terminators can carry a reply that is never announced: 300 ms for the first ten looks, then 1.5 s. A wait for the reply counts as one look for each 250 ms of it. A pause of 1 s in the announcements (`P25_FOLLOW_STALE_GAP_MS`) means a new call: the full wait, and the count starts over |
+| The channel released: a TDULC with link control `0x4F` (TIA-102.AABF 7.3.8), or MAC_IDLE in the slot | back at once if voice was heard |
+| After voice in a unit call, or with `P25_FOLLOW_ALL_GROUPS` and `hold_ms` 0 (others may be talking) | a TDULC: back at once. A plain TDU: 1.5 s for the reply |
+| The priority look back is on, and the call is below the top level | a look at the control channel 1.25 s into the wait, then every 1.25 s, while the site still sends terminators; a higher level's call or an emergency is taken there. Not from a call followed for its emergency |
+| Another Hold talk group, or one the list no longer has | back at once |
+
+**Wait for reply** (Settings > Listening, CPS code 70, `cfg.reply_ms`; sm00Z) sets the wait after voice on a channel with
+its own groups: Off (the default), 1 s or 2.5 s, bits 6-7 of `settings_t.pager_sound` (`RADIO_P25_REPLY_*`). It takes effect at once. A shorter wait hears more of
+the other talk groups' short calls and may lose the start of a slow reply. The 1.5 s after a plain TDU is no longer than
+it; a longer `hold_ms` still wins. Off: back at the first terminator after voice; a reply is then followed by its grant,
+or found by the looks above. A channel that follows every group doesn't use the setting. A look waits for the end of the message (TSDU) that asked for it: a new call's grant or update in the same message goes first. The wait for a call's first voice stays 2.5 s.
+
+A look back that finds nothing returns to the wait. The reply of another talker is a call of its own in the call log,
+the history and the recordings.
+
+Timers (`p25_follow.h`): dwell 600 ms, identity 4 s, control channel lost 3 s, backoff 2 s to 30 s, rejoin 1.5 s,
+voice lost 1 s (`cfg.voice_lost_ms`), wait for a reply 2.5 s and its loss 400 ms, longest call 120 s
+(`cfg.call_max_ms`).
 
 The view (`p25_follow_view`, a consistent copy for another task): state, the control channel tried or held, its NAC,
 WACN, system, RFSS, site, the call followed (group, source, target, encrypted), identifiers known, control channels
@@ -331,8 +358,12 @@ differences:
 
 One task at a time runs the follower, without a lock: each task sets its own flag, then looks at the other's. The task
 that finds the other's flag set clears its own and leaves. On one core the task that runs second always sees the
-first one's flag, so the two are never inside together. The provider's task then drops that unit or call
-(`p25t.skips`; the control channel repeats itself), the radio task tries again at its next tick.
+first one's flag, so the two are never inside together. The provider's task then keeps that unit
+(`kept`, its three blocks at most) and the radio task hands it on before it leaves, or whoever is inside next (sm00Z:
+it was dropped, and it can be a call's only announcement). A second unit in that moment, or a call's fields, is dropped
+(`p25t.skips`; the fields come again with the next voice unit). The kept unit is handed on before the clock is read, so
+the follower's times never run backward. The radio task tries again at its next tick, and does nothing slow while its
+flag is set: it reads the level from the RF chip before.
 
 Memory: the follower, its configuration and its control channel and identifier tables sit beside the engine in the
 memory the board places for P25 (the vocoder's, where it lends it); the system read from the codeplug shares the voice

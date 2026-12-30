@@ -8,6 +8,9 @@
 #include "radio/mic_gain_pcm.h"
 #include "radio/sigtone.h"
 #include "radio/voice_audio.h"
+#if CONFIG_DTMF_VOICE
+#include "dtmf/ambe_digits.h"
+#endif
 
 #include <stddef.h>
 #include <string.h>
@@ -127,6 +130,49 @@ static void rx_push(const uint8_t bits[VOCODER_BITS], uint8_t bad)
 	}
 	STORE(rx_head, (uint8_t)(h + 1));
 }
+
+#if CONFIG_DTMF_VOICE
+// sm00Z: touch tones in the calls received (dtmf/ambe_digits.h). The call task collects them and leaves a string that
+// ended in digits_done, which the radio task empties; another string while one waits is dropped
+static ambe_digits_t digits;
+static char digits_done[AMBE_DIGITS_MAX + 1];
+static bool digits_ready, digits_drop;
+
+static void digits_end(void)
+{
+	if (digits.len != 0 && !LOAD(digits_ready) && !LOAD(digits_drop)) {
+		memcpy(digits_done, digits.str, sizeof digits_done);
+		STORE(digits_ready, true);
+	}
+	ambe_digits_reset(&digits);
+}
+
+static void digits_frame(const uint8_t *bits)
+{
+	if (ambe_digits_frame(&digits, bits)) {
+		digits_end();
+	}
+}
+
+bool ambeVoiceDigits(char out[AMBE_DIGITS_MAX + 1])
+{
+	if (!LOAD(digits_ready)) {
+		return false;
+	}
+	memcpy(out, digits_done, sizeof digits_done);
+	STORE(digits_ready, false);
+	return true;
+}
+
+void ambeVoiceDigitsDrop(void)
+{
+	STORE(digits_drop, true);
+	STORE(digits_ready, false);
+}
+#else
+#define digits_end()		((void)0)
+#define digits_frame(bits)	((void)0)
+#endif
 
 #if CONFIG_VOICE_CAPTURE
 // Written in the call task; the debug link reads count first, then entries below it
@@ -353,6 +399,10 @@ static void sink_begin(const dmr_caller_t *caller, void *ctx)
 		}
 	}
 #endif
+	digits_end();
+#if CONFIG_DTMF_VOICE
+	STORE(digits_drop, false);
+#endif
 	rx_place = 0;
 	rx_have_prev = false;
 	STORE(rx_seq, (uint8_t)(rx_seq + 1));
@@ -385,6 +435,7 @@ static void sink_frame(const uint8_t ambe72[DMR_AMBE_FRAME_BYTES], void *ctx)
 	if (ctx != NULL)
 		replay_record(r.c0_failed ? NULL : bits);
 #endif
+	digits_frame(r.c0_failed ? NULL : bits);
 	rx_push(bits, r.c0_failed ? 1 : 0);
 	rx_place = (uint8_t)((rx_place + 1u) % 3u);
 }
@@ -398,6 +449,7 @@ static void sink_lost(void *ctx)
 	if (ctx != NULL)
 		replay_record(NULL);
 #endif
+	digits_frame(NULL);
 	rx_push(NULL, 2);
 	rx_place = (uint8_t)((rx_place + 1u) % 3u);
 }
@@ -409,6 +461,7 @@ static void sink_end(void *ctx)
 	if (ctx != NULL && replay_recording())
 		replay_done();
 #endif
+	digits_end();
 	STORE(rx_end_seq, rx_seq);
 }
 
@@ -709,7 +762,9 @@ static void rx_block(int16_t *spk)
 		if (ended) {
 			cb_rx_live = false;
 			cb_rx_playing = false;
-			speaker(false);
+			if (!cb_mixing) {
+				speaker(false);		// a beep in it keeps the route: its end turns it off
+			}
 			memset(spk, 0, AUDIO_BLOCK_SAMPLES * sizeof(int16_t));
 		} else {
 			stats.rx_underruns++;

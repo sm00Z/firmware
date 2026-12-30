@@ -5,7 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 /* Hardware-independent prototype. The radio task must own tuning and inhibit TX. */
-enum mc_mode { MC_UNKNOWN, MC_FM, MC_DMR, MC_P25, MC_NXDN48, MC_NXDN96, MC_M17, MC_DSTAR, MC_CW };
+enum mc_mode { MC_UNKNOWN, MC_FM, MC_DMR, MC_P25, MC_NXDN48, MC_NXDN96, MC_M17, MC_DSTAR, MC_YSF, MC_CW };
 enum mc_filter { MC_ANALOG=1, MC_DIGITAL=2, MC_BOTH=3, MC_MORSE=4 };
 enum mc_action { MC_IDLE, MC_TUNE, MC_PROBE, MC_FOUND, MC_STOP };
 enum mc_state { MC_OFF, MC_SETTLE, MC_LISTEN, MC_VERIFY, MC_HELD, MC_PAUSED };
@@ -19,6 +19,7 @@ struct mc_cfg {
     uint8_t list_count;
     uint16_t probe_mask;
     bool auto_resume;
+    bool sweep;    /* sm00Z: levels only (spectrum.h), nothing is identified */
     uint32_t list[MC_LIST_MAX];
 };
 typedef uint32_t (*mc_next_allowed)(uint32_t hz, const struct mc_cfg *cfg, void *ctx);

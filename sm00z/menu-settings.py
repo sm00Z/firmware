@@ -4,7 +4,7 @@
 # What the sm00Z firmware's menus offer, as JSON: every setting of Settings and Tools > Roaming with its values, the
 # codeplug's codes for them (key 0x8101) and the functions each kind of key takes. Read from the source as the compiler
 # sees it with the scanner's switches, so it can't differ from the firmware. The editor's tools/check_radio_settings.mjs
-# compares its pages with it. Needs the C-SKY compiler on the PATH or in ~/toolchains/csky-elf
+# compares its pages with it. Arguments go to make: tools/picker.py args gives those of a set of features. Needs the C-SKY compiler on the PATH or in ~/toolchains/csky-elf
 import json, os, re, shlex, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -16,7 +16,7 @@ def die(text):
 
 
 def command(name):
-    out = subprocess.run(['make', 'BOARD=dm32', 'VARIANT=scanner', '-n', '-B'], cwd=ROOT, env=env, capture_output=True, text=True).stdout
+    out = subprocess.run(['make', 'BOARD=dm32', 'VARIANT=scanner', *sys.argv[1:], '-n', '-B'], cwd=ROOT, env=env, capture_output=True, text=True).stdout
     line = next((l for l in out.splitlines() if name in l and ' -c' in l), None) or die('no compile line of ' + name)
     a = shlex.split(line)
     i = a.index('-o')
@@ -64,12 +64,13 @@ def value(x):
 
 def array(name):
     m = re.search(r'\b%s\[\w*\] = \{(.*?)\};' % re.escape(name), menus, re.S) or die('no array ' + name)
-    return [x.strip() for x in m.group(1).split(',') if x.strip()]
+    return [x.strip() for x in re.findall(r'(?:"(?:[^"\\]|\\.)*"|[^,"])+', m.group(1)) if x.strip()]
 
 
 def label(x):
     m = re.search(r'TR_([A-Z0-9_]+)', x)
-    return english.get(m.group(1), m.group(1)) if m else x
+    # (English alone: the text itself)
+    return english.get(m.group(1), m.group(1)) if m else ''.join(re.findall(r'"((?:[^"\\]|\\.)*)"', x)) or x
 
 
 def choices(values, names):
@@ -79,7 +80,7 @@ def choices(values, names):
 
 settings = []
 for group, body in re.findall(r'static const set_item_t s_(\w+)\[\] = \{(.*?)\n\};', menus, re.S):
-    for m in re.finditer(r'\{\s*\(\(tr_id_t\)(\w+)\),\s*(?:\(\(void \*\)0\)|(?:"[^"]*"\s*)+),\s*ST_(\w+),\s*([^,]+),[^{]*\{(.*?)\}\s*\}\s*(?:,|$)', body, re.S):
+    for m in re.finditer(r'\{\s*\((\(tr_id_t\)\w+|(?:"(?:[^"\\]|\\.)*"\s*)+)\),\s*(?:\(\(void \*\)0\)|(?:"[^"]*"\s*)+),\s*ST_(\w+),\s*([^,]+),[^{]*\{(.*?)\}\s*\}\s*(?:,|$)', body, re.S):
         key, kind, sid, rest = m.group(1), m.group(2), m.group(3).strip(), m.group(4)
         s = {'group': group, 'id': sid, 'label': label(key), 'type': kind.lower()}
         if kind == 'LIST':
@@ -92,14 +93,14 @@ for group, body in re.findall(r'static const set_item_t s_(\w+)\[\] = \{(.*?)\n\
         settings.append(s)
 for sid, v, n in re.findall(r'\{ (UI_SET_\w+), (rm_\w+), (rm_\w+), \d+ \}', menus):
     settings.append({'group': 'roaming', 'id': sid, 'label': sid, 'type': 'list', 'options': choices(v, n)})
-if len(settings) < 40:
+if len(settings) < (15 if sys.argv[1:] else 40):
     die('only %d settings found: the menu tables changed shape' % len(settings))
 
 codes = {}
 for table, wide in (('cp_settings', False), ('cp_wide', True)):
     body = re.search(r'\b%s\[\] = \{(.*?)\n\};' % table, store, re.S) or die('no ' + table)
     for c, i in re.findall(r'\{ (\d+), (\w+) \}', body.group(1)):
-        codes[c] = {'id': 'APRS_REGION' if i == '0xFFu' else i, 'wide': wide}
+        codes[c] = {'id': {'0xFFu': 'APRS_REGION', '0xFEu': 'APRS_MUTE', '0xFDu': 'APRS_FREQ'}.get(i, i), 'wide': wide}
 
 # The keys' functions: asked of keyassign.c itself
 with tempfile.TemporaryDirectory() as d:

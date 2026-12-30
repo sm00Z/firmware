@@ -77,6 +77,19 @@ void sb_hex(sbuf_t *b, uint32_t v, int digits)
 		sb_chr(b, "0123456789ABCDEF"[(v >> sh) & 0xFu]);
 }
 
+void sb_nac(sbuf_t *b, uint16_t nac)
+{
+	sb_str(b, "NAC ");
+	sb_hex(b, nac, 3);
+}
+
+void sb_ran(sbuf_t *b, uint8_t ran, bool rate9600)
+{
+	sb_str(b, "RAN ");
+	sb_u32(b, ran, 1);
+	sb_str(b, rate9600 ? " 9600" : " 4800");
+}
+
 void sb_freq(sbuf_t *b, uint32_t hz)
 {
 	sb_u32(b, hz / 1000000u, 1);
@@ -214,20 +227,88 @@ void sb_compass(sbuf_t *b, uint16_t bearing)
 	sb_str(b, points[((bearing % 360u) * 2u + 45u) / 90u % 8u]);
 }
 
-void sb_range(sbuf_t *b, uint32_t meters, uint16_t bearing)
+#if CONFIG_UNITS
+bool fmt_imperial;
+#endif
+
+// Feet from meters, rounded (0.3048 m a foot)
+static int32_t feet(int32_t m)
 {
+	return (int32_t)(((int64_t)m * 10000 + (m < 0 ? -1524 : 1524)) / 3048);
+}
+
+void sb_distance(sbuf_t *b, uint32_t meters)
+{
+	if (fmt_imperial) {
+		// Tenths of a mile, whole miles from 100; feet under what rounds to 0.1 mi (80 m, 264 ft)
+		uint32_t tenths = (uint32_t)(((uint64_t)meters * 10000u + 804672u) / 1609344u);
+		if (tenths == 0) {
+			sb_u32(b, (uint32_t)feet((int32_t)meters), 1);
+			sb_str(b, " ft");
+		} else if (tenths < 1000u) {
+			sb_u32(b, tenths / 10u, 1);
+			sb_chr(b, '.');
+			sb_u32(b, tenths % 10u, 1);
+			sb_str(b, " mi");
+		} else {
+			sb_u32(b, (tenths + 5u) / 10u, 1);
+			sb_str(b, " mi");
+		}
+		return;
+	}
 	if (meters < 1000u) {
 		sb_u32(b, meters, 1);
-		sb_str(b, " m ");
+		sb_str(b, " m");
 	} else if (meters < 100000u) {
 		uint32_t h = (meters + 50u) / 100u;	// 0.1 km
 		sb_u32(b, h / 10u, 1);
 		sb_chr(b, '.');
 		sb_u32(b, h % 10u, 1);
-		sb_str(b, " km ");
+		sb_str(b, " km");
 	} else {
 		sb_u32(b, (meters + 500u) / 1000u, 1);
-		sb_str(b, " km ");
+		sb_str(b, " km");
 	}
+}
+
+void sb_distance_whole(sbuf_t *b, uint32_t meters)
+{
+	if (fmt_imperial) {
+		sb_u32(b, (uint32_t)(((uint64_t)meters * 1000u + 804672u) / 1609344u), 1);
+		sb_str(b, "mi");
+	} else {
+		sb_u32(b, (meters + 500u) / 1000u, 1);
+		sb_str(b, "km");
+	}
+}
+
+void sb_speed(sbuf_t *b, uint32_t kmh)
+{
+	if (fmt_imperial) {
+		sb_u32(b, (uint32_t)(((uint64_t)kmh * 1000000u + 804672u) / 1609344u), 1);
+		sb_str(b, " mph");
+	} else {
+		sb_u32(b, kmh, 1);
+		sb_str(b, " km/h");
+	}
+}
+
+void sb_altitude(sbuf_t *b, int32_t meters)
+{
+	sb_i32(b, fmt_imperial ? feet(meters) : meters);
+	sb_str(b, fmt_imperial ? " ft" : " m");
+}
+
+const char *fmt_radius_unit(void) { return fmt_imperial ? " mi" : " km"; }
+
+uint32_t fmt_radius_m(uint16_t radius)
+{
+	return fmt_imperial ? (uint32_t)(((uint64_t)radius * 1609344u + 500u) / 1000u) : (uint32_t)radius * 1000u;
+}
+
+void sb_range(sbuf_t *b, uint32_t meters, uint16_t bearing)
+{
+	sb_distance(b, meters);
+	sb_chr(b, ' ');
 	sb_compass(b, bearing);
 }

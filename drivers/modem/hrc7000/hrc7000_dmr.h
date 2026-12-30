@@ -156,6 +156,8 @@ typedef struct {
 	bool resync_pending;	// modem activity or a post-TX hold needs quiet-time recovery
 	uint8_t idle_ticks;	// quiet ticks before the stale restart: RX_IDLE_TICKS, POST_TX_HOLD_TICKS after a hold
 	uint8_t rx_chip_slot;	// chip slot of the last burst taken (an aligned start's reference)
+	int8_t rx_ts;		// its TS as an aligned start counts it: the slot number given, or for a BS burst with no
+				// CACH (none given) the one MS sync would get
 	int8_t voice_chip_slot;	// chip slot of the voice call being received, -1 none
 	uint32_t voice_tick;
 	// Each chip slot with a voice call on it (bit n: chip slot n), and its last voice burst or header: each gets the
@@ -164,8 +166,10 @@ typedef struct {
 	uint8_t voice_open;	// chip slots (bit n) with voice heard and no terminator since: chip_rx_restart clears the chip's call
 	uint32_t voice_slot_tick[2];
 	int8_t tc_slot[2];	// TS (1/2) of each chip slot, learned from BS-sync bursts (TC), 0 unknown
-	bool rx_bs;		// the last burst taken was BS-sourced (a repeater)
+	bool rx_bs;		// the last burst taken was BS-sourced (a repeater, or a direct mode sender with BS sync)
+	bool cach_seen;		// a TC lock since the receiver last synced: a CACH is on air (cach_on_air)
 	uint8_t tc_agree;	// consecutive BS observations consistent with slot parity (TC_LOCK)
+	bool tc_both;		// the run of tc_agree has bursts in slots in a row (both TCs)
 	uint8_t tc_prev;	// TC of the last BS burst, and its tick
 	uint32_t tc_tick;
 	uint8_t tc_est;		// TC estimate of the slot now starting (toggled every tick)
@@ -199,6 +203,11 @@ typedef struct {
 	dmr_tx_burst_t txq[HRC7000_DMR_TXQ_DEPTH];
 	volatile uint8_t txq_head, txq_tail;
 	dmr_tx_burst_t last_hdr;
+#if CONFIG_YSF
+	uint8_t air_room[52];	// ... and with YSF's options
+#elif defined(AIR_SOFTMODEM_NXDN_RX) && AIR_SOFTMODEM_NXDN_RX
+	uint8_t air_room[48];	// the soft modem in here is this much larger with NXDN's filter (platform/hrc7000/dmr_glue.c)
+#endif
 	uint8_t last_kind;
 	uint8_t next_voice;
 	uint8_t emb_lc[9];

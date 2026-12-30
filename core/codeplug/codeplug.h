@@ -44,6 +44,8 @@ typedef struct {
 	bool no_eco;		// no receiver battery saving on this channel
 	bool roam;		// a roaming site (the open-firmware Roaming flag; docs/spec/dmr-roaming.md 5.2), read only
 	bool accept_bad_crc;
+	bool record;		// FM and AM: its calls are recorded (CONFIG_FM_RECORD)
+	bool hear_all;		// DMR: every talkgroup, either timeslot, any color code (CONFIG_CHANNEL_HEAR_ALL)
 	bool tone_burst;	// FM: the 1750 Hz access burst at each PTT key-up (repeaters that need it)
 	// SFR (docs/spec/sfr.md 4): flag 1 bit 1 and the two SFR bytes as stored, for sfrChannelDecode(); read only
 	// (the encoder keeps them as read), all 0 when the channel has none
@@ -212,6 +214,9 @@ bool codeplug_set_boot_text(const char *line1, const char *line2);
 #define CODEPLUG_QUICK_KEYS	10
 bool codeplug_quick_keys(uint16_t out[CODEPLUG_QUICK_KEYS]);
 bool codeplug_set_quick_keys(const uint16_t in[CODEPLUG_QUICK_KEYS]);
+// A factory reset: what the settings menus keep in the codeplug (keys, display style, tones ...) is taken out, so each is the
+// radio's own default. Channels, zones, lists and systems stay. False: it couldn't be written
+bool codeplug_settings_forget(void);
 
 #if CONFIG_APRS_AFSK
 // An open-firmware codeplug APRS configuration (open-firmware-cps.md 7.3.8; qdmr writes them): what the APRS engine
@@ -253,7 +258,7 @@ codeplug_source_t codeplug_written(void);
 bool codeplug_openfw_decode(const uint8_t *rec, channel_t *out);
 void codeplug_openfw_encode(const channel_t *ch, uint8_t *rec);
 
-#if CONFIG_DMR
+// The same in every build, DMR in it or not: a codeplug keeps what a build has no use for, and the CPS asks (cps_fast.c)
 #if CONFIG_CPSTORE
 #define CODEPLUG_CONTACTS_MAX	10000
 #define CODEPLUG_LISTS_MAX	250	// RX group lists (listen lists)
@@ -263,6 +268,7 @@ void codeplug_openfw_encode(const channel_t *ch, uint8_t *rec);
 #define CODEPLUG_LISTS_MAX	76
 #define CODEPLUG_LIST_LEN	32
 #endif
+#if CONFIG_DMR
 uint16_t codeplug_contacts_max(void);	// what the codeplug in use holds, as codeplug_channels_max
 uint16_t codeplug_lists_max(void);
 uint16_t codeplug_list_len(void);

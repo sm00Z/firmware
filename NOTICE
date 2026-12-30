@@ -9,26 +9,30 @@ texts are in LICENSES/. There is no warranty. The complete source of a release i
 sm00Z stands on the work of others. In the order the code came together:
 
 RadioFoundry (formerly OpenDigitalRadio)
-  The firmware everything here is built on: the radio, DMR, P25, NXDN, the screens and the storage. Maintained by
+  The firmware everything here is built on: the radio, DMR, P25, NXDN, System Fusion, the screens and the storage. Maintained by
   Spencer Fowler N4NQV and Alan Barrow KM4BA, with the people in CONTRIBUTORS.
   Copyright (c) 2026 The RadioFoundry Authors. MIT (LICENSES/MIT.txt).
   https://github.com/radiofoundry/radiofoundry
 
 Open25-DM32, by tylerwatt12
-  P25 on the DM-32UV.
+  P25 on the DM-32UV, and later P25 fixes.
   https://github.com/tylerwatt12/Open25-DM32
 
 NXDN-P25-DM32, by lyra XE1POC
-  P25 and NXDN voice and trunking, D-STAR, M17 work and the DM-32UV's flash support.
+  P25 and NXDN voice and trunking, D-STAR, M17 work and the DM-32UV's flash support; a P25 caller's name and position,
+  the simulcast correction, FM station names (RDS), distances in miles, the receivers of the boats (AIS)
+  and of aircraft's messages (ACARS), reception fixes for NXDN, D-STAR and M17, and the ideas for MGRS positions,
+  a caller's whole name and the spectrum.
   Copyright (c) 2026 lyra XE1POC. GPL-3.0-or-later (LICENSES/GPL-3.0-or-later.txt).
   https://github.com/donttellmeimcute/DM32-nxdn-p25
 
 RadioWorks, by W2WFP
-  Display styles, scan lists, talk group handling and audio settings.
+  Display styles, scan lists, talk group handling, audio settings, P25 Phase 2 voice, the FM radio screen and the safe start.
   MIT. https://github.com/w2wfp/radioworks
 
 N2UGS firmware, by N2UGS
-  The firmware sm00Z was forked from: Connect Plus, MDC-1200, the APRS map, zone colors and the WaveX-like style.
+  The firmware sm00Z was forked from: Connect Plus, MDC-1200, two-tone pages, the touch tone receiver, a faster M17
+  voice decoder, P25 fixes, the APRS map, zone colors and the WaveX-like style.
   GPL-3.0-or-later. https://github.com/einsteine77/n2ugs-cps (branch firmware-source)
 
 mbelib, by the mbelib author

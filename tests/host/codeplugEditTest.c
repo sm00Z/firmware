@@ -8,6 +8,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "codeplug/codeplug.h"
+#include "codeplug/codeplug_kv.h"
+#include "codeplug/codeplug_modes.h"
 #if CONFIG_DSTAR
 #include "codeplug/codeplug_tag.h"
 #include "dstar/dstar_codeplug.h"
@@ -171,7 +173,53 @@ static void test_encode(void)
 	d.tone_burst = true;
 	codeplug_openfw_encode(&d, r);
 	CHECK(r[0x2A] == 0xCF && codeplug_openfw_decode(r, &d) && d.tone_burst);
+	// Hears everything: bits 4-7 of the color code's byte are 1, on a DMR channel. A byte a writer filled is not that
+#if CONFIG_CHANNEL_HEAR_ALL
+	d.mode = RADIO_MODE_DMR;
+	d.color_code = 7;
+	d.hear_all = true;
+	codeplug_openfw_encode(&d, r);
+	CHECK(r[0x2C] == 0x17 && codeplug_openfw_decode(r, &d) && d.hear_all && d.color_code == 7);
+	d.hear_all = false;
+	codeplug_openfw_encode(&d, r);
+	CHECK(r[0x2C] == 0x07 && codeplug_openfw_decode(r, &d) && !d.hear_all);
+	r[0x2C] = 0xF7;
+	CHECK(codeplug_openfw_decode(r, &d) && !d.hear_all && d.color_code == 7);
+	r[0x2C] = 0x17;
+	r[0x18] = 0;
+	CHECK(codeplug_openfw_decode(r, &d) && !d.hear_all);
+#else
+	r[0x2C] = 0x17;		// a build without it: read as an ordinary channel, and what is stored stays
+	CHECK(codeplug_openfw_decode(r, &d) && !d.hear_all && d.color_code == 7);
+	d.color_code = 3;
+	codeplug_openfw_encode(&d, r);
+	CHECK(r[0x2C] == 0x13);
+#endif
 }
+
+#if CONFIG_FM_RECORD
+// A recorded channel: 2 there, on FM and on an AM channel's DMR stand-in; no other's
+static void test_record_flag(void)
+{
+	uint8_t r[56] = { 0 };
+	channel_t d = { .name = "Fire", .rx_hz = 154310000, .tx_hz = 154310000, .mode = RADIO_MODE_FM, .color_code = 1, .record = true };
+	codeplug_openfw_encode(&d, r);
+	CHECK(r[0x2C] == 0x21 && codeplug_openfw_decode(r, &d) && d.record && !d.hear_all && d.color_code == 1);
+	d.mode = RADIO_MODE_DMR;		// made DMR: not recorded this way
+	codeplug_openfw_encode(&d, r);
+	CHECK(r[0x2C] == 0x01);
+	d.record = true;
+	d.kind = CODEPLUG_KIND_AM;
+	codeplug_openfw_encode(&d, r);
+	CHECK(r[0x2C] == 0x21 && codeplug_openfw_decode(r, &d) && d.record && !d.hear_all);
+	d.record = false;
+	d.kind = CODEPLUG_KIND_NONE;
+	d.hear_all = true;
+	d.mode = RADIO_MODE_DMR;
+	codeplug_openfw_encode(&d, r);
+	CHECK(r[0x2C] == 0x11 && codeplug_openfw_decode(r, &d) && !d.record);
+}
+#endif
 
 static void test_channel_dmr_aes(void)
 {
@@ -716,6 +764,15 @@ static void test_quick_keys(void)
 	CHECK(codeplug_quick_keys(back) && memcmp(back, k, sizeof(k)) == 0);
 	CHECK(sim_flash_data[EE + 0x7524] == 0x01 && sim_flash_data[EE + 0x7525] == 0x4B);	// little endian
 	CHECK(sim_flash_data[EE + 0x7523] == 0xFF && sim_flash_data[EE + 0x7538] == 0xFF);	// nothing around them
+	// A factory reset takes them and the settings of the settings area; a scan list stays
+	const uint8_t style = 3, list[] = { 1, 2, 3 };
+	uint8_t v[4];
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_W2_STYLE, &style, 1) && codeplug_kv_set(CODEPLUG_KEY_W2_SCANLIST, list, sizeof list));
+	CHECK(codeplug_settings_forget());
+	CHECK(!codeplug_quick_keys(back) || (back[0] == 0 && back[9] == 0));
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_W2_STYLE, v, sizeof v) < 0 && codeplug_kv_get(CODEPLUG_KEY_W2_SCANLIST, v, sizeof v) == 3);
+	ser = codeplug_serial();
+	CHECK(codeplug_settings_forget() && codeplug_serial() == ser);	// nothing left to take: nothing written
 }
 
 // Another firmware's codeplug where the open-firmware images go (codeplug-stock-tyt.md 2): pseudo-random bytes over
@@ -900,6 +957,9 @@ int main(void)
 	test_dstar_memory();
 #endif
 	test_encode();
+#if CONFIG_FM_RECORD
+	test_record_flag();
+#endif
 	test_materialize();
 	test_channel_dmr_aes();
 	test_unread();

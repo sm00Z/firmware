@@ -48,6 +48,9 @@ typedef enum {
 	KEYFN_APRS_MAP,		// N2UGS: the APRS Map (CONFIG_APRS_MAP)
 	KEYFN_RETIRED_1,	// not used: the number is stored, and older versions gave it to a function since removed
 	KEYFN_ZONE_FOLLOW,	// sm00Z: resume zone following (CONFIG_P25_ZONE_FOLLOW)
+	KEYFN_HOLD_TG,		// sm00Z: hold the talk group heard on a trunked channel, or let it go
+	KEYFN_SCAN_SKIP,	// skip the channel that stopped the scan, until the scan stops
+	KEYFN_MONITOR_TOGGLE,	// latch the monitor on / off, as quick tile 5 does (FM: the squelch held open; DMR: digital monitor)
 	KEYFN_COUNT
 } keyfn_t;
 

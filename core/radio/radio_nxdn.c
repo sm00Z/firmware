@@ -40,7 +40,12 @@ _Static_assert(NXDN_EHR_BYTES == DMR_AMBE_FRAME_BYTES, "one voice frame size");
 #define NXDN_MEM_SHARED	1
 #else
 #define NXDN_MEM_SHARED	0
+#if CONFIG_YSF
+static union { nxdn_engine_t e; ysf_engine_t ysf; } shared_mem;	// sm00Z: YSF's engine runs in it while NXDN doesn't
+#define own_mem		shared_mem.e
+#else
 static nxdn_engine_t own_mem;
+#endif
 #endif
 
 static const radio_nxdn_settings_t defaults = {
@@ -460,6 +465,19 @@ static nxdn_engine_t *mem_get(void)
 	return &own_mem;
 #endif
 }
+
+#if CONFIG_YSF
+ysf_engine_t *radio_nxdn_ysf_mem(void)
+{
+#if NXDN_MEM_SHARED
+	static ysf_engine_t own;
+
+	return &own;
+#else
+	return eng == NULL ? &shared_mem.ysf : NULL;
+#endif
+}
+#endif
 
 // The engine's CAC hook (provider's task): into the queue; a full queue drops the message (the site repeats them)
 static void cac_in(const uint8_t *msg, void *ctx)

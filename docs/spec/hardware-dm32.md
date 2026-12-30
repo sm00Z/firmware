@@ -628,8 +628,11 @@ The case's bezel hides the panel's edges: RadioFoundry's safe-area insets are 10
 was still clipped (measured in a half-resolution frame: 5 px left, 4 px right, 3 px top and 2 px bottom there).
 
 RadioFoundry drives the panel at full resolution in 16 colors: the core's frame buffer holds a 4-bit palette index per pixel
-(37.5 KB; RGB565 would take 150 KB), and each changed row goes out as RGB565 through the palette (`gfx.c`,
-`st7789_write_rows_indexed`).
+of the safe area inside the insets only (220 x 310, 34,100 B, where the whole panel would take 37.5 KB and RGB565 150 KB;
+`GFX_FB_SAFE_AREA` in `board.mk`, `hal_display_t.fb_safe_area`). Each changed row goes out as RGB565 through the
+palette into that window of the panel (`gfx.c`, `st7789_write_window_indexed`), and the insets are filled with the
+background color with the first frame and whenever the background changes (`st7789_fill`). Nothing is drawn in them.
+Screen captures (debug link, web page, screenshots) put them back in the background color.
 
 Reset: NRESET high, wait 120 ms, low, 120 ms, high, 120 ms. Then:
 
@@ -786,7 +789,16 @@ The raw readings remain available to diagnostics. Verify the opening and return 
 [radio-features.md](radio-features.md) 3.5 for the shared squelch and tone rules.
 
 Receive sequences, in the radio's own order. CTCSS: 0x07 = the tone word, 0x07 = 0x21CE, 0x52, then 0x51. DCS: 0x07 =
-0x0AD7 first, the two 0x08 halves, then 0x51. Off: 0x07 = 0x0470, 0x07 = 0x21CE, 0x51 = 0.
+0x0AD7 followed by 0x2AD7 for the 134.4 Hz turn-off tone, the two 0x08 halves, then 0x51. With detection disabled,
+0x07 receives 0x0470 and 0x21CE, and 0x51 receives zero.
+
+For DCS the driver also checks the secondary detector in 0x60 (FD6818 programming guide, sub-audio settings).
+After bits 11:10 confirm the expected polarity with bit 1 clear, a sustained 134.4 Hz indication on bit 1 can
+close the gate even if 0x0C still reports a code. Retuning or losing the code resets this check. A secondary
+detector that never confirms the code leaves normal tone gating in place. Test both polarities against a
+repeater on each RF revision. Two qualified tail indications close the audio, while ordinary loss still
+needs four consecutive polls. Each tail indication counts as two lost polls and any good poll resets the count.
+This does not measure CTCSS phase.
 
 The C7000 does the FM modulation (two-point, `modem-hrc7000.md`) and makes the TX sub-audio. Receive tones come from
 the FD6818: the speaker switch (PTB15) takes the FD6818's audio away from the C7000's ADC in FM receive, so the C7000's
@@ -1101,7 +1113,9 @@ the stock AM set-up instead of leaving FM's 0xBBBF), 0x13 = 0x03FF and its gain 
 = 0x5450, each AM tune (`fd6818_set_am`, `fd6818_am_status`). Leaving AM writes 0x13 = 0x037E, 0x47 = 0x0140, 0x48 to
 the variant's FM word and 0x4A as it read before. The AM AF word is a property of the variant: another variant without
 a documented AM value keeps its previous behavior. The gain loop (`fd6818_agc_step`) runs at each status poll, so its
-hold counts polls; it starts from full gain at each AM tune and writes 0x13 only when the gain changes. The squelch
+hold counts polls; it starts from full gain at each AM tune and writes 0x13 only when the gain changes. When the
+speaker opens in AM receive, the board reasserts 0x47 = 0x6740 before enabling the amplifier, preserving that gain.
+The register sequence is tested on the host. Received audio quality still requires an on-air comparison. The squelch
 works on noise_sq plus 17 (`fd6818_am_noise`): level 1 opens under 47, as the chip's own squelch does, and each level is
 3 dB tighter; the factory rows are not read. The RSSI shown adds the gain the loop took off back. The RDA5807M runs
 through the shared HR_C7000 glue (`platform/hrc7000/bcast_hrc.c`)
@@ -1520,7 +1534,7 @@ Runs on a radio: `docs/testing/dm32-bringup.md` is the bring-up checklist and li
 | Timers | 1: RTOS tick (1 kHz); 2: free-running cycle clock (microseconds, `hal_millis`); 3: DMR PA one-shot; 4: APRS AFSK, tops up the prompt FIFO every 2 ms while sending | `platform/hrc7000/time.c`, `platform/hrc7000/dmr_glue.c`, `platform/hrc7000/hrc_afsk.c` |
 | RTOS | FreeRTOS, port from the T-HEAD CK802 one: 17-word frame (r0-r13, r15, PSR, PC), switch at interrupt exit or by `vPortYield` | `platform/hrc7000/freertos/` |
 | Host link | UART0 115200 (divisor 46): debug link, CPS, MMDVM hotspot, PPP. Receive by interrupt into a 1,024-byte ring, transmit by polling. No USB: the radio has no USB data port (the USB-C socket is on the battery pack and only charges it; 3.11), so `CONFIG_USB=n`, `CONFIG_HOSTLINK=y` | `platform/hrc7000/uart.c` |
-| Display | 240x320 in 16 colors (a 37.5 KB frame buffer of palette indexes); MADCTL 0xC0, inversion on | `boards/dm32/display_dm32.c`, `drivers/display/st7789` |
+| Display | 240x320 in 16 colors (a 33.3 KB frame buffer of palette indexes for the 220x310 safe area); MADCTL 0xC0, inversion on | `boards/dm32/display_dm32.c`, `drivers/display/st7789` |
 | Keys | matrix 5x4 on LCD DB0-DB4 / GPIO 0x31-0x34 under the LCD bus lock; SK1 / SK2 as column-to-ground keys; encoder on the GPIO B interrupt (B edges, acked); every other input without interrupts | `input_dm32.c`, `drivers/input/keymatrix` |
 | Data flash | SPI0 + manual CS; any JEDEC ID with a known capacity (GD25Q128, Puya); writes and erases below 0x700000 refused (below 0x280000 with `CONFIG_CPSTORE`, whose two copies take 0x280000 and 0x480000, 2 MB each: [codeplug-store.md](codeplug-store.md)). The core's areas (`hal_flash_map_t`): open-firmware EEPROM image 0x700000, settings ring 0x711000 (8 sectors), journal 0x719000 (2 sectors), open-firmware flash image 0x720000 to 0xF00000, native codeplug 0xF00000 (1 MB). With `CONFIG_CPSTORE` the settings ring is at 0x680000 (16 sectors) and the journals at 0x690000 (8 of 2 sectors), the P25 sites heard at 0x6A0000 (16 sectors: [p25-sites.md](p25-sites.md)), 0x6B0000 to 0x6FFFFF is free, and the old ring, journal and codeplug are erased once the store is all there is ([codeplug-store.md](codeplug-store.md) 9); no calibration window, no TFTP staging area | `flash_dm32.c` |
 | Calibration | 11, read only; a decoded copy at 0x710000 as a fallback; UHF below 400 MHz clamps to the first point | `drivers/cal/baofeng/baofeng_cal.c` |
@@ -1540,7 +1554,7 @@ an initial value would be dropped).
 |---|---|
 | `.vectors`, `.ramfunc` | the vector table (512 B) and the RAM code: interrupt entry, clock set-up, the DMR slot engine and the board's DMR glue |
 | `.ram_lo` | the `RFOUNDRY_CPU_RAM` state (radio task, APRS, hotspot rings, DMR data) and the 2 KB interrupt stack |
-| `.data`, `.bss` | frame buffer 40 KB, RTOS heap 33 KB (every task stack and queue; `boards/dm32/freertos_board.h`), vocoder states 13 KB, the network buffers (TCP connections, the network personality's packets and frame, the gateway's bursts and frame), 2 KB start-up stack |
+| `.data`, `.bss`, `.fault_stack`, `.rtos_heap` | frame buffer 33.3 KB (the safe area inside the bezel's insets), the crash capture's stack 1 KB, last the RTOS heap 34 KB (every task stack and queue; `boards/dm32/freertos_board.h`; its top 2 KB are the start-up stack until the scheduler runs), vocoder states 13 KB, the network buffers (TCP connections, the network personality's packets and frame, the gateway's bursts and frame), 2 KB start-up stack |
 
 The image sizes and the RAM left in each build are in [feature-matrix.md](../feature-matrix.md), "Whole images".
 
@@ -1612,6 +1626,9 @@ calibration (modem-hrc7000.md 10.4).
 
 ## Receive past the rated bands
 
+The 700/800 MHz range has a gap where US law (47 CFR 15.121) bars a scanner from the cellular bands: 824-849 and
+869-894 MHz are not tuned. Received: 761-824 and 849-869 MHz (`boards/dm32/board.c`).
+
 240-270 MHz is available for reception with either setting of **Tools > RX past bands**. For example, an FM memory
 written by the CPS at 255.550 MHz can be recalled from its zone with extended RX off. This range has no TX band entry.
 
@@ -1620,7 +1637,7 @@ written by the CPS at 255.550 MHz can be recalled from its zone with extended RX
 choice survives a restart. The 222-225 MHz band falls inside 174-400 MHz. Enter `222500` in the VFO for 222.500 MHz.
 RadioFoundry measured both ends of the gap and the upper end through a cable on a radio with set-up A: the synthesizer
 locks up to 629.75 MHz and again from 759 to 760.3 MHz, never between, and 880 MHz is the last frequency that reaches
-12 dB SINAD. From 761 MHz up 0x13 = 0x03FF (full gain) hears FM 2.6 to 5.9 dB better than 0x037E, which stays below it.
+12 dB SINAD. (The newer section keeps 0x03DF; with Weak UHF boost on, a signal at -100 dBm or less between 600 and 900 MHz gets 0x03FF until it is over -80 dBm: lyra XE1POC, not measured.) From 761 MHz up 0x13 = 0x03FF (full gain) hears FM 2.6 to 5.9 dB better than 0x037E, which stays below it.
 Set-up B locks up to 585 MHz and from 738.25 MHz: on such a radio 585-628 MHz stays deaf.
 
 The VFO accepts nine digits above 1 GHz, which no band here holds any more; existing entries of up to eight digits keep their 3+5 MHz/decimal meaning. Channel records hold a GHz frequency too, the top nibble of the frequency word a 0xA/0xB marker over seven BCD digits rather than eight (`open-firmware-cps.md` 7.3.3): a build without it reads the record as malformed and skips the channel instead of tuning another frequency. Every mode receives there; PTT remains denied throughout every receive-only extension.

@@ -92,7 +92,16 @@ typedef struct {
 	uint8_t pri_ch;		// the priority channel the check is on (0: none)
 	// Nuisance delete: zone positions, or VFO frequencies, left out until the scan stops
 	uint8_t skip[(CODEPLUG_ZONE_MAX + 7) / 8];
-	uint32_t skip_hz[SCAN_VFO_NUISANCE_MAX];
+	union {
+		uint32_t skip_hz[SCAN_VFO_NUISANCE_MAX];
+		struct {	// sm00Z: a scan of several zones (docs/spec/scan-sets.md): the zones left, and the channels skipped
+			uint16_t zones[SCAN_VFO_NUISANCE_MAX];
+			uint16_t skip_ch[SCAN_VFO_NUISANCE_MAX];
+		};
+	};
+	bool many;		// several zones: zones[zone_at] is the one being swept (0xFF: one that isn't in the set)
+	uint8_t zones_n, zone_at;
+	uint16_t origin_zone, back_zone;	// the zone it started in; the one a look-back check goes back to
 	uint8_t skipped;
 	// VFO range (inclusive)
 	uint32_t lo_hz, hi_hz;
@@ -114,6 +123,9 @@ typedef bool (*scan_usable_fn)(uint16_t pos, void *ctx);
 void scan_begin(scan_t *s, uint8_t kind, const scan_cfg_t *cfg, uint32_t now_ms);
 void scan_end(scan_t *s);
 static inline bool scan_on(const scan_t *s) { return s->kind != SCAN_OFF; }
+
+// Its stops can be in more than one zone: the origin and the priority channels are channel numbers
+static inline bool scan_by_number(const scan_t *s) { return s->list != 0 || s->many; }
 
 // The radio core tuned a new stop
 void scan_tuned(scan_t *s, uint32_t now_ms);

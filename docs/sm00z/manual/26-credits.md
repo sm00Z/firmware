@@ -9,11 +9,11 @@ sm00Z is maintained by the sm00Z Authors. Most of it is other people's work, and
 
 | Project | By | What sm00Z has from it | License |
 |---|---|---|---|
-| [RadioFoundry](https://github.com/radiofoundry/radiofoundry) | The RadioFoundry Authors; maintainers N4NQV and KM4BA | The base of everything: the radio, DMR, P25, NXDN, the screens | MIT |
+| [RadioFoundry](https://github.com/radiofoundry/radiofoundry) | The RadioFoundry Authors; maintainers N4NQV and KM4BA | The base of everything: the radio, DMR, P25, NXDN, System Fusion, the screens | MIT |
 | [Open25-DM32](https://github.com/tylerwatt12/Open25-DM32) | tylerwatt12 | P25 on the DM-32UV | MIT (GPL-3.0 at first) |
-| [NXDN-P25-DM32](https://github.com/donttellmeimcute/DM32-nxdn-p25) | lyra XE1POC | P25 and NXDN trunking, D-STAR and more | GPL-3.0-or-later |
-| [RadioWorks](https://github.com/w2wfp/radioworks) | W2WFP | Display styles, scan lists, audio settings, the RadioReference importer | MIT |
-| [N2UGS Firmware](https://github.com/einsteine77/n2ugs-cps) | N2UGS | The version sm00Z was forked from: Connect Plus, MDC-1200, the APRS map, zone colors | GPL-3.0-or-later |
+| [NXDN-P25-DM32](https://github.com/donttellmeimcute/DM32-nxdn-p25) | lyra XE1POC | P25 and NXDN trunking, D-STAR, P25 callers' names and positions, the correction for simulcast, the receivers of boats and aircraft, station names, reception fixes, and the ideas for MGRS and the spectrum | GPL-3.0-or-later |
+| [RadioWorks](https://github.com/w2wfp/radioworks) | W2WFP | P25 Phase 2, the FM radio page, the safe start, display styles, scan lists, audio settings, the RadioReference importer | MIT |
+| [N2UGS Firmware](https://github.com/einsteine77/n2ugs-cps) | N2UGS | The version sm00Z was forked from: Connect Plus, MDC-1200, fire tones, the touch tone receiver, a faster M17 decoder, the APRS map, zone colors | GPL-3.0-or-later |
 | [mbelib](https://github.com/szechyjs/mbelib) | The mbelib author | The basis of the P25 voice decoder | ISC |
 | [DSD-FME](https://github.com/lwvmobile/dsd-fme) | The DSD author and others | Voice frame tables | ISC |
 | [Codec 2](https://github.com/drowe67/codec2) | David Rowe and others | M17 voice | LGPL-2.1 |
@@ -38,7 +38,7 @@ sm00Z is maintained by the sm00Z Authors. Most of it is other people's work, and
 
 ## sm00Z's own part
 
-Listen-only operation, site memory and roaming by signal, zone following, priorities as they work now, patched calls, recordings and the call log, the larger codeplug and its safe writes, Recovery and Rescue, the pages for them in the editor, and the Android app's further work: Copyright (c) 2026 The sm00Z Authors.
+Listen-only operation, site memory and roaming by signal, zone following, priorities as they work now, patched calls, recordings and the call log, the list of alerts, weather alerts, pagers, learned pager tones, quiet until paged, the builder of your own firmware, the larger codeplug and its safe writes, Recovery and Rescue, the pages for them in the editor, and the Android app's further work: Copyright (c) 2026 The sm00Z Authors.
 
 ## The license of the whole
 

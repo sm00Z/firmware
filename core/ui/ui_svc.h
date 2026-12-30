@@ -28,10 +28,15 @@
 #if CONFIG_DSTAR
 #include "dstar/dstar_codeplug.h"
 #endif
+#if CONFIG_YSF
+#include "ysf/ysf_codeplug.h"
+#endif
 
 // Position format values stored in settings_t.pos_format.
-enum { UI_POS_DEGREES, UI_POS_DMS, UI_POS_GRID, UI_POS_UTM };
-#define UI_POS_FORMAT_MAX (CONFIG_GPS_UTM ? UI_POS_UTM : UI_POS_GRID)
+enum { UI_POS_DEGREES, UI_POS_DMS, UI_POS_GRID, UI_POS_UTM, UI_POS_MGRS };
+// UI_SET_UNITS (fmt.h fmt_imperial)
+enum { UI_UNITS_METRIC, UI_UNITS_IMPERIAL };
+#define UI_POS_FORMAT_MAX (CONFIG_GPS_MGRS ? UI_POS_MGRS : CONFIG_GPS_UTM ? UI_POS_UTM : UI_POS_GRID)
 // Scanner fork: the clock offset setting (UI_SET_W2_UTC_OFF) for "the time zone where the GPS puts the radio"
 #define UI_UTC_AUTO	(-128)
 
@@ -58,7 +63,7 @@ extern radio_view_t ui_svc_view;
 #define UI_FEAT_ROAMING		(1u << 15)	// ui_svc_roam (DMR repeater roaming, the radio core)
 #define UI_FEAT_VIBRATE		(1u << 16)	// ui_svc_vibrate: CONFIG_VIBRATE and hal_power_t.vibrate
 #define UI_FEAT_VOLUME		(1u << 17)	// the volume is the radio's to set: no knob (radio_volume_soft), VOL key + Settings
-#define UI_FEAT_BCAST		(1u << 18)	// a broadcast FM receiver (radio_bcast_capable): its VFO step setting
+#define UI_FEAT_BCAST		(1u << 18)	// a broadcast FM receiver (radio_bcast_capable): the FM radio and its step setting
 #define UI_FEAT_ZONE_SHARE	(1u << 19)	// ui_svc_zone_* (zone sharing over DMR data, CONFIG_ZONE_SHARE)
 #define UI_FEAT_VOLUME_KNOB	(1u << 21)	// the MCU reads a volume knob (radio_volume_knob): Settings > Key lock > Knob when locked
 #define UI_FEAT_REF_TRIM	(1u << 20)	// a reference trim (hal_radio_t.ref_trim, radio/ref_trim.h): Freq trim setting
@@ -66,6 +71,7 @@ extern radio_view_t ui_svc_view;
 #define UI_FEAT_NXDN		(1u << 23)	// NXDN on this board (CONFIG_NXDN, radio_nxdn_fits): the same
 #define UI_FEAT_M17		(1u << 25)	// M17 on this board (CONFIG_M17, radio_m17_fits): the same
 #define UI_FEAT_DSTAR		(1u << 26)
+#define UI_FEAT_YSF		(1u << 27)	// System Fusion on this board (CONFIG_YSF, radio_ysf_fits)
 #define UI_FEAT_LRRP		(1u << 28)	// DMR immediate position request
 uint32_t ui_svc_features(void);
 // The parts of it each package reports (ui_svc_features ORs them): dmr-voice / radio core, dmr-data, storage-cps,
@@ -88,7 +94,7 @@ bool ui_svc_talk_to(uint32_t id, bool private_call, uint8_t life);
 #if CONFIG_P25_TRUNK
 #include "p25/p25_follow.h"
 // Scanner fork: the P25 trunked follower's view for the Diagnostics screen; false when no trunked channel runs
-bool ui_svc_p25_trunk_view(p25_follow_view_t *out);
+const p25_follow_view_t *ui_svc_p25_trunk_view(void);	// NULL off a trunked channel; good until the next call
 // Scanner fork: a P25 talk group locked out of trunked channels until power off (again: followed again), and whether it is
 void ui_svc_p25_lockout(uint16_t tg);
 void ui_svc_p25_all(bool on);	// sm00Z: the trunked channel follows every talk group until left (radio_req_p25_all)
@@ -120,8 +126,15 @@ const uint8_t *ui_svc_cp_setting_ids(uint8_t *n);			// scanner fork: the VFO fin
 static inline const char *ui_mode_name(uint8_t mode)
 {
 	return mode == RADIO_MODE_DMR ? "DMR" : mode == RADIO_MODE_P25 ? "P25" : mode == RADIO_MODE_NXDN ? "NXDN" :
-	       mode == RADIO_MODE_M17 ? "M17" : mode == RADIO_MODE_DSTAR ? "D-STAR" : "FM";
+	       mode == RADIO_MODE_M17 ? "M17" : mode == RADIO_MODE_DSTAR ? "D-STAR" : mode == RADIO_MODE_YSF ? "YSF" : "FM";
 }
+// A channel's: P25 with its phase, 1 on a conventional one. A trunked one's is known only once a call is there
+static inline const char *ui_mode_of(uint8_t mode, uint8_t kind)
+{
+	return mode == RADIO_MODE_P25 && !codeplug_kind_trunked(kind) ? "P25 P1" : ui_mode_name(mode);
+}
+// Whether dual watch can take the channel (radio_dual_takes)
+bool ui_svc_dual_takes(uint16_t number);
 // Copy to VFO: the channel on view into the VFO, which opens (CONFIG_VFO). Returns a radio_vfo_copy_t: VFO_COPY_OK
 // when the request went to the radio core, else why nothing changed
 uint8_t ui_svc_vfo_copy(const radio_view_t *v);
@@ -151,6 +164,9 @@ typedef union {
 #if CONFIG_DSTAR
 	dstar_route_t dstar;
 #endif
+#if CONFIG_YSF
+	ysf_chan_t ysf;
+#endif
 } ui_air_conv_t;
 // ui_svc_write_channel for a P25 or NXDN channel (ch's kind, or a plain one in that mode) with conv as its block:
 // the channel editor's NAC, RAN and rate. A plain channel takes
@@ -177,6 +193,7 @@ bool ui_svc_save_talk_target(uint32_t id, bool private_call);
 
 // --- Scan (radio-features). Whether a scan runs is radio_view_t.scan ---
 bool ui_svc_scan(bool on);			// on: the zone (in the VFO: the band); off: stop where it is
+bool ui_svc_scan_skip_always(uint16_t number, const channel_t *ch);	// ... and out of every later scan: ch is the channel, marked
 bool ui_svc_scan_skip(void);			// nuisance delete of the channel that stopped the scan
 // The strip's name for the scan list the scan follows (w2wfp.md 18.6), "" for none: the radio view carries the list's
 // number only, so the name is read from the codeplug here, once per list, rather than copied into every view
@@ -184,6 +201,19 @@ const char *ui_svc_scan_list_name(uint8_t list);
 // W2WFP (w2wfp.md 19): the next scan scans the zone's own channels (zone_only) or the list the codeplug gives the zone;
 // the list zone index names (0: its own channels); and the scan display, 0 static (the start channel), 1 each channel
 void ui_svc_scan_zone_only(bool zone_only);
+#if CONFIG_TONE_LEARN
+struct learned_tone_s;
+// Pager tones learned (codeplug/learned_tones.h): what the radio heard goes to the store, as a storage job; counts up when
+// one is done, what: LEARN_*
+uint8_t ui_svc_learned_poll(uint8_t *what);
+// Name one ("" for none), or forget it (NULL). False: busy
+bool ui_svc_learned_name(const struct learned_tone_s *t, const char *name);
+#endif
+#if CONFIG_SCAN_ZONES
+// sm00Z (scan-sets.md): a scan is of this set (0: the zone in use), and with a zone's hash the zone goes in or out of it.
+// False: another write is running
+bool ui_svc_scan_set(uint8_t set, uint32_t zone, bool in);
+#endif
 uint8_t ui_svc_scan_list_for(uint16_t channel);	// N2UGS: the first list naming it, 0 none
 uint8_t ui_svc_w2_scan_show(void);
 // Dual watch (docs/ux/dual-watch.md): two channels, each a channel of any zone or the VFO. ref[sel] is the selected
@@ -259,7 +289,9 @@ typedef struct {
 } ui_msg_t;
 uint16_t ui_svc_msg_count(void);		// inbox, newest first
 uint16_t ui_svc_msg_unread(void);
+bool ui_svc_place(int32_t *lat_e7, int32_t *lon_e7);	// where we are: the GPS's fix, else the fixed position; false: neither
 bool ui_svc_msg_get(uint16_t i, ui_msg_t *out);
+uint32_t ui_svc_msg_id(uint16_t i);		// the same for one message while others come and go; 0: none there
 void ui_svc_msg_read(uint16_t i);		// mark read
 bool ui_svc_msg_delete(uint16_t i);
 // Queue a text message; the result comes back as a ui_notify() event
@@ -472,18 +504,18 @@ typedef enum {
 	// ... and two kept where they already were: the scan stop tone (radio_settings_t.scan_beep, off by default) and
 	// the emergency tone for an alert heard (dmr_emergency_settings_t.rx_tone, CONFIG_DMR_EMERGENCY)
 	UI_SET_SCAN_TONE,
-	// Tools > Zone scan speed: empty-channel dwell, ms; independent of the VFO / dual-watch scan_dwell_ms
+	// Tools > Scan settings: empty-channel dwell, ms; independent of the VFO / dual-watch scan_dwell_ms
 	UI_SET_ZONE_SCAN_DWELL,
 	UI_SET_EMERGENCY_TONE,
-	UI_SET_CLASSIC_STYLE,	// UI_STYLE_* visual style (CONFIG_UI_KAWAII)
-	UI_SET_HOME_NAME_FIRST,	// primary text on Pink Home (CONFIG_UI_KAWAII)
+	UI_SET_CLASSIC_STYLE,	// N2UGS: unused (the pink theme's style; kept so later keys keep their numbers)
+	UI_SET_HOME_NAME_FIRST,	// N2UGS: unused (the pink theme's Home; kept so later keys keep their numbers)
 	UI_SET_RADIO_LED_MODE,	// radio_led_mode_t (Settings > Display)
 	UI_SET_VFO_SCAN_LOW, UI_SET_VFO_SCAN_HIGH,	// saved VFO bounds in Hz
 	UI_SET_PERMIT_STYLE, UI_SET_ROGER_BEEP,	// radio_settings_t (Settings > Sound)
 	UI_SET_HOME_ZONE, UI_SET_HOME_TEXT_COLOR, UI_SET_HOME_COMPACT_DUAL,
 	UI_SET_DIGITAL_RX_TRIM,	// decoded digital voice level (Settings > Sound), in dB
 	UI_SET_DMR_REPLAY,	// session-only recording opt-in
-	UI_SET_SCAN_DELAY_MS,	// Tools > Zone scan speed: wait after a received call
+	UI_SET_SCAN_DELAY_MS,	// Tools > Scan settings: wait after a received call
 	UI_SET_DMR_ROGER,	// local Motorola-style PTT release tone
 	UI_SET_FM_ROGER_MDC_ID,
 	UI_SET_SCAN_CHANNEL_NUMBER,
@@ -503,6 +535,32 @@ typedef enum {
 	UI_SET_W2_MIC_SENS, UI_SET_W2_RX_SENS, UI_SET_W2_EQ_RX, UI_SET_W2_EQ_TX,
 	UI_SET_MDC_TX,	// N2UGS: MDC-1200 transmit on (1) or off (radio_settings_t.mdc_tx_off)
 	UI_SET_MDC_LEVEL,	// N2UGS: the burst's level, 1-20
+	UI_SET_UNITS,		// UI_UNITS_*: how distances, speeds and altitudes show (Settings > Display)
+	UI_SET_FIRE_QUIET,	// sm00Z: quiet until paged where a channel asks for it (1), or never (0) (Settings > Audio)
+	UI_SET_ALERT_PAGE,	// sm00Z: the alerts' sounds, ALERT_SND_* (radio/alert_sound.h), in the order of its kinds
+	UI_SET_ALERT_EMERGENCY,
+	UI_SET_ALERT_WEATHER,
+	UI_SET_ALERT_PAGER,	// ... a page for one of the owner's pagers (Tools > Pagers)
+	UI_SET_WEATHER,		// ... which weather alerts are told, WEATHER_* (weather/weather.h)
+	UI_SET_WEATHER_QUIET,	// ... a weather channel is silent but for an alert
+	UI_SET_ALERT_ALL_EMERG,	// ... emergencies of talk groups not followed are listed too
+	UI_SET_SCAN_P25T,	// sm00Z, in the order of SETTINGS_CP_OPT_*: P25 trunked channels in a zone scan
+	UI_SET_SCAN_THOROUGH,	// ... the VFO scan: 0 fast, 1 thorough
+	UI_SET_MONITOR_DMR,	// ... Monitor Scan stops on a DMR control channel
+	UI_SET_WEAK_UHF,	// ... more gain for weak 600-900 MHz signals
+	UI_SET_KEY_SOUND,	// sm00Z: a key press: RADIO_KEY_SOUND_*
+	UI_SET_KEY_PITCH,	// ... RADIO_KEY_PITCH_*
+	UI_SET_KEY_VOLUME,	// ... its own volume, 0..10
+	UI_SET_TRACE,		// sm00Z: the debugging log (storage/tracelog.h)
+	UI_SET_KEY_IN_CALL,	// ... heard while a call is (1), or silent then (0)
+	UI_SET_TONE_LEARN,	// sm00Z: pager tones are learned (Settings > Audio)
+	UI_SET_SHOW_PAGE,	// sm00Z: how long an alert's screen is shown, UI_SHOW_*, in the order of ALERT_SND_* (Settings > Alerts)
+	UI_SET_SHOW_EMERGENCY, UI_SET_SHOW_WEATHER, UI_SET_SHOW_PAGER,
+	UI_SET_COLOR_PAGE,	// ... its color: 0 its own, else UI_ALERT_* + 1
+	UI_SET_COLOR_EMERGENCY, UI_SET_COLOR_WEATHER, UI_SET_COLOR_PAGER,
+	UI_SET_ALERT_REMIND,	// ... how often one on the screen sounds again, UI_REMIND_*
+	UI_SET_REPLY_WAIT,	// sm00Z: how long a P25 trunked call's channel is kept for a reply, RADIO_P25_REPLY_*
+	UI_SET_FM_REC,		// sm00Z: percent of the recordings' space that FM and AM channels have
 	UI_SET_COUNT
 } ui_setting_t;
 
@@ -514,7 +572,23 @@ enum {
 	UI_ACCENT_DEFAULT, UI_ACCENT_RED, UI_ACCENT_ORANGE, UI_ACCENT_YELLOW, UI_ACCENT_TEAL, UI_ACCENT_BLUE,
 	UI_ACCENT_PURPLE, UI_ACCENT_PINK, UI_ACCENT_COUNT
 };
+// An alert's screen, as stored (docs/spec/alerts.md 5)
+enum {
+	UI_SHOW_KEEP, UI_SHOW_OFF, UI_SHOW_15_S, UI_SHOW_30_S, UI_SHOW_1_MIN, UI_SHOW_2_MIN, UI_SHOW_5_MIN, UI_SHOW_10_MIN, UI_SHOW_COUNT
+};
+enum { UI_REMIND_OFF, UI_REMIND_30_S, UI_REMIND_1_MIN, UI_REMIND_5_MIN, UI_REMIND_COUNT };
+enum {
+	UI_ALERT_RED, UI_ALERT_ORANGE, UI_ALERT_YELLOW, UI_ALERT_GREEN, UI_ALERT_TEAL, UI_ALERT_BLUE, UI_ALERT_PURPLE, UI_ALERT_PINK,
+	UI_ALERT_WHITE, UI_ALERT_BLACK, UI_ALERT_COLORS
+};
 int32_t ui_svc_setting_get(uint8_t id);
+// W2WFP FM radio (airband-and-broadcast.md 4.6): its presets and last station, kept on the radio in the
+// codeplug's settings area (keys 0x804C, 0x804D), never written by the CPS. Hz; the presets in order, at most UI_FMR_PRESETS_MAX; 0: none saved
+#define UI_FMR_PRESETS_MAX	20
+uint8_t ui_svc_fmr_presets(uint32_t *hz, uint8_t max);
+bool ui_svc_fmr_presets_set(const uint32_t *hz, uint8_t n);
+uint32_t ui_svc_fmr_last(void);
+void ui_svc_fmr_last_set(uint32_t hz);
 bool ui_svc_setting_set(uint8_t id, int32_t value);
 // The RAM table behind the stub (defaults until set): for the settings no package stores
 int32_t ui_svc_ram_get(uint8_t id);
@@ -673,8 +747,18 @@ uint8_t ui_svc_rec_done(bool *ok);
 uint32_t ui_svc_hist_last(uint32_t *count);
 bool ui_svc_hist_get(uint32_t n, callrec_info_t *i);
 void ui_svc_hist_clear(void);
+#if CONFIG_ALERTS
+// sm00Z: the alerts (docs/spec/alerts.md). Add: the time is filled in; false: busy, ask again at the next tick
+#include "storage/alertlog.h"
+bool ui_svc_alert_add(alert_t *a);
+uint32_t ui_svc_alert_last(uint32_t *count);
+bool ui_svc_alert_get(uint32_t n, alert_t *a);
+void ui_svc_alert_clear(void);
+void ui_svc_alert_try(uint8_t kind, uint8_t sound);	// hear one (ALERT_SND_*)
+#endif
 // Diagnostics: line i of how the data flash is used and worn. False past the last
 bool ui_svc_storage_line(uint8_t i, char *buf, uint8_t len);
 #endif
+void ui_svc_alert_again(uint8_t kind);	// a kind's own sound
 
 #endif

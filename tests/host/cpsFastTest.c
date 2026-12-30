@@ -21,7 +21,8 @@
 #include "sim/sim_flash.h"
 
 static int failures, checks;
-uint32_t hal_millis(void) { return 100; }
+static uint32_t test_ms = 100;
+uint32_t hal_millis(void) { return test_ms; }
 
 #define CHECK(cond) do { checks++; if (!(cond)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); failures++; } } while (0)
 
@@ -984,10 +985,21 @@ static void test_fast_programming_lock(void)
 	settings_pin_boot();
 	CHECK(!settings_pin_enabled() && settings_read_pin_enabled());
 	uint8_t auth[] = { CPSF_OP_PIN_READ, '0','0','1','2','3','4', CPSF_OP_INFO };
-	CHECK(op(CPSF_OP_INFO) == DL_ST_REFUSED && call(auth, sizeof auth) == DL_ST_OK);
+	CHECK(op(CPSF_OP_INFO) == DL_ST_OK && begin(CPSF_MODE_DIRECT) == DL_ST_REFUSED && call(auth, sizeof auth) == DL_ST_OK);
 	auth[7] = CPSF_OP_BEGIN;
 	CHECK(call(auth, sizeof auth) == DL_ST_REFUSED);
 	auth[7] = CPSF_OP_INFO;
+	CHECK(op(CPSF_OP_INFO) == DL_ST_OK && begin(CPSF_MODE_DIRECT) == DL_ST_OK && op(CPSF_OP_ABORT) == DL_ST_OK);
+	test_ms += SETTINGS_UNLOCK_MS + 1u;	// a minute without a request
+	CHECK(op(CPSF_OP_INFO) == DL_ST_OK && begin(CPSF_MODE_DIRECT) == DL_ST_REFUSED);
+	uint8_t sums[] = { CPSF_OP_SUMS, 0, 0, 0, 0, 1 }, rd[] = { CPSF_OP_READ, 0, 0, 0, 0, 0, 0 };
+	settings_lock_cover(SETTINGS_LOCK_WRITE);	// anyone may read
+	CHECK(op(CPSF_OP_INFO) == DL_ST_OK && call(sums, sizeof sums) == DL_ST_OK && call(rd, sizeof rd) == DL_ST_OK);
+	CHECK(begin(CPSF_MODE_DIRECT) == DL_ST_REFUSED && op(CPSF_OP_COMMIT) == DL_ST_REFUSED && op(CPSF_OP_DATA) == DL_ST_REFUSED);
+	settings_lock_cover(SETTINGS_LOCK_READ);
+	CHECK(op(CPSF_OP_INFO) == DL_ST_OK && call(sums, sizeof sums) == DL_ST_REFUSED && call(rd, sizeof rd) == DL_ST_REFUSED);
+	CHECK(begin(CPSF_MODE_DIRECT) == DL_ST_OK && op(CPSF_OP_ABORT) == DL_ST_OK);
+	settings_lock_cover(SETTINGS_LOCK_BOTH);
 	settings_pin_prompt(true);
 	CHECK(call(auth, sizeof auth) == DL_ST_REFUSED);
 	settings_pin_prompt(false);

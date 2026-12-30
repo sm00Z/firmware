@@ -13,6 +13,7 @@
 // when its sector is full, the next sector of the ring is erased and used (it only holds older records).
 #include <stddef.h>
 #include <string.h>
+#include "config.h"
 #include "settings/settings.h"
 #include "storage/storage.h"
 
@@ -29,11 +30,14 @@ _Static_assert(SETTINGS_PAGES <= SETTINGS_PAGES_MAX, "settings_t outgrew its pag
 _Static_assert(sizeof(settings_t) % 4 == 0, "settings_t has tail padding");
 _Static_assert(offsetof(settings_t, dual_b) == SETTINGS_PAGE_BYTES, "page 1 starts at its first field");
 _Static_assert(offsetof(settings_t, ref_trim_ppb) % 2 == 0, "ref_trim_ppb is aligned");
-_Static_assert(sizeof(settings_t) == 464, "settings_t changed size: update docs/spec/settings-store.md 3 and this");
+_Static_assert(sizeof(settings_t) == 472, "settings_t changed size: update docs/spec/settings-store.md 3 and this");
 
 static settings_t live;			// under the quick lock
-static settings_t saved;		// what the newest record holds (or the defaults)
-static settings_t before;		// live at settings_begin
+// Changes are found by a CRC-32 of each page (RadioFoundry d77be8cc): a change within 32 consecutive bits always shows, a
+// wider one is missed once in 2^32
+static uint32_t saved_crc[SETTINGS_PAGES];	// of what the newest records hold (or the defaults)
+static uint32_t begin_crc[SETTINGS_PAGES];	// of live at settings_begin
+static bool unstored;			// nothing stored here yet, so dirty whatever the CRCs say
 static bool have_flash;
 static bool dirty;
 static uint32_t changed_ms;
@@ -92,6 +96,32 @@ static uint16_t page_len(unsigned k)
 	return (uint16_t)(n < SETTINGS_PAGE_BYTES ? n : SETTINGS_PAGE_BYTES);
 }
 
+static void page_crcs(const settings_t *s, uint32_t crc[SETTINGS_PAGES])
+{
+	for (unsigned k = 0; k < SETTINGS_PAGES; k++) {
+		crc[k] = storage_crc32(0, (const uint8_t *)s + k * SETTINGS_PAGE_BYTES, page_len(k));
+	}
+}
+
+static bool same_crcs(const uint32_t a[SETTINGS_PAGES], const uint32_t b[SETTINGS_PAGES])
+{
+	return memcmp(a, b, SETTINGS_PAGES * sizeof(a[0])) == 0;
+}
+
+// What `s` holds is what is stored
+static void mark_saved(const settings_t *s)
+{
+	page_crcs(s, saved_crc);
+	unstored = false;
+}
+
+// Whether live differs from what the newest records hold; crc gets live's page CRCs
+static bool live_unsaved(uint32_t crc[SETTINGS_PAGES])
+{
+	page_crcs(&live, crc);
+	return unstored || !same_crcs(crc, saved_crc);
+}
+
 static void put32(uint8_t *p, uint32_t v)
 {
 	p[0] = (uint8_t)v;
@@ -136,9 +166,10 @@ static bool have_newest;		// stats.sector / stats.slot point at the newest valid
 static uint32_t valid_mask, save_mask;
 #define SECTORS_MAX	32u
 static uint32_t next_seq;		// the next record's sequence number: past every record in the ring
-// Slot buffers, used only under the storage lock (kept off the small housekeeping and start-up task stacks)
+// The slot buffer, used only under the storage lock (kept off the small housekeeping and start-up task stacks). One is
+// enough: next_slot's scan is over before put_record reads its record back, and settings_init calls neither. The
+// record put_record builds has its own
 static uint8_t slot_buf[SLOT_SIZE];
-static uint8_t slot_buf2[SLOT_SIZE];
 
 static uint16_t rec_page(const uint8_t *r) { return (uint16_t)((r[8] | (r[9] << 8)) >> SETTINGS_PAGE_SHIFT); }
 static uint16_t rec_layout(const uint8_t *r) { return (uint16_t)((r[8] | (r[9] << 8)) & 0x0FFFu); }
@@ -163,7 +194,7 @@ settings_load_t settings_init(void)
 	valid_mask = 0;
 	have_flash = storage_ready() && m != NULL && m->settings_size >= 2u * STORAGE_SECTOR;
 	if (!have_flash) {
-		saved = live;
+		mark_saved(&live);
 		stats.load = storage_region() == STORAGE_REGION_FOREIGN ? SETTINGS_FOREIGN : SETTINGS_RAM;
 		return (settings_load_t)stats.load;
 	}
@@ -185,18 +216,19 @@ settings_load_t settings_init(void)
 		ring_base = m->settings_addr;
 		sectors = ring_sectors(m->settings_size);
 	}
-	saved = live;
+	mark_saved(&live);
+	dirty = false;
 #if CONFIG_RX_EXT && CONFIG_RX_EXT_ON
 	// Older records only stored the on/off bit, so a saved zero overrode
 	// this build's default. Apply it once and persist the explicit choice.
 	if (board.rx_ext_count != 0 && (live.cp_flags & SETTINGS_CP_RX_EXT_SET) == 0) {
 		live.cp_flags |= SETTINGS_CP_RX_EXT | SETTINGS_CP_RX_EXT_SET;
 		changed_ms = 0; // the settings task can save this from boot
+		dirty = true;
 	}
 #endif
-	dirty = live.cp_flags != saved.cp_flags;
 	if (moved) {
-		memset(&saved, 0xFF, sizeof(saved));	// nothing stored here: unlike anything live holds
+		unstored = true;	// here: unlike anything live holds
 		dirty = true;
 		changed_ms = 0;
 	}
@@ -312,7 +344,7 @@ static void ensure(void)
 {
 	if (!inited) {
 		settings_defaults(&live);
-		saved = live;
+		mark_saved(&live);
 		inited = true;
 	}
 }
@@ -325,20 +357,45 @@ void settings_read(settings_t *out)
 	storage_quick_unlock();
 }
 
+uint32_t settings_read_field(size_t offset, size_t size)
+{
+	uint32_t v = 0;
+	if ((size != 1 && size != 2 && size != 4) || offset > sizeof(live) || size > sizeof(live) - offset) {
+		return 0;
+	}
+	storage_quick_lock();
+	ensure();
+	const uint8_t *p = (const uint8_t *)&live + offset;
+	if (size == 1) {
+		v = *p;
+	} else if (size == 2) {
+		uint16_t h;
+		memcpy(&h, p, sizeof h);
+		v = h;
+	} else {
+		memcpy(&v, p, sizeof v);
+	}
+	storage_quick_unlock();
+	return v;
+}
+
 settings_t *settings_begin(void)
 {
 	storage_quick_lock();
 	ensure();
-	before = live;
+	page_crcs(&live, begin_crc);
 	return &live;
 }
 
 void settings_end(uint32_t now_ms)
 {
-	if (memcmp(&live, &before, sizeof(live)) != 0) {
+	uint32_t crc[SETTINGS_PAGES];
+	bool unsaved = live_unsaved(crc);	// false when changed back to what is stored
+	if (!same_crcs(crc, begin_crc)) {
 		changed_ms = now_ms;	// the save waits until changes rest
 	}
-	dirty = memcmp(&live, &saved, sizeof(live)) != 0;	// false when changed back to what is stored
+	// Last: settings_poll reads both without the lock, and must not see the new dirty with the old time
+	dirty = unsaved;
 	storage_quick_unlock();
 }
 
@@ -346,7 +403,7 @@ void settings_end(uint32_t now_ms)
 // that holds no page of the set in force or of this save (erased first). False when every sector does
 static bool next_slot(uint16_t *sector, uint16_t *slot, bool *erase)
 {
-	uint8_t *r = slot_buf2;
+	uint8_t *r = slot_buf;
 	uint16_t sec = have_newest ? stats.sector : 0;
 	uint16_t sl = have_newest ? (uint16_t)(stats.slot + 1u) : 0;
 
@@ -458,9 +515,10 @@ static bool save_now(void)
 	if (!save(&copy)) {
 		return false;
 	}
+	uint32_t crc[SETTINGS_PAGES];
 	storage_quick_lock();
-	saved = copy;
-	dirty = memcmp(&live, &saved, sizeof(live)) != 0;	// changed again meanwhile: saved later
+	mark_saved(&copy);
+	dirty = live_unsaved(crc);	// changed again meanwhile: saved later
 	storage_quick_unlock();
 	return true;
 }
@@ -484,7 +542,7 @@ static void attach(uint32_t now_ms)
 	stats.slot = 0;
 	stats.skipped = 0;
 	stats.load = SETTINGS_DEFAULTS;
-	memset(&saved, 0xFF, sizeof(saved));	// nothing stored: unlike anything live holds, so the first poll saves
+	unstored = true;	// unlike anything live holds, so the first poll saves
 	dirty = true;
 	changed_ms = now_ms - SETTINGS_SAVE_DELAY_MS;
 	have_flash = true;

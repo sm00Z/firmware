@@ -177,6 +177,10 @@ An edit that fails is ended too: it is reported as not saved, so it must not be 
 ## 6. Contacts by ID
 
 CONTACT_INDEX is sorted by key, then by contact number: key (4) = the ID, with bit 31 set for a private contact; number (2).
+The radio's passes over the contacts (a search, the contact list) end at the highest contact number in this index or
+among the contacts edited since, found once after each change of the codeplug: without it every key of a search read all
+10,000 places.
+
 An all call has the ID 0xFFFFFF. Unused records are 0xFF, so they sort last. The PC makes it. A lookup is a binary search, some 14 short reads for 10,000
 contacts.
 

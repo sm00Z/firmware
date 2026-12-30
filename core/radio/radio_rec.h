@@ -34,6 +34,19 @@ void radio_rec_end(bool keep);
 void radio_rec_pause(void);
 void radio_rec_resume(uint8_t codec, uint32_t dst);	// radio_rec_start, or goes on
 void radio_rec_left(void);
+#if CONFIG_FM_RECORD
+// --- FM and AM (the radio task) ---
+// An analog channel's sound, coded by P25's voice encoder in the memory P25's voice path has while P25 runs
+typedef struct {
+	bool open;		// the squelch is
+	bool am;
+	uint32_t hz, now_ms;
+} radio_rec_fm_t;
+bool radio_rec_fm_wanted(void);		// analog calls are recorded at all: they have space, and Record calls isn't Off
+void radio_rec_fm(const radio_rec_fm_t *c, const int16_t *pcm, uint16_t n);	// 8 kHz; every poll, with nothing to hand over too
+void radio_rec_fm_end(void);		// ends a call being recorded; the memory is free again
+void radio_rec_set_share(uint8_t percent);	// of the recordings' space that analog calls have, 0 none
+#endif
 // DMR's sink: records, and hands on to the voice path while nothing is played
 const dmr_voice_sink_t *radio_rec_dmr_sink(void);
 
@@ -69,5 +82,6 @@ void radio_rec_play_last(void);
 void radio_rec_stop(void);
 void radio_rec_area(uint32_t at[4]);		// the flash the recordings use: from, to, and a second range
 uint32_t radio_rec_time(uint32_t now_ms);	// seconds since 1970 UTC, 0: the clock was never set
+int8_t radio_rec_tz(void);			// local time now, quarter hours from UTC (callrec_info_t.tz)
 
 #endif

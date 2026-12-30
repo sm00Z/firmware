@@ -31,6 +31,12 @@ void batt_init(batt_t *b);
 // One reading (mV, 0 = none: ignored). low_mv / crit_mv from the board, 0 = that warning off. Returns a warning to
 // sound now (a new level, or the repeat interval elapsed)
 batt_event_t batt_update(batt_t *b, uint16_t mv, uint16_t low_mv, uint16_t crit_mv, uint32_t now_ms);
+// The percentage warnings: at the owner's level (warn, 0 = off) and once more at each of 25, 15, 10 and 5 % below it.
+// pct: the battery (0 = unknown: ignored). *last holds the level last warned at, 0 = none (its start value). Returns the
+// level to warn at now, 0 for none. A battery already below the level warns at once; a level warns again only after a
+// rise of BATT_ALERT_HYST_PCT above it (charging)
+#define BATT_ALERT_HYST_PCT	3u
+uint8_t batt_pct_alert(uint8_t *last, uint8_t pct, uint8_t warn);
 // How long the battery has been critical (0 = not)
 uint32_t batt_critical_for(const batt_t *b, uint32_t now_ms);
 

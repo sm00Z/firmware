@@ -55,7 +55,7 @@ Classes: 0 motorway, 1 trunk, 2 primary, 3 secondary, 4 tertiary, 5 street, 6 mi
 Tools > APRS Map (last row; a key can open it too, key function 24 `aprsMap`) asks first:
 
 - **Tracking**: tunes the VFO to the APRS frequency in use (Tools > APRS), FM, no tones, 25 kHz, stopping scan;
-  leaving the map puts the VFO or the channel back. Refused while transmitting or with no APRS frequency.
+  leaving the map puts the VFO or the channel back, and the scan, dual watch or AM reception that ran. Refused while transmitting or with no APRS frequency.
 - **My position**: the radio stays where it is.
 
 The map checks its CRC a little at each tick (16 KB), showing the percentage; a damaged or missing map gives radar
@@ -65,6 +65,7 @@ clipped to the view.
 
 Stations come from the APRS engine's list (12 stations). Symbols are drawn by our own code (common primary-table
 symbols, then a disc with the symbol character); calls go right of the symbol, else left, else are left out, newest
-stations first, and never over our own mark. Distances are in miles in the North America region, otherwise km.
+stations first, and never over our own mark. Distances follow Settings > Display > Units (`CONFIG_UNITS`). In a
+build without that setting they are in miles in the North America region, otherwise km.
 
 Keys: Up/Down or 3/1 zoom, Left/Right and 2/4/6/8 pan, 5 back to us, Back leaves.

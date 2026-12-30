@@ -34,9 +34,9 @@ A green dot means that everything is saved. The editor also keeps a draft by its
 
 | Group | Pages |
 |---|---|
-| Radio | Sound, Display, Buttons & keys, Listening, Scanning, Power, Location & clock, Start screen & name |
+| Radio | Sound, Display, Alerts, Buttons & keys, Listening, Scanning, Power, Location & clock, Start screen & name |
 | Memory | Channels, Zones, Scan Lists |
-| Talk groups | Talkgroups, Contacts, RX Group Lists, ID Ranges, Fire Tones |
+| Talk groups | Talkgroups, Contacts, RX Group Lists, ID Ranges, MDC Units, DMR ID Database, Fire Tones |
 | Trunking | Systems, Talk groups followed, Priorities |
 | APRS | APRS, APRS Map |
 | Calls | What to record, Recordings |
@@ -48,15 +48,37 @@ The number beside a page is how many entries it has.
 
 | To | Do |
 |---|---|
-| Move | Arrow keys |
-| Change a cell | Type, or press Enter or F2. Enter keeps it, Esc doesn't, Tab goes on |
-| Tick a box | Space |
+| Change a cell | Click it. Lists open and boxes change at once. Enter saves, Esc cancels, Tab goes on |
+| Copy, paste, duplicate, delete | Right-click. Ctrl+C and Ctrl+V work on a cell. Paste takes one value at a time |
+| Move without the mouse | Arrow keys. Enter or F2 opens a cell, Space ticks a box |
 | Sort the view | Click a column's title. The order on the radio doesn't change |
 | Change its number | **Move Up**, **Move Down**, **Renumber** |
-| Open the full form | The pencil at the start of the row |
+| Open the full form | The pencil at the start of the row, or **Edit Row** in the right-click menu |
 | Find an entry | Type in **Filter** |
 | Change many at once | Tick the rows, then **Bulk Edit** |
 | Copy one | Tick it, then **Duplicate** |
+
+A line above the table says why a gray cell can't be changed, and what is wrong with a value.
+
+## Find anything
+
+Press **Ctrl+K** or use the box at the top. It searches channels, talk groups, zones, systems, settings and pages, and opens the place you choose. In the Android app each table has its **Filter** instead.
+
+## Unsaved changes
+
+Before **New**, **Open File** or **Read from Radio** replaces your work, the CPS asks: **Save First**, **Discard My Changes** or **Cancel**.
+
+## More than one radio
+
+A codeplug belongs to the radio it was read from. Write it to another radio and it goes there whole, after a warning about what would be lost there. The two never get mixed.
+
+## If the radio has a password
+
+The CPS asks for the six digits of the [codeplug password](11-radio-settings.md#the-codeplug-password) when it needs them.
+
+## What the firmware can't use
+
+The CPS knows which features the connected radio's firmware has. What it can't use is marked, and **Write to Radio** asks what to do with it. That matters after you [built your own firmware](19-flasher.md#build-your-own-firmware). **Problems** has the setting for it.
 
 ## Listen only
 
@@ -72,7 +94,7 @@ The flag at the top right switches between English and 11 other languages. No na
 
 ## Which version you have
 
-The window's title and the last line of every page say it, such as **v3.6.10**. A test build has a build number, a release has none. The Android app shows the same number in **More**.
+The window's title and the last line of every page say it, such as **v3.7.0**. A test build has a build number, a release has none. The Android app shows the same number in **More**.
 
 ## What's new
 

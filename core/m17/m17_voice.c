@@ -135,6 +135,7 @@ static const m17_engine_hooks_t hooks = { rx_start, rx_voice, rx_end, tx_voice }
 static uint32_t (*now_fn)(void);
 static uint32_t codec_lag_us;
 static bool rx_slow, tx_slow;
+static int16_t last_rx;
 
 static uint32_t clock_us(void)
 {
@@ -187,10 +188,6 @@ static void rx_block(struct CODEC2 *c, int16_t *spk)
 		codec_lag_us = 0;
 		STORE(rx_slow, false);
 	}
-	if (LOAD(rx_slow)) {
-		silence(spk);
-		return;
-	}
 	uint8_t t = rx_tail, h = LOAD(rx_head);
 	while (t != h && rxq_seq[t & (M17_VOICE_QUEUE - 1)] != cb_seq)
 		t++;
@@ -220,23 +217,37 @@ static void rx_block(struct CODEC2 *c, int16_t *spk)
 		return;
 	}
 	if (queued == 0) {
+		if (LOAD(rx_slow)) {
+			codec_lag_us = 0;
+			STORE(rx_slow, false);
+		}
 		if (ended) {
 			cb_live = cb_playing = false;
-			speaker(false);
+			if (!cb_mixing)
+				speaker(false);	// a beep in it keeps the route: its end turns it off
 		} else {
 			stats.rx_underruns++;
 		}
 		silence(spk);
 		return;
 	}
+	// lyra XE1POC: a late decode gave valid sound. The next period goes back to the scheduler and one block is dropped,
+	// then the same call goes on
+	if (LOAD(rx_slow)) {
+		STORE(rx_tail, (uint8_t)(t + 1));
+		STORE(rx_slow, false);
+		codec_lag_us = 0;
+		for (int i = 0; i < 16; i++)
+			spk[i] = (int16_t)(last_rx * (15 - i) / 16);
+		memset(spk + 16, 0, (AUDIO_BLOCK_SAMPLES - 16) * sizeof *spk);
+		return;
+	}
 	uint32_t t0 = clock_us();
 	codec2_decode(c, spk, rxq[t & (M17_VOICE_QUEUE - 1)]);
 	STORE(rx_tail, (uint8_t)(t + 1));
 	if (!on_time(&stats.dec_us, &stats.dec_us_max, t0)) {
+		last_rx = spk[AUDIO_BLOCK_SAMPLES - 1];
 		STORE(rx_slow, true);
-		speaker(false);
-		silence(spk);
-		return;
 	}
 	stats.rx_frames++;
 }

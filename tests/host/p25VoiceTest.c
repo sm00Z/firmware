@@ -216,6 +216,27 @@ static void testShortCallAndNewCall(void)
 	for (int i = 0; i < P25_VOICE_LEAD + 9; i++)
 		heard |= block();
 	CHECK(heard, "frames without a start did not play");
+	hk->rx_end(NULL);
+	while (block())
+		;
+	// sm00Z: a reply's header while the call before still plays: that one plays to its end, the reply after it
+	p25VoiceResetStats();
+	hk->rx_start(NULL, NULL);
+	ldu(0);
+	hk->rx_end(NULL);
+	for (int i = 0; i < P25_VOICE_LEAD + 4; i++)
+		block();
+	hk->rx_start(NULL, NULL);
+	for (int i = 0; i < 10; i++)
+		block();
+	p25VoiceGetStats(&s);
+	CHECK(s.rx_frames == 9, "%u of 9 frames before a quick reply", (unsigned)s.rx_frames);
+	ldu(0);
+	hk->rx_end(NULL);
+	for (int i = 0; i < P25_VOICE_LEAD + 12; i++)
+		block();
+	p25VoiceGetStats(&s);
+	CHECK(s.rx_frames == 18 && s.rx_calls == 2 && !spk_on, "the reply: %u frames", (unsigned)s.rx_frames);
 }
 
 static bool mixing;

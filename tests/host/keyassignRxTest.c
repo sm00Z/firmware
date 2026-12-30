@@ -24,6 +24,8 @@ int main(void)
 		CHECK(out[0].short_action == ACT_AB && out[0].long_action == ACT_USER_2 && !out[0].raw_edges);
 	}
 	CHECK(keyassign_allowed(KEYFN_TALK_TARGET, false) && keyassign_allowed(KEYFN_MONITOR, false) && keyassign_allowed(KEYFN_SCAN, true));
+	for (uint8_t hold = 0; hold < 2; hold++)	// (built with CONFIG_LATCH_KEYS)
+		CHECK(keyassign_allowed(KEYFN_SCAN_SKIP, hold) && keyassign_allowed(KEYFN_MONITOR_TOGGLE, hold));
 	printf("# keyassignRxTest: %d checks, %s\n", checks, failures ? "FAILED" : "PASSED");
 	return failures != 0;
 }

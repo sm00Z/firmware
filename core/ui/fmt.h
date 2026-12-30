@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "hal_radio.h"
+#include "config.h"
 
 // Appends to a fixed buffer, always terminated, silently truncated
 typedef struct {
@@ -25,6 +26,10 @@ void sb_u32(sbuf_t *b, uint32_t v, int min_digits);
 void sb_i32(sbuf_t *b, int32_t v);
 // Upper-case hex, exactly digits digits (a P25 NAC: 293, F7E)
 void sb_hex(sbuf_t *b, uint32_t v, int digits);
+// A P25 NAC as the chips say it: "NAC 293"
+void sb_nac(sbuf_t *b, uint16_t nac);
+// An NXDN RAN and rate as the chips say it: "RAN 1 9600"
+void sb_ran(sbuf_t *b, uint8_t ran, bool rate9600);
 // MHz with 3 decimals, more (up to 5) when the frequency needs them: 146.520, 446.00625
 void sb_freq(sbuf_t *b, uint32_t hz);
 // CTCSS 100.0, DCS D023N / D023I, empty for none
@@ -42,7 +47,25 @@ void sb_degrees(sbuf_t *b, int32_t e7);
 void sb_coord(sbuf_t *b, int32_t e7, char pos, char neg);
 // The nearest of the 8 compass points to a bearing in degrees: "NE"
 void sb_compass(sbuf_t *b, uint16_t bearing);
-// A distance and a compass point: "850 m NE", "12.3 km S", "240 km W"
+// The units every distance, speed and altitude is shown in (Settings > Display > Units, UI_SET_UNITS): false metric,
+// true imperial. The UI sets it from the setting; the builders below read it
+#if CONFIG_UNITS
+extern bool fmt_imperial;
+#else
+#define fmt_imperial false
+#endif
+// A distance: "850 m", "12.3 km", "240 km"; imperial "420 ft" under a tenth of a mile, "7.6 mi", "150 mi"
+void sb_distance(sbuf_t *b, uint32_t meters);
+// A distance in whole kilometers or miles with no space, for tight rows: "12km", "8mi"
+void sb_distance_whole(sbuf_t *b, uint32_t meters);
+// A speed: "45 km/h", "28 mph"
+void sb_speed(sbuf_t *b, uint32_t kmh);
+// An altitude: "1250 m", "4101 ft"
+void sb_altitude(sbuf_t *b, int32_t meters);
+// A search radius picked from a list of whole kilometers or miles: its unit (" km", " mi") and its length in meters
+const char *fmt_radius_unit(void);
+uint32_t fmt_radius_m(uint16_t radius);
+// A distance and a compass point: "850 m NE", "12.3 km S", "240 km W"; imperial "7.6 mi S"
 void sb_range(sbuf_t *b, uint32_t meters, uint16_t bearing);
 
 #endif

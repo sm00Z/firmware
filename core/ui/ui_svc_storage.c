@@ -16,15 +16,20 @@
 #include <string.h>
 #include "board.h"
 #include "ui_svc.h"
+#include "radio/alert_sound.h"
 #include "fmt.h"
 #include "i18n.h"
 #include "radio/voice_audio.h"
 #include "radio/radio.h"
 #include "settings/settings.h"
+#include "settings/settings_pin.h"
 #include "radio/ref_trim.h"
 #include "radio/digital_rx_trim.h"
 #include "storage/storage.h"
+#include "storage/tracelog.h"
 #include "codeplug/codeplug.h"
+#include "codeplug/scan_sets.h"
+#include "codeplug/learned_tones.h"
 #include "codeplug/codeplug_kv.h"
 #include "codeplug/codeplug_keys.h"
 #include "radio/radio_keys.h"
@@ -64,6 +69,9 @@
 #if CONFIG_M17
 #include "m17/m17_codeplug.h"
 #include "radio/radio_m17.h"
+#endif
+#if CONFIG_YSF
+#include "ysf/ysf_codeplug.h"
 #endif
 #if CONFIG_KEY_ASSIGN
 #include "input/input.h"
@@ -164,10 +172,18 @@ static bool w2_style_dirty;	// set on the radio, not yet in the codeplug (style_
 static int8_t w2_utc_off = UI_UTC_AUTO;	// scanner fork: automatic until a codeplug sets an offset
 #endif
 
+// A stored value the settings can hold, else what stands for it: the field is read once, so another task's change can't
+// come between the check and the value
+static int32_t in_range(uint32_t v, uint32_t lo, uint32_t hi, int32_t other)
+{
+	return v >= lo && v <= hi ? (int32_t)v : other;
+}
+
+// Each case reads just its field (SETTINGS_FIELD): a whole settings_t on this frame made it one of the deepest on the
+// tasks' paths (docs/dev/stack-check.md)
 int32_t ui_svc_setting_get(uint8_t id)
 {
 	radio_settings_t rs;
-	settings_t st;
 	// W2WFP: the codeplug's UI keys, kept in RAM (w2_ui_keys)
 	if (id == UI_SET_W2_HOME) {
 		return w2_home;
@@ -191,6 +207,11 @@ int32_t ui_svc_setting_get(uint8_t id)
 	switch (id) {
 	case UI_SET_KEY_TONES:
 	case UI_SET_TONE_VOLUME:
+#if CONFIG_KEY_SOUND
+	case UI_SET_KEY_SOUND:
+	case UI_SET_KEY_PITCH:
+	case UI_SET_KEY_VOLUME:
+#endif
 	case UI_SET_TOT_S:
 	case UI_SET_BACKLIGHT_S:
 	case UI_SET_BATTERY_SAVER:
@@ -199,6 +220,14 @@ int32_t ui_svc_setting_get(uint8_t id)
 			return rs.key_beep;
 		if (id == UI_SET_TONE_VOLUME)
 			return (rs.beep_level + 5) / 10;
+#if CONFIG_KEY_SOUND
+		if (id == UI_SET_KEY_SOUND)
+			return RADIO_KEY_SOUND(rs.key_sound);
+		if (id == UI_SET_KEY_PITCH)
+			return RADIO_KEY_PITCH(rs.key_sound);
+		if (id == UI_SET_KEY_VOLUME)
+			return RADIO_KEY_VOLUME(rs.key_sound);
+#endif
 		if (id == UI_SET_TOT_S)
 			return rs.tot_s;
 		if (id == UI_SET_BACKLIGHT_S)	// < 0: dims, never goes off
@@ -206,25 +235,34 @@ int32_t ui_svc_setting_get(uint8_t id)
 										    : rs.backlight_dim_s;
 		return rs.rx_save != 0;
 	case UI_SET_VOLUME:
-		settings_read(&st);
-		return radio_volume_step(st.volume);
+		return radio_volume_step(SETTINGS_FIELD(volume));
 	case UI_SET_KNOB_WHEN_LOCKED:
-		settings_read(&st);
-		return (st.sound_flags & SETTINGS_KNOB_LOCK) == 0;	// stored as the lock, shown as the knob working
+		return (SETTINGS_FIELD(sound_flags) & SETTINGS_KNOB_LOCK) == 0;	// stored as the lock, shown as the knob working
 	case UI_SET_BRIGHTNESS:
-		settings_read(&st);
-		return st.brightness >= 10 && st.brightness <= 100 ? st.brightness : 100;
+		return in_range(SETTINGS_FIELD(brightness), 10, 100, 100);
 	case UI_SET_SQUELCH:
-		settings_read(&st);
-		return st.squelch <= 9 ? st.squelch : ui_svc_ram_get(id);
+		return in_range(SETTINGS_FIELD(squelch), 0, 9, ui_svc_ram_get(id));
 #if CONFIG_RX_EXT
 	case UI_SET_RX_EXT:
-		settings_read(&st);
-		return (st.cp_flags & SETTINGS_CP_RX_EXT) != 0;
+		return (SETTINGS_FIELD(cp_flags) & SETTINGS_CP_RX_EXT) != 0;
+#endif
+#if CONFIG_SCAN_P25T
+	case UI_SET_SCAN_P25T:
+#endif
+#if CONFIG_SCAN_THOROUGH
+	case UI_SET_SCAN_THOROUGH:
+#endif
+#if CONFIG_MONITOR_DMR
+	case UI_SET_MONITOR_DMR:
+#endif
+#if CONFIG_WEAK_UHF
+	case UI_SET_WEAK_UHF:
+#endif
+#if CONFIG_RX_OPTIONS
+		return (SETTINGS_FIELD(cp_flags) & (uint32_t)SETTINGS_CP_OPT_SCAN_P25T << (id - UI_SET_SCAN_P25T)) != 0;
 #endif
 	case UI_SET_HOTSPOT_AUTO:
-		settings_read(&st);
-		return st.hotspot_allowed != 0;
+		return SETTINGS_FIELD(hotspot_allowed) != 0;
 	case UI_SET_REPLY_S:
 		radio_get_settings(&rs);
 		return ui_svc_reply_shown(&rs);
@@ -249,54 +287,42 @@ int32_t ui_svc_setting_get(uint8_t id)
 		return rs.bcast_step == RADIO_BCAST_STEP_100 ? 100 : 200;
 #endif
 	case UI_SET_MIC_GAIN:
-		settings_read(&st);
-		return st.mic_gain <= 10 ? st.mic_gain : 5;
+		return in_range(SETTINGS_FIELD(mic_gain), 0, 10, 5);
 #if CONFIG_DIGITAL_RX_TRIM
 	case UI_SET_DIGITAL_RX_TRIM:
-		settings_read(&st);
-		return -DIGITAL_RX_TRIM_DB * (int32_t)digital_rx_trim_step(st.digital_rx_trim);
+		return digital_rx_trim_db(SETTINGS_FIELD(digital_rx_trim));
 #endif
 	case UI_SET_REF_TRIM:
-		settings_read(&st);
-		return ref_trim_clamp(st.ref_trim_ppb);
+		return ref_trim_clamp(SETTINGS_FIELD(ref_trim_ppb));
 	case UI_SET_VFO_STEP:
-		settings_read(&st);
-		return st.vfo_step_hz >= 1000u && st.vfo_step_hz <= 1000000u ? (int32_t)(st.vfo_step_hz / 10u) : 0;
+		return in_range(SETTINGS_FIELD(vfo_step_hz), 1000u, 1000000u, 0) / 10;
 #if CONFIG_DUAL_WATCH
 	case UI_SET_DUAL_B: {
-		settings_read(&st);
-		int32_t b = st.dual_b;
+		int32_t b = SETTINGS_FIELD(dual_b);
 		if (b == SETTINGS_DUAL_VFO || b == SETTINGS_DUAL_VFO + 1u)
 			b = UI_DUAL_B_VFO + (b - (int32_t)SETTINGS_DUAL_VFO);
 		else if (b > (int32_t)SETTINGS_DUAL_VFO)
 			b -= 2;		// sm00Z: channels from 1025 on are kept past the two VFOs' numbers
 		if (b > UI_DUAL_B_VFO2)
 			return 0;
-		return b | ((st.dual_state & SETTINGS_DUAL_ON) ? UI_DUAL_ON : 0) |
-		       ((st.dual_state & SETTINGS_DUAL_B_SEL) ? UI_DUAL_B_SEL : 0);
+		return b | ((SETTINGS_FIELD(dual_state) & SETTINGS_DUAL_ON) ? UI_DUAL_ON : 0) |
+		       ((SETTINGS_FIELD(dual_state) & SETTINGS_DUAL_B_SEL) ? UI_DUAL_B_SEL : 0);
 	}
 #endif
 	case UI_SET_AUTO_LOCK_S:
-		settings_read(&st);
-		return st.auto_lock_s;
+		return SETTINGS_FIELD(auto_lock_s);
 	case UI_SET_LONG_PRESS_MS:
-		settings_read(&st);
-		return st.long_press_ms != 0 ? st.long_press_ms : ui_svc_ram_get(id);
+		return in_range(SETTINGS_FIELD(long_press_ms), 1, UINT16_MAX, ui_svc_ram_get(id));
 	case UI_SET_REPEAT_MS:
-		settings_read(&st);
-		return st.repeat_ms != 0 ? st.repeat_ms : ui_svc_ram_get(id);
+		return in_range(SETTINGS_FIELD(repeat_ms), 1, UINT16_MAX, ui_svc_ram_get(id));
 	case UI_SET_GPS:
-		settings_read(&st);
-		return st.gps != 0;
+		return SETTINGS_FIELD(gps) != 0;
 	case UI_SET_POS_FORMAT:
-		settings_read(&st);
-		return st.pos_format <= UI_POS_FORMAT_MAX ? st.pos_format : UI_POS_DEGREES;
+		return in_range(SETTINGS_FIELD(pos_format), 0, UI_POS_FORMAT_MAX, UI_POS_DEGREES);
 	case UI_SET_POS_SEND_S:
-		settings_read(&st);
-		return st.pos_send_s;
+		return SETTINGS_FIELD(pos_send_s);
 	case UI_SET_LANGUAGE:
-		settings_read(&st);
-		return (int32_t)((uint8_t)st.lang[0] << 8 | (uint8_t)st.lang[1]);
+		return (int32_t)((uint8_t)SETTINGS_FIELD(lang[0]) << 8 | (uint8_t)SETTINGS_FIELD(lang[1]));
 	case UI_SET_LARGE_TEXT:
 	case UI_SET_HINTS:
 	case UI_SET_MESSAGE_TONE:
@@ -306,59 +332,96 @@ int32_t ui_svc_setting_get(uint8_t id)
 #if CONFIG_DUAL_WATCH
 	case UI_SET_DUAL_TALK_BACK:
 #endif
-		settings_read(&st);
-		return (st.ui_flags & ui_flag(id)) != 0;
+		return (SETTINGS_FIELD(ui_flags) & ui_flag(id)) != 0;
 	case UI_SET_VIBRATE:
-		settings_read(&st);
-		return (st.ui_flags & SETTINGS_UI_NO_VIBRATE) == 0;
-#if CONFIG_UI_KAWAII
-	case UI_SET_CLASSIC_STYLE:
-		settings_read(&st);
-		return st.classic_style < UI_STYLE_COUNT ? st.classic_style : UI_STYLE_PINK;
-	case UI_SET_HOME_NAME_FIRST:
-		settings_read(&st);
-		return st.home_name_first == 1;
+		return (SETTINGS_FIELD(ui_flags) & SETTINGS_UI_NO_VIBRATE) == 0;
+#if CONFIG_KEY_SOUND
+	case UI_SET_KEY_IN_CALL:
+		return (SETTINGS_FIELD(sound_flags) & SETTINGS_KEYS_QUIET) == 0;	// stored as quiet, shown as heard
 #endif
 	case UI_SET_HOME_ZONE:
 	case UI_SET_HOME_COMPACT_DUAL:
-		settings_read(&st);
-		return id == UI_SET_HOME_ZONE ? !(st.home_flags & SETTINGS_HOME_NO_ZONE) :
-		       (st.home_flags & SETTINGS_HOME_COMPACT_DUAL) != 0;
+		return id == UI_SET_HOME_ZONE ? !(SETTINGS_FIELD(home_flags) & SETTINGS_HOME_NO_ZONE) :
+		       (SETTINGS_FIELD(home_flags) & SETTINGS_HOME_COMPACT_DUAL) != 0;
 	case UI_SET_SCAN_CHANNEL_NUMBER:
-		settings_read(&st);
-		return !(st.home_flags & SETTINGS_HOME_NO_SCAN_NUMBER);
+		return !(SETTINGS_FIELD(home_flags) & SETTINGS_HOME_NO_SCAN_NUMBER);
+#if CONFIG_ALERTS
+	case UI_SET_ALERT_PAGE:
+	case UI_SET_ALERT_EMERGENCY:
+	case UI_SET_ALERT_WEATHER: {
+		uint8_t k = (uint8_t)(id - UI_SET_ALERT_PAGE);
+		k = SETTINGS_FIELD(alert[k / 2u]) >> (k % 2u * 4u) & 0x0Fu;
+		return k < ALERT_SND_COUNT ? k : ALERT_SND_STANDARD;
+	}
+	case UI_SET_ALERT_PAGER:
+		return in_range(SETTINGS_FIELD(pager_sound) & 0x0F, 0, ALERT_SND_COUNT - 1, ALERT_SND_STANDARD);
+#if CONFIG_WEATHER
+	case UI_SET_WEATHER:
+		return SETTINGS_FIELD(alert[1]) >> SETTINGS_ALERT_WEATHER_SHIFT & 3u;
+	case UI_SET_WEATHER_QUIET:
+		return (SETTINGS_FIELD(alert[1]) & SETTINGS_ALERT_WEATHER_QUIET) != 0;
+#endif
+	case UI_SET_ALERT_ALL_EMERG:
+		return (SETTINGS_FIELD(alert[1]) & SETTINGS_ALERT_ALL_EMERGENCIES) != 0;
+#endif
+#if CONFIG_TRACE_LOG
+	case UI_SET_TRACE:
+		return (SETTINGS_FIELD(sound_flags) & SETTINGS_TRACE) != 0;
+#endif
+#if CONFIG_FIRE_TONES
+#if CONFIG_TONE_LEARN
+	case UI_SET_TONE_LEARN:
+		return (SETTINGS_FIELD(sound_flags) & SETTINGS_TONE_LEARN) != 0;
+#endif
+	case UI_SET_FIRE_QUIET:
+		return (SETTINGS_FIELD(home_flags) & SETTINGS_HOME_NO_FIRE_QUIET) == 0;
+#endif
+#if CONFIG_UNITS
+	case UI_SET_UNITS:
+		return (SETTINGS_FIELD(home_flags) & SETTINGS_HOME_IMPERIAL) ? UI_UNITS_IMPERIAL : UI_UNITS_METRIC;
+#endif
 #if CONFIG_DMR_REPLAY
 	case UI_SET_DMR_REPLAY:
 		return ui_svc_view.dmr.replay_enabled;
 #elif CONFIG_CALL_RECORD
 	case UI_SET_DMR_REPLAY:
-		settings_read(&st);
-		return st.rec_mode < RADIO_REC_MODES ? st.rec_mode : RADIO_REC_ALL;
+		return in_range(SETTINGS_FIELD(rec_mode), 0, RADIO_REC_MODES - 1, RADIO_REC_ALL);
+#endif
+#if CONFIG_FM_RECORD
+	case UI_SET_FM_REC:
+		return in_range(SETTINGS_FIELD(fm_rec), 0, 100u, 0);
+#endif
+#if UI_ALERT_SCREENS
+	case UI_SET_SHOW_PAGE: case UI_SET_SHOW_EMERGENCY: case UI_SET_SHOW_WEATHER: case UI_SET_SHOW_PAGER:
+		return in_range(SETTINGS_FIELD(alert_screen[id - UI_SET_SHOW_PAGE]) & 0x0F, 0, UI_SHOW_COUNT - 1, UI_SHOW_KEEP);
+	case UI_SET_COLOR_PAGE: case UI_SET_COLOR_EMERGENCY: case UI_SET_COLOR_WEATHER: case UI_SET_COLOR_PAGER:
+		return in_range(SETTINGS_FIELD(alert_screen[id - UI_SET_COLOR_PAGE]) >> 4, 0, UI_ALERT_COLORS, 0);
+	case UI_SET_ALERT_REMIND:
+		return SETTINGS_FIELD(pager_sound) >> 4 & 3u;
+#endif
+#if CONFIG_P25_TRUNK
+	case UI_SET_REPLY_WAIT:
+	{
+		const int v = SETTINGS_FIELD(pager_sound) >> 6;
+		return (int16_t)(v == RADIO_P25_REPLY_OLD_OFF ? RADIO_P25_REPLY_OFF : v);
+	}
 #endif
 	case UI_SET_HOME_TEXT_COLOR:
-		settings_read(&st);
-		return st.home_text_color < UI_ACCENT_COUNT ? st.home_text_color : UI_ACCENT_DEFAULT;
+		return in_range(SETTINGS_FIELD(home_text_color), 0, UI_ACCENT_COUNT - 1, UI_ACCENT_DEFAULT);
 	case UI_SET_THEME:
-		settings_read(&st);
-		return settings_theme(&st);
+		return settings_theme_of(SETTINGS_FIELD(theme));
 	case UI_SET_ACCENT:
-		settings_read(&st);
-		return st.accent & SETTINGS_ACCENT_COLOR;
+		return SETTINGS_FIELD(accent) & SETTINGS_ACCENT_COLOR;
 	case UI_SET_STRIP:
-		settings_read(&st);
-		return (st.accent & SETTINGS_ACCENT_PLAIN) == 0;
+		return (SETTINGS_FIELD(accent) & SETTINGS_ACCENT_PLAIN) == 0;
 	case UI_SET_UPDOWN_HOME:
-		settings_read(&st);
-		return settings_updown_home(&st);
+		return settings_updown_home_of(SETTINGS_FIELD(updown_home));
 	case UI_SET_LABEL_FIRST:
-		settings_read(&st);
-		return (st.updown_home & SETTINGS_HOME_LABEL_FIRST) != 0;
+		return (SETTINGS_FIELD(updown_home) & SETTINGS_HOME_LABEL_FIRST) != 0;
 	case UI_SET_LOW_BATTERY:
-		settings_read(&st);
-		return st.low_batt_pct;
+		return SETTINGS_FIELD(low_batt_pct);
 	case UI_SET_AUTO_OFF_MIN:
-		settings_read(&st);
-		return st.auto_off_min;
+		return SETTINGS_FIELD(auto_off_min);
 	case UI_SET_TALK_PERMIT:
 	case UI_SET_SCAN_TONE:
 		radio_get_settings(&rs);
@@ -410,12 +473,10 @@ int32_t ui_svc_setting_get(uint8_t id)
 		return es.rx_tone;
 	}
 	case UI_SET_TFTP_WRITE:
-		settings_read(&st);
-		return (st.net_flags & SETTINGS_NET_TFTP_NO_WRITE) == 0;
+		return (SETTINGS_FIELD(net_flags) & SETTINGS_NET_TFTP_NO_WRITE) == 0;
 #if CONFIG_ZONE_SHARE
 	case UI_SET_ZONE_OFFERS:
-		settings_read(&st);
-		return settings_zs_accept(&st);
+		return settings_zs_accept_of(SETTINGS_FIELD(zs_offers));
 #endif
 #if CONFIG_DMR
 	case UI_SET_DMR_ID:
@@ -423,25 +484,20 @@ int32_t ui_svc_setting_get(uint8_t id)
 #endif
 	// W2WFP audio (w2wfp.md 36)
 	case UI_SET_W2_MIC_SENS: {
-		settings_read(&st);
-		uint8_t v = st.w2_audio[0] & 3u;
+		uint8_t v = SETTINGS_FIELD(w2_audio[0]) & 3u;
 		return v <= MIC_SENS_HIGH ? v : MIC_SENS_MEDIUM;
 	}
 	case UI_SET_W2_RX_SENS:
-		settings_read(&st);
-		return (st.w2_audio[0] >> 2) & 3u;
+		return (SETTINGS_FIELD(w2_audio[0]) >> 2) & 3u;
 	case UI_SET_W2_EQ_RX:
 	case UI_SET_W2_EQ_TX: {
-		settings_read(&st);
-		uint8_t v = id == UI_SET_W2_EQ_RX ? (st.w2_audio[0] >> 4) & 7u : st.w2_audio[1] & 7u;
+		uint8_t v = id == UI_SET_W2_EQ_RX ? (SETTINGS_FIELD(w2_audio[0]) >> 4) & 7u : SETTINGS_FIELD(w2_audio[1]) & 7u;
 		return v < VOICE_EQ_STYLES ? v : VOICE_EQ_FLAT;
 	}
 	case UI_SET_NOISE_REDUCTION:
-		settings_read(&st);
-		return (st.accent & SETTINGS_AUDIO_NO_NOISE_REDUCTION) == 0;
+		return (SETTINGS_FIELD(accent) & SETTINGS_AUDIO_NO_NOISE_REDUCTION) == 0;
 	case UI_SET_MIC_AGC:
-		settings_read(&st);
-		return (st.accent & SETTINGS_AUDIO_AGC) != 0;
+		return (SETTINGS_FIELD(accent) & SETTINGS_AUDIO_AGC) != 0;
 #if CONFIG_DMR_ROAMING
 	case UI_SET_ROAM_SURVEY:
 	case UI_SET_ROAM_BEACON_S:
@@ -453,11 +509,9 @@ int32_t ui_svc_setting_get(uint8_t id)
 #endif
 #if CONFIG_DMR_PRIVACY
 	case UI_SET_PRIVACY_TYPE:
-		settings_read(&st);
-		return st.privacy_type[0] < DMR_PRIVACY_NUM_TYPES ? st.privacy_type[0] : DMR_PRIVACY_OFF;
+		return in_range(SETTINGS_FIELD(privacy_type[0]), 0, DMR_PRIVACY_NUM_TYPES - 1, DMR_PRIVACY_OFF);
 	case UI_SET_PRIVACY_KEY:
-		settings_read(&st);
-		return (int32_t)(st.privacy_key[0] & 0xFFFFu);
+		return (int32_t)(SETTINGS_FIELD(privacy_key[0]) & 0xFFFFu);
 #endif
 #if CONFIG_DMR_DATA_CORE
 	case UI_SET_CHECK_REPLY:
@@ -487,22 +541,17 @@ int32_t ui_svc_setting_get(uint8_t id)
 #endif
 #if CONFIG_CRASH_REPORT
 	case UI_SET_CRASH_MODE:
-		settings_read(&st);
-		return settings_crash_mode(&st) <= UI_CRASH_SEND_AUTO ? settings_crash_mode(&st) : UI_CRASH_SEND_OFF;
+		return in_range(settings_crash_mode_of(SETTINGS_FIELD(accent)), 0, UI_CRASH_SEND_AUTO, UI_CRASH_SEND_OFF);
 	case UI_SET_CRASH_CONTACT:
-		settings_read(&st);
-		return settings_crash_contact(&st);
+		return settings_crash_contact_of(SETTINGS_FIELD(theme), SETTINGS_FIELD(updown_home));
 #endif
 #if CONFIG_USB_NETWORK && CONFIG_HOSTLINK
 	case UI_SET_USB_BOOT_NET:
-		settings_read(&st);
-		return st.usb_mode == 1;
+		return SETTINGS_FIELD(usb_mode) == 1;
 	case UI_SET_PC_ENDPOINT:
-		settings_read(&st);
-		return (st.net_flags & SETTINGS_NET_PASSTHROUGH) != 0;
+		return (SETTINGS_FIELD(net_flags) & SETTINGS_NET_PASSTHROUGH) != 0;
 	case UI_SET_USB_FIXED_LINK:
-		settings_read(&st);
-		return (st.net_flags & SETTINGS_NET_FIXED_LINK) != 0;
+		return (SETTINGS_FIELD(net_flags) & SETTINGS_NET_FIXED_LINK) != 0;
 #endif
 #if CONFIG_POSITION
 	case UI_SET_POS_SOURCE:
@@ -556,6 +605,11 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	switch (id) {
 	case UI_SET_KEY_TONES:
 	case UI_SET_TONE_VOLUME:
+#if CONFIG_KEY_SOUND
+	case UI_SET_KEY_SOUND:
+	case UI_SET_KEY_PITCH:
+	case UI_SET_KEY_VOLUME:
+#endif
 	case UI_SET_TOT_S:
 	case UI_SET_BACKLIGHT_S:
 	case UI_SET_BATTERY_SAVER:
@@ -617,18 +671,6 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 					 st->ui_flags | SETTINGS_UI_NO_VIBRATE);
 		settings_end(hal_millis());
 		return true;
-#if CONFIG_UI_KAWAII
-	case UI_SET_CLASSIC_STYLE:
-		st = settings_begin();
-		st->classic_style = value >= 0 && value < UI_STYLE_COUNT ? (uint8_t)value : UI_STYLE_PINK;
-		settings_end(hal_millis());
-		return true;
-	case UI_SET_HOME_NAME_FIRST:
-		st = settings_begin();
-		st->home_name_first = value != 0;
-		settings_end(hal_millis());
-		return true;
-#endif
 	case UI_SET_HOME_ZONE:
 	case UI_SET_HOME_COMPACT_DUAL: {
 		uint8_t flag = id == UI_SET_HOME_ZONE ? SETTINGS_HOME_NO_ZONE : SETTINGS_HOME_COMPACT_DUAL;
@@ -644,6 +686,86 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 					   st->home_flags | SETTINGS_HOME_NO_SCAN_NUMBER);
 		settings_end(hal_millis());
 		return true;
+#if CONFIG_KEY_SOUND
+	case UI_SET_KEY_IN_CALL:
+		st = settings_begin();
+		st->sound_flags = (uint8_t)(value != 0 ? st->sound_flags & ~SETTINGS_KEYS_QUIET : st->sound_flags | SETTINGS_KEYS_QUIET);
+		radio_keys_quiet(value == 0);
+		settings_end(hal_millis());
+		return true;
+#endif
+#if CONFIG_ALERTS
+	case UI_SET_ALERT_PAGER:
+		st = settings_begin();
+		st->pager_sound = (uint8_t)((st->pager_sound & 0xF0u) | (uint8_t)clamp16(value, 0, ALERT_SND_COUNT - 1));
+		radio_pager_sound(st->pager_sound & 0x0Fu);
+		settings_end(hal_millis());
+		return true;
+	case UI_SET_ALERT_PAGE:
+	case UI_SET_ALERT_EMERGENCY:
+	case UI_SET_ALERT_WEATHER: {
+		uint8_t k = (uint8_t)(id - UI_SET_ALERT_PAGE), shift = (uint8_t)(k % 2u * 4u);
+		st = settings_begin();
+		st->alert[k / 2u] = (uint8_t)((st->alert[k / 2u] & ~(0x0Fu << shift)) |
+					      (uint32_t)clamp16(value, 0, ALERT_SND_COUNT - 1) << shift);
+		radio_alert_sounds(st->alert);
+		settings_end(hal_millis());
+		return true;
+	}
+#if CONFIG_WEATHER
+	case UI_SET_WEATHER_QUIET:
+		st = settings_begin();
+		st->alert[1] = (uint8_t)(value != 0 ? st->alert[1] | SETTINGS_ALERT_WEATHER_QUIET : st->alert[1] & ~SETTINGS_ALERT_WEATHER_QUIET);
+		radio_alert_sounds(st->alert);
+		settings_end(hal_millis());
+		return true;
+	case UI_SET_WEATHER:
+		st = settings_begin();
+		st->alert[1] = (uint8_t)((st->alert[1] & ~(3u << SETTINGS_ALERT_WEATHER_SHIFT)) |
+					 (uint32_t)clamp16(value, 0, 3) << SETTINGS_ALERT_WEATHER_SHIFT);
+		radio_alert_sounds(st->alert);
+		settings_end(hal_millis());
+		return true;
+#endif
+	case UI_SET_ALERT_ALL_EMERG:
+		st = settings_begin();
+		st->alert[1] = (uint8_t)(value != 0 ? st->alert[1] | SETTINGS_ALERT_ALL_EMERGENCIES :
+					 st->alert[1] & ~SETTINGS_ALERT_ALL_EMERGENCIES);
+		settings_end(hal_millis());
+		return true;
+#endif
+#if CONFIG_TRACE_LOG
+	case UI_SET_TRACE:
+		st = settings_begin();
+		st->sound_flags = (uint8_t)(value != 0 ? st->sound_flags | SETTINGS_TRACE : st->sound_flags & ~SETTINGS_TRACE);
+		tracelog_set(value != 0);
+		settings_end(hal_millis());
+		return true;
+#endif
+#if CONFIG_FIRE_TONES
+#if CONFIG_TONE_LEARN
+	case UI_SET_TONE_LEARN:
+		st = settings_begin();
+		st->sound_flags = (uint8_t)(value != 0 ? st->sound_flags | SETTINGS_TONE_LEARN : st->sound_flags & ~SETTINGS_TONE_LEARN);
+		radio_tone_learn(value != 0);
+		settings_end(hal_millis());
+		return true;
+#endif
+	case UI_SET_FIRE_QUIET:
+		st = settings_begin();
+		st->home_flags = (uint8_t)(value != 0 ? st->home_flags & ~SETTINGS_HOME_NO_FIRE_QUIET :
+					   st->home_flags | SETTINGS_HOME_NO_FIRE_QUIET);
+		settings_end(hal_millis());
+		return true;
+#endif
+#if CONFIG_UNITS
+	case UI_SET_UNITS:
+		st = settings_begin();
+		st->home_flags = (uint8_t)(value == UI_UNITS_IMPERIAL ? st->home_flags | SETTINGS_HOME_IMPERIAL :
+					   st->home_flags & ~SETTINGS_HOME_IMPERIAL);
+		settings_end(hal_millis());
+		return true;
+#endif
 #if CONFIG_DMR_REPLAY
 	case UI_SET_DMR_REPLAY:
 		return (value == 0 || ui_svc_view.dmr.codec) &&
@@ -654,6 +776,40 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		st->rec_mode = (uint8_t)clamp16(value, 0, RADIO_REC_MODES - 1);
 		radio_rec_set_mode(st->rec_mode);
 		settings_end(hal_millis());
+		return true;
+#endif
+#if CONFIG_FM_RECORD
+	case UI_SET_FM_REC:
+		st = settings_begin();
+		st->fm_rec = (uint8_t)clamp16(value, 0, 100);
+		radio_rec_set_share(st->fm_rec);
+		settings_end(hal_millis());
+		return true;
+#endif
+#if UI_ALERT_SCREENS
+	case UI_SET_SHOW_PAGE: case UI_SET_SHOW_EMERGENCY: case UI_SET_SHOW_WEATHER: case UI_SET_SHOW_PAGER:
+	case UI_SET_COLOR_PAGE: case UI_SET_COLOR_EMERGENCY: case UI_SET_COLOR_WEATHER: case UI_SET_COLOR_PAGER: {
+		bool color = id >= UI_SET_COLOR_PAGE;
+		st = settings_begin();
+		uint8_t *b = &st->alert_screen[id - (color ? UI_SET_COLOR_PAGE : UI_SET_SHOW_PAGE)];
+		*b = (uint8_t)(color ? (*b & 0x0Fu) | (uint8_t)clamp16(value, 0, UI_ALERT_COLORS) << 4 :
+			       (*b & 0xF0u) | (uint8_t)clamp16(value, 0, UI_SHOW_COUNT - 1));
+		settings_end(hal_millis());
+		return true;
+	}
+	case UI_SET_ALERT_REMIND:
+		st = settings_begin();
+		st->pager_sound = (uint8_t)((st->pager_sound & 0xCFu) | (uint8_t)clamp16(value, 0, UI_REMIND_COUNT - 1) << 4);
+		settings_end(hal_millis());
+		return true;
+#endif
+#if CONFIG_P25_TRUNK
+	case UI_SET_REPLY_WAIT:
+		value = value != RADIO_P25_REPLY_1_S && value != RADIO_P25_REPLY_2_5_S ? RADIO_P25_REPLY_OFF : value;
+		st = settings_begin();
+		st->pager_sound = (uint8_t)((st->pager_sound & 0x3Fu) | (uint8_t)value << 6);
+		settings_end(hal_millis());
+		radio_p25_reply_wait((uint8_t)value);
 		return true;
 #endif
 	case UI_SET_HOME_TEXT_COLOR:
@@ -669,7 +825,7 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	case UI_SET_AUTO_OFF_MIN:
 		st = settings_begin();
 		if (id == UI_SET_THEME) {
-			st->theme = (uint8_t)((st->theme & ~SETTINGS_SMALL_MASK) | clamp16(value, 0, 2));
+			st->theme = (uint8_t)((st->theme & ~SETTINGS_SMALL_MASK) | clamp16(value, 0, CONFIG_THEME_RED ? 3 : 2));
 		} else if (id == UI_SET_ACCENT) {
 			st->accent = (uint8_t)((st->accent & ~SETTINGS_ACCENT_COLOR) |
 					       clamp16(value, 0, SETTINGS_ACCENT_COLOR));
@@ -750,9 +906,18 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		return true;
 #if CONFIG_DIGITAL_RX_TRIM
 	case UI_SET_DIGITAL_RX_TRIM: {
-		if (value < -DIGITAL_RX_TRIM_DB * DIGITAL_RX_TRIM_MAX || value > 0 || value % DIGITAL_RX_TRIM_DB != 0)
-			return false;
-		uint8_t step = (uint8_t)(value / -DIGITAL_RX_TRIM_DB);
+		uint8_t step;
+		if (CONFIG_DIGITAL_RX_AUTO && value == DIGITAL_RX_AUTO_VALUE) {
+			step = DIGITAL_RX_AUTO_STEP;
+		} else if (CONFIG_DIGITAL_RX_AUTO && value == DIGITAL_RX_AUTO_LEVEL_VALUE) {
+			step = DIGITAL_RX_AUTO_LEVEL_STEP;
+		} else {
+			if (value < -DIGITAL_RX_TRIM_DB * DIGITAL_RX_TRIM_MAX ||
+			    value > DIGITAL_RX_TRIM_DB * DIGITAL_RX_BOOST_MAX || value % DIGITAL_RX_TRIM_DB != 0)
+				return false;
+			step = value > 0 ? (uint8_t)(DIGITAL_RX_TRIM_MAX + value / DIGITAL_RX_TRIM_DB) :
+				(uint8_t)(value / -DIGITAL_RX_TRIM_DB);
+		}
 		st = settings_begin();
 		st->digital_rx_trim = step;
 		settings_end(hal_millis());
@@ -786,6 +951,28 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		board_rx_ext_set(value != 0);
 		radio_req_reload();	// a VFO past the table goes back in band when this goes off
 		return true;
+#endif
+#if CONFIG_SCAN_P25T
+	case UI_SET_SCAN_P25T:
+#endif
+#if CONFIG_SCAN_THOROUGH
+	case UI_SET_SCAN_THOROUGH:
+#endif
+#if CONFIG_MONITOR_DMR
+	case UI_SET_MONITOR_DMR:
+#endif
+#if CONFIG_WEAK_UHF
+	case UI_SET_WEAK_UHF:
+#endif
+#if CONFIG_RX_OPTIONS
+	{
+		uint8_t bit = (uint8_t)(SETTINGS_CP_OPT_SCAN_P25T << (id - UI_SET_SCAN_P25T));
+		st = settings_begin();
+		st->cp_flags = (uint8_t)(value != 0 ? st->cp_flags | bit : st->cp_flags & ~bit);
+		radio_rx_options(st->cp_flags);
+		settings_end(hal_millis());
+		return true;
+	}
 #endif
 	case UI_SET_HOTSPOT_AUTO:
 		st = settings_begin();
@@ -1327,6 +1514,13 @@ static bool air_save_now(uint16_t number, uint16_t from, const channel_t *ch, bo
 		return true;
 	}
 #endif
+#if CONFIG_YSF
+	if (ch->mode == RADIO_MODE_YSF) {
+		static const ysf_chan_t every;		// the VFO hears every DG-ID
+		*ok = ysf_chan_save(number, ch, &every);
+		return true;
+	}
+#endif
 	(void)number;
 	(void)ok;
 	return false;
@@ -1511,7 +1705,10 @@ static bool air_conv_save(uint16_t number, uint16_t from, const channel_t *ch, c
 		return true;
 	}
 #endif
-	bool p25 = false, nxdn = false, m17 = false;
+	bool p25 = false, nxdn = false, m17 = false, ysf = false;
+#if CONFIG_YSF
+	ysf = plain ? ch->mode == RADIO_MODE_YSF : ch->kind == CODEPLUG_KIND_YSF;
+#endif
 #if CONFIG_M17
 	m17 = plain ? ch->mode == RADIO_MODE_M17 : ch->kind == CODEPLUG_KIND_M17;
 #endif
@@ -1521,7 +1718,7 @@ static bool air_conv_save(uint16_t number, uint16_t from, const channel_t *ch, c
 #if CONFIG_NXDN
 	nxdn = plain ? ch->mode == RADIO_MODE_NXDN : nxdn_cp_kind(ch->kind);
 #endif
-	if (!p25 && !nxdn && !m17)
+	if (!p25 && !nxdn && !m17 && !ysf)
 		return false;
 	if (!plain && from != 0 && from != number && codeplug_set_channel(number, ch))
 		(void)codeplug_tag_copy(from, number, ch);
@@ -1536,6 +1733,10 @@ static bool air_conv_save(uint16_t number, uint16_t from, const channel_t *ch, c
 #if CONFIG_M17
 	if (m17)
 		*ok = plain ? m17_save_now(number, ch, &conv->m17) : m17_conv_save(number, ch, &conv->m17);
+#endif
+#if CONFIG_YSF
+	if (ysf)
+		*ok = ysf_chan_save(number, ch, &conv->ysf);
 #endif
 	(void)own;
 	return true;
@@ -1632,6 +1833,16 @@ bool ui_svc_write_channel_air_own(uint16_t number, const channel_t *ch, uint16_t
 }
 #endif
 
+#if CONFIG_SCAN && CONFIG_CHANNEL_EDIT
+bool ui_svc_scan_skip_always(uint16_t number, const channel_t *ch)
+{
+	if (!write_channel_post(number, ch, number, NULL, false))
+		return false;
+	(void)ui_svc_scan_skip();	// this scan has it still: past it now
+	return true;
+}
+#endif
+
 #if CONFIG_CALL_RECORD
 // sm00Z: the contacts whose calls are recorded, or not any more, when Record calls is Manual
 static struct { uint16_t n[UI_CHOSEN_SAME]; uint8_t count; bool on; } choose;
@@ -1654,6 +1865,73 @@ bool ui_svc_choose_contacts(const uint16_t *n, uint8_t count, bool on)
 	choose.count = count;
 	choose.on = on;
 	return cp_post(choose_job);
+}
+#endif
+
+#if CONFIG_TONE_LEARN
+// sm00Z: pager tones learned. A page heard doesn't ask about another program's codeplug: it isn't kept in one
+static struct { learned_tone_t t; char name[FIRETONE_NAME_LEN + 1]; bool forget; } learn_op;
+static volatile uint8_t learn_n, learn_what;
+
+static void learn_job(void *ctx)
+{
+	(void)ctx;
+	learn_what = (uint8_t)learned_tone_heard(&learn_op.t);
+	learn_n++;
+}
+
+uint8_t ui_svc_learned_poll(uint8_t *what)
+{
+	learned_tone_t t;
+	if (!job_busy() && !codeplug_foreign() && radio_learned_tone(&t)) {
+		learn_op.t = t;
+		(void)storage_job_post(learn_job, NULL);
+	}
+	*what = learn_what;
+	return learn_n;
+}
+
+static void learn_name_job(void *ctx)
+{
+	(void)ctx;
+	if (!(learn_op.forget ? learned_tone_forget(&learn_op.t) : learned_tone_name(&learn_op.t, learn_op.name)))
+		save_failed(TRN(STORE_ERR_CODEPLUG_WRITE, "Couldn't write the codeplug: not saved"));
+	learn_what = LEARN_KNOWN;
+	learn_n++;
+}
+
+bool ui_svc_learned_name(const learned_tone_t *t, const char *text)
+{
+	if (job_busy() || codeplug_foreign())
+		return false;
+	learn_op.t = *t;
+	learn_op.forget = text == NULL;
+	str_copy(learn_op.name, sizeof learn_op.name, text != NULL ? text : "");
+	return cp_post(learn_name_job);
+}
+#endif
+
+#if CONFIG_SCAN_ZONES
+static struct { uint32_t zone; uint8_t set; bool in; } scanset;
+
+static void scan_set_job(void *ctx)
+{
+	(void)ctx;
+	bool ok = scanset.zone == 0 || scan_set_put(scanset.set, scanset.zone, scanset.in);
+	if (scan_set_used() != scanset.set)
+		ok = scan_set_use(scanset.set) && ok;
+	if (!ok)
+		save_failed(TRN(STORE_ERR_CODEPLUG_WRITE, "Couldn't write the codeplug: not saved"));
+}
+
+bool ui_svc_scan_set(uint8_t set, uint32_t zone, bool in)
+{
+	if (job_busy())
+		return false;
+	scanset.zone = zone;
+	scanset.set = set;
+	scanset.in = in;
+	return cp_post(scan_set_job);
 }
 #endif
 
@@ -1807,8 +2085,23 @@ bool ui_svc_save_talk_target(uint32_t id, bool private_call)
 static void factory_reset_job(void *ctx)
 {
 	(void)ctx;
+#if CONFIG_CODEPLUG_LOCK
+	// A codeplug under a password goes too, at the next start, before the password (docs/spec/codeplug-lock.md)
+	if (settings_wipe_wanted() && board.system != NULL && board.system->reboot != NULL) {
+		if (!settings_wipe_ask()) {
+			save_failed(TRN(STORE_ERR_RESET_SETTINGS, "Reset: the settings couldn't be saved"));
+			return;
+		}
+		board.system->reboot(HAL_REBOOT_NORMAL);
+		return;
+	}
+#endif
+	(void)codeplug_settings_forget();	// (another program's codeplug: nothing of ours there)
 	settings_t *st = settings_begin();
 	settings_defaults(st);	// cp_flags too: "Use anyway" doesn't outlive a reset
+#if CONFIG_RX_OPTIONS
+	radio_rx_options(st->cp_flags);
+#endif
 	board_rx_ext_set((st->cp_flags & SETTINGS_CP_RX_EXT) != 0);
 	settings_end(hal_millis());
 	codeplug_accept(false);
@@ -2024,22 +2317,78 @@ static const struct { uint8_t code, id; } cp_settings[] = {
 	{ 25, UI_SET_LARGE_TEXT }, { 26, UI_SET_HINTS }, { 27, UI_SET_LABEL_FIRST }, { 28, UI_SET_RADIO_LED_MODE },
 	{ 29, UI_SET_HOME_ZONE }, { 30, UI_SET_HOME_TEXT_COLOR }, { 31, UI_SET_HOME_COMPACT_DUAL },
 	{ 32, UI_SET_SCAN_CHANNEL_NUMBER }, { 33, UI_SET_LANGUAGE },
+#if CONFIG_UNITS
+	{ 34, UI_SET_UNITS },
+#endif
+#if CONFIG_TRACE_LOG
+	{ 99, UI_SET_TRACE },
+#endif
+#if CONFIG_FIRE_TONES
+	{ 11, UI_SET_FIRE_QUIET }, { 39, UI_SET_SHOW_PAGE }, { 59, UI_SET_COLOR_PAGE },
+#if CONFIG_TONE_LEARN
+	{ 38, UI_SET_TONE_LEARN },
+#endif
+#endif
+#if CONFIG_ALERTS
+	{ 12, UI_SET_ALERT_PAGE }, { 13, UI_SET_ALERT_EMERGENCY }, { 14, UI_SET_ALERT_WEATHER }, { 15, UI_SET_ALERT_ALL_EMERG }, { 16, UI_SET_WEATHER }, { 17, UI_SET_WEATHER_QUIET },
+#if CONFIG_PAGERS
+	{ 37, UI_SET_ALERT_PAGER },
+#endif
+#endif
+#if CONFIG_DMR_EMERGENCY
+	{ 63, UI_SET_SHOW_EMERGENCY }, { 64, UI_SET_COLOR_EMERGENCY },
+#endif
+#if CONFIG_WEATHER
+	{ 65, UI_SET_SHOW_WEATHER }, { 66, UI_SET_COLOR_WEATHER },
+#endif
+#if CONFIG_PAGERS
+	{ 67, UI_SET_SHOW_PAGER }, { 68, UI_SET_COLOR_PAGER },
+#endif
+#if UI_ALERT_SCREENS
+	{ 69, UI_SET_ALERT_REMIND },
+#endif
+#if CONFIG_P25_TRUNK
+	{ 70, UI_SET_REPLY_WAIT },
+#endif
 	{ 40, UI_SET_SQUELCH }, { 41, UI_SET_VFO_STEP }, { 42, UI_SET_BCAST_STEP }, { 43, UI_SET_HEAR_ALL_DEFAULT },
 	{ 44, UI_SET_ALIAS_SHOW }, { 45, UI_SET_DUAL_DELAY_MS }, { 46, UI_SET_REPLY_S }, { 47, UI_SET_TOT_S },
 #if CONFIG_CALL_RECORD
 	{ 48, UI_SET_DMR_REPLAY },	// which calls are recorded (RADIO_REC_*)
+#endif
+#if CONFIG_FM_RECORD
+	{ 49, UI_SET_FM_REC },
 #endif
 	{ 50, UI_SET_ZONE_SCAN_DWELL }, { 51, UI_SET_SCAN_DELAY_MS },
 	{ 60, UI_SET_BATTERY_SAVER }, { 61, UI_SET_AUTO_OFF_MIN }, { 62, UI_SET_LOW_BATTERY },
 	{ 71, UI_SET_KNOB_WHEN_LOCKED }, { 72, UI_SET_LONG_PRESS_MS }, { 73, UI_SET_REPEAT_MS },
 	{ 80, UI_SET_GPS }, { 81, UI_SET_POS_FORMAT }, { 82, UI_SET_POS_SOURCE },
 	{ 90, UI_SET_RX_EXT },
+#if CONFIG_KEY_SOUND
+	{ 18, UI_SET_KEY_SOUND }, { 19, UI_SET_KEY_PITCH }, { 35, UI_SET_KEY_VOLUME }, { 36, UI_SET_KEY_IN_CALL },
+#endif
+#if CONFIG_SCAN_P25T
+	{ 56, UI_SET_SCAN_P25T },
+#endif
+#if CONFIG_SCAN_THOROUGH
+	{ 57, UI_SET_SCAN_THOROUGH },
+#endif
+#if CONFIG_MONITOR_DMR
+	{ 58, UI_SET_MONITOR_DMR },
+#endif
+#if CONFIG_WEAK_UHF
+	{ 95, UI_SET_WEAK_UHF },
+#endif
 #if CONFIG_DMR_ROAMING
 	{ 91, UI_SET_ROAM_SURVEY }, { 92, UI_SET_ROAM_BEACON_S }, { 93, UI_SET_ROAM_BEACON_LEN },
 #endif
 #if CONFIG_APRS
 #define CP_APRS_REGION	0xFFu
 	{ 94, CP_APRS_REGION },
+#endif
+#if CONFIG_APRS_OWN
+#define CP_APRS_MUTE	0xFEu
+#define CP_APRS_FREQ	0xFDu
+	{ 98, CP_APRS_MUTE },
 #endif
 };
 // sm00Z: the settings of 32 bits, in two items: the high half's code, then the next code with the low half. Taken when
@@ -2048,6 +2397,9 @@ static const struct { uint8_t code, id; } cp_wide[] = {
 	{ 52, UI_SET_VFO_SCAN_LOW }, { 54, UI_SET_VFO_SCAN_HIGH },	// Hz
 #if CONFIG_POSITION
 	{ 83, UI_SET_POS_FIXED_LAT }, { 85, UI_SET_POS_FIXED_LON },	// 1e-7 degrees
+#endif
+#if CONFIG_APRS_OWN
+	{ 96, CP_APRS_FREQ },	// Hz, 0 the region's
 #endif
 };
 #define CP_WIDE_N (sizeof cp_wide / sizeof cp_wide[0])
@@ -2071,6 +2423,22 @@ static void cp_setting_take(uint8_t id, int32_t value)
 			c.region = (uint8_t)value;
 			aprs_set_cfg(&c, hal_millis());
 		}
+		return;
+	}
+#endif
+#if CONFIG_APRS_OWN
+	if (id == CP_APRS_MUTE || id == CP_APRS_FREQ) {
+		aprs_cfg_t c;
+		aprs_get_cfg(&c);
+		if (id == CP_APRS_MUTE) {
+			c.rx_mute = value != 0;
+		} else if (value != 0) {	// (after the region of the same record: cp_settings_keys)
+			c.region = APRS_REGION_CUSTOM;
+			c.freq_hz = (uint32_t)value;
+		} else if (c.region == APRS_REGION_CUSTOM) {
+			c.region = APRS_REGION_NA;
+		}
+		aprs_set_cfg(&c, hal_millis());
 		return;
 	}
 #endif

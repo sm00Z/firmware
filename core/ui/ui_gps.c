@@ -9,7 +9,6 @@
 #if CONFIG_GPS_SKY
 #include <string.h>
 #if CONFIG_GPS_UTM
-#include <math.h>
 #endif
 #include "ui_nav.h"
 #include "fmt.h"
@@ -44,6 +43,8 @@ static color_t sys_color(uint8_t sys)
 	};
 	if (!CONFIG_UI_COLOR || gfx_bpp() == 1 || sys >= UI_GNSS_COUNT)
 		return ui_col.fg;
+	if (ui_theme_get() == UI_THEME_NIGHT)
+		return ui_col.fg;	// only red there: the legend's words tell them apart
 	bool light_bg = ((ui_col.bg >> 5) & 0x3Fu) > 0x20u;
 	return light_bg ? light[sys] : dark[sys];
 }
@@ -176,7 +177,42 @@ static bool row(int *y, const char *label, const char *value, color_t vc)
 typedef struct {
 	uint8_t zone;
 	uint32_t east, north;
+#if CONFIG_GPS_MGRS
+	uint32_t in_east, in_north;	// not rounded: a grid reference names the square the point is in
+#endif
 } gps_utm_t;
+
+// N2UGS: sine, cosine and square root for the projection without libm, whose double sin and cos carry an argument
+// reduction for any angle (about 5 KB). Here |x| <= 1.47 rad (latitude up to 84 degrees): Taylor series to x^19 / x^18
+// are exact to double precision there; the root's argument (1 - e2 sin^2) lies in 0.993..1, where Newton from 1 settles
+// in a few steps
+static double utm_sin(double x)
+{
+	double x2 = x * x, t = x, s = x;
+	for (int n = 2; n < 20; n += 2) {
+		t *= -x2 / (double)(n * (n + 1));
+		s += t;
+	}
+	return s;
+}
+
+static double utm_cos(double x)
+{
+	double x2 = x * x, t = 1.0, s = 1.0;
+	for (int n = 1; n < 19; n += 2) {
+		t *= -x2 / (double)(n * (n + 1));
+		s += t;
+	}
+	return s;
+}
+
+static double utm_sqrt(double v)
+{
+	double r = 1.0;
+	for (int i = 0; i < 6; i++)
+		r = 0.5 * (r + v / r);
+	return r;
+}
 
 // WGS 84. Snyder, USGS PP 1395, equations (8-9), (8-10), (3-21).
 static bool project_utm(int32_t lat_e7, int32_t lon_e7, gps_utm_t *utm)
@@ -194,9 +230,9 @@ static bool project_utm(int32_t lat_e7, int32_t lon_e7, gps_utm_t *utm)
 	const double ep2 = e2 / (1.0 - e2);
 	double phi = lat_e7 * (1e-7 * rad);
 	double dlambda = (lon_e7 * 1e-7 - ((int)zone * 6 - 183)) * rad;
-	double s = sin(phi), c = cos(phi), s2 = s * s, c2 = c * c;
+	double s = utm_sin(phi), c = utm_cos(phi), s2 = s * s, c2 = c * c;
 	double t = s2 / c2, ecc = ep2 * c2;
-	double v = a / sqrt(1.0 - e2 * s2);
+	double v = a / utm_sqrt(1.0 - e2 * s2);
 	double d = dlambda * c, d2 = d * d, d4 = d2 * d2;
 	// sin(2 phi), sin(4 phi), and sin(6 phi) from the same sine and cosine.
 	double s2p = 2.0 * s * c, s4p = 2.0 * s2p * (c2 - s2);
@@ -213,10 +249,15 @@ static bool project_utm(int32_t lat_e7, int32_t lon_e7, gps_utm_t *utm)
 	utm->zone = (uint8_t)zone;
 	utm->east = (uint32_t)(east + 0.5);
 	utm->north = (uint32_t)(north + 0.5);
+#if CONFIG_GPS_MGRS
+	utm->in_east = (uint32_t)east;
+	utm->in_north = (uint32_t)north;
+#endif
 	return true;
 }
 
-static bool draw_utm(const ui_position_t *p, int *y)
+// The position's projection, the last one kept: every draw asks. NULL: outside UTM (past 80 S or 84 N)
+static const gps_utm_t *utm_of(const ui_position_t *p)
 {
 	static int32_t lat, lon;
 	static bool valid, cached;
@@ -227,24 +268,63 @@ static bool draw_utm(const ui_position_t *p, int *y)
 		valid = project_utm(lat, lon, &u);
 		cached = true;
 	}
-	if (!valid)
+	return valid ? &u : NULL;
+}
+
+static bool draw_utm(const ui_position_t *p, int *y)
+{
+	const gps_utm_t *u = utm_of(p);
+	if (u == NULL)
 		return row(y, "UTM", "-", ui_col.dim);
 
 	char buf[24];
 	sbuf_t b;
 	sb_init(&b, buf, sizeof buf);
-	sb_u32(&b, u.zone, 1);
-	sb_chr(&b, lat < 0 ? 'S' : 'N');
+	sb_u32(&b, u->zone, 1);
+	sb_chr(&b, p->lat_e7 < 0 ? 'S' : 'N');
 	sb_chr(&b, ' ');
-	sb_u32(&b, u.east, 1);
+	sb_u32(&b, u->east, 1);
 	sb_chr(&b, 'E');
 	if (!row(y, "UTM", buf, ui_col.fg))
 		return false;
 	sb_init(&b, buf, sizeof buf);
-	sb_u32(&b, u.north, 1);
+	sb_u32(&b, u->north, 1);
 	sb_chr(&b, 'N');
 	return row(y, "", buf, ui_col.fg);
 }
+
+#if CONFIG_GPS_MGRS
+// sm00Z (after lyra XE1POC's firmware): MGRS on WGS 84 (NGA.STND.0037), "19T CG" over "30448 91812": the UTM zone, its
+// band of 8 degrees of latitude (X: 72 to 84 N), the letters of the square of 100 km, then meters east and north in it.
+// The letters leave out I and O. Columns: three sets of eight by the zone; rows: 20 letters over and over, the even
+// zones five on
+static bool draw_mgrs(const ui_position_t *p, int *y)
+{
+	static const char bands[] = "CDEFGHJKLMNPQRSTUVWX", rows[] = "ABCDEFGHJKLMNPQRSTUV";
+	static const char cols[] = "STUVWXYZ" "ABCDEFGH" "JKLMNPQR";
+	const gps_utm_t *u = utm_of(p);
+	uint32_t col = u != NULL ? u->in_east / 100000u : 0;
+	if (col < 1 || col > 8)
+		return row(y, "MGRS", "-", ui_col.dim);
+	uint32_t band = (uint32_t)(p->lat_e7 + 800000000) / 80000000u;
+
+	char buf[24];
+	sbuf_t b;
+	sb_init(&b, buf, sizeof buf);
+	sb_u32(&b, u->zone, 1);
+	sb_chr(&b, bands[band < 19u ? band : 19u]);
+	sb_chr(&b, ' ');
+	sb_chr(&b, cols[u->zone % 3u * 8u + col - 1u]);
+	sb_chr(&b, rows[(u->in_north / 100000u + (u->zone % 2u ? 0u : 5u)) % 20u]);
+	if (!row(y, "MGRS", buf, ui_col.fg))
+		return false;
+	sb_init(&b, buf, sizeof buf);
+	sb_u32(&b, u->in_east % 100000u, 5);
+	sb_chr(&b, ' ');
+	sb_u32(&b, u->in_north % 100000u, 5);
+	return row(y, "", buf, ui_col.fg);
+}
+#endif
 #endif
 
 static bool draw_coordinates(const ui_position_t *p, int *y, int32_t format, bool grid_in_heading)
@@ -252,6 +332,10 @@ static bool draw_coordinates(const ui_position_t *p, int *y, int32_t format, boo
 #if CONFIG_GPS_UTM
 	if (format == UI_POS_UTM)
 		return draw_utm(p, y);
+#endif
+#if CONFIG_GPS_MGRS
+	if (format == UI_POS_MGRS)
+		return draw_mgrs(p, y);
 #endif
 	if (format == UI_POS_GRID) {
 		if (grid_in_heading)
@@ -288,8 +372,7 @@ static void draw_status(const ui_position_t *p, int y)
 	// Keep the speed and coordinates above secondary data on displays with few rows.
 	if (p->fix && p->speed_kmh != 0xFFFFu) {
 		sb_init(&b, buf, sizeof buf);
-		sb_u32(&b, p->speed_kmh, 1);
-		sb_str(&b, " km/h");
+		sb_speed(&b, p->speed_kmh);
 		if (p->course != 0xFFFFu) {
 			sb_chr(&b, ' ');
 			sb_compass(&b, p->course);
@@ -308,8 +391,7 @@ static void draw_status(const ui_position_t *p, int y)
 		return;
 	if (p->fix && p->alt_ok) {
 		sb_init(&b, buf, sizeof buf);
-		sb_i32(&b, p->alt_m);
-		sb_str(&b, " m");
+		sb_altitude(&b, p->alt_m);
 		if (!row(&y, TR(GPS_LABEL_ALT, "Alt"), buf, ui_col.fg))
 			return;
 	}

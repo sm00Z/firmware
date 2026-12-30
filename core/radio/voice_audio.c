@@ -45,7 +45,8 @@ typedef struct {
 } eq_path_t;
 
 static eq_path_t eq_rx, eq_tx;
-static volatile bool gate_open = true;
+static volatile bool gate_open = true, held;
+static voice_audio_tap_t volatile tap;
 
 static inline int16_t sat16(int32_t v)
 {
@@ -104,6 +105,16 @@ void voice_audio_gate(bool open)
 	gate_open = open;
 }
 
+void voice_audio_hold(bool on)
+{
+	held = on;
+}
+
+void voice_audio_tap(voice_audio_tap_t fn)
+{
+	tap = fn;
+}
+
 bool voice_audio_gate_open(void)
 {
 	return gate_open;
@@ -111,7 +122,11 @@ bool voice_audio_gate_open(void)
 
 void voice_audio_rx(int16_t *pcm, int n)
 {
-	if (!gate_open) {
+	voice_audio_tap_t t = tap;
+	if (t != NULL) {
+		t(pcm, n);
+	}
+	if (!gate_open || held) {
 		memset(pcm, 0, (size_t)n * sizeof pcm[0]);
 		return;
 	}
@@ -126,6 +141,8 @@ void voice_audio_tx(int16_t *pcm, int n)
 void voice_audio_eq(bool mic, uint8_t style) { (void)mic; (void)style; }
 uint8_t voice_audio_eq_style(bool mic) { (void)mic; return VOICE_EQ_FLAT; }
 void voice_audio_gate(bool open) { (void)open; }
+void voice_audio_hold(bool on) { (void)on; }
+void voice_audio_tap(voice_audio_tap_t fn) { (void)fn; }
 bool voice_audio_gate_open(void) { return true; }
 void voice_audio_rx(int16_t *pcm, int n) { (void)pcm; (void)n; }
 void voice_audio_tx(int16_t *pcm, int n) { (void)pcm; (void)n; }

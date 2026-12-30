@@ -92,7 +92,7 @@ so with two pages a sector is erased once every 64 saves.
 ### 2.1 Pages
 
 `settings_t` is longer than one slot's payload, so it is stored as pages: page k holds bytes `236 * k` on.
-`SETTINGS_PAGES` is the number its size needs (2 now, 464 bytes); the page field allows 16 (3776 bytes). Each page is
+`SETTINGS_PAGES` is the number its size needs (2 now, 472 bytes); the page field allows 16 (3776 bytes). Each page is
 a record with its own length, so `settings_t` grows by appending fields, and a short page fills the fields it has.
 
 | Rule | Why |
@@ -112,6 +112,15 @@ radio task may change settings. The housekeeping task calls `settings_poll()` ev
 changes have rested `SETTINGS_SAVE_DELAY_MS` (2 s), so turning the knob through 20 channels writes one record.
 `settings_flush()` saves at once: at power-off, on the CPS's "save" (`C 6 0` and `C 6 2`), and before a debug link
 restart or boot stub entry (a change still in its save delay would otherwise be lost).
+
+"Changed" is found by a CRC-32 of each page (2.1; RadioFoundry d77be8cc): the pages' CRCs at `settings_begin` say whether this change
+restarts the wait, and those of the stored records whether there is anything to save (a change undone writes nothing). A
+change within 32 consecutive bits always shows; a wider one is missed once in 2^32.
+
+**Reading**: `settings_read(&copy)` takes the whole record, a few hundred bytes. A caller deep in a task's stack (a menu's
+value getter, the debug link) reads one field instead: `SETTINGS_FIELD(brightness)` is `settings_read_field(offset, size)`
+with the field's own type, a 1, 2 or 4 byte value copied under the same lock. A rule or a mapping the record's readers
+share (`settings_theme`, `settings_crash_contact`) has an `_of` form that takes the field values.
 
 **Who writes what**:
 
@@ -188,8 +197,8 @@ callsign. The own DMR ID is always the codeplug's.
 | Tier III kill | Page 1, appended after `t3_stun`: `t3_kill`, bit 0 (`SETTINGS_T3_KILLED`) a kill taken ([dmr-trunking.md](dmr-trunking.md) 7.9): no DMR at all, in any build, until a factory reset clears it; bits 1-7 reserved (0). Then `air_epoch` (16 bits, was `reserved10[2]`): the start's number for the air modes' encryption ([air-encryption.md](air-encryption.md) 1), raised by one at every boot. 0 (an older record) = not killed |
 | crash report | packed into spare bits, so an older record reads as off with no target: the mode (0 off, 1 ask, 2 send at once) in `accent` bits 4-5; the target's codeplug contact number (0 none, else 1..1024, 11 bits) bits 0-5 in `theme` bits 2-7 and bits 6-10 in `updown_home` bits 2-6. `theme` and `updown_home` keep their value in bits 0-1; read and write them through `settings_theme` / `settings_updown_home` and `settings_crash_*` (`settings.h`). Firmware from before reads a `theme` or `updown_home` with these bits as out of range: the dark theme and Up/Down = channel ([crash-log.md](crash-log.md) 5.2) |
 | scan limits and LEDs | Page 1 appends `rs_led_mode` (default, scan amber, off) and both optional VFO limits in Hz. Zero keeps the original indicators and scans the entire current band. |
-| Home appearance | Page 1 uses two reserved bytes after `rs_permit_style` for `home_flags` (zone hidden, compact dual watch, and channel number hidden during zone scan) and `home_text_color` (a palette index). An older record keeps the original appearance. |
-| Digital RX level | Page 1 uses the former `reserved_ui` byte as `digital_rx_trim`, 0 for the original level or 1–3 for attenuation in 6 dB steps. An older record or an unknown value keeps the original level. |
+| Home appearance | Page 1 uses two reserved bytes after `rs_permit_style` for `home_flags` (zone hidden, compact dual watch, channel number hidden during zone scan, the black-orange and night-green themes in bits 3 and 4, and imperial units, bit 5 `SETTINGS_HOME_IMPERIAL`) and `home_text_color` (a palette index). An older record keeps the original appearance. |
+| Digital RX level | Page 1 uses the former `reserved_ui` byte as `digital_rx_trim`, 0 for the original level, 1–3 for attenuation or 4–5 for boost in 6 dB steps, 6 Auto up, 7 Auto level. An older record or an unknown value keeps the original level. |
 | talk permit style | The appended `rs_permit_style` byte lets the owner pick a chirp or three beeps across modes. Zero keeps each mode's original behavior. The existing flags still store talk-permit enable and FM roger beep. |
 | visual style | Page 1: `classic_style` uses the first byte reserved after the VFO digital settings. Zero uses the build's default style. One uses RadioFoundry styling and boot artwork. Two uses the centered Home layout with RadioFoundry boot artwork. The appended byte `home_name_first` is 1 for a larger channel name on Pink Home, 0 for the default frequency emphasis. Older records read 0. |
 

@@ -16,6 +16,7 @@
 #include "fmt.h"
 #include "i18n.h"
 #include "aprs/aprs_map.h"
+#include "ui_radar.h"
 #include "radio/radio.h"
 #include "codeplug/codeplug.h"
 
@@ -46,7 +47,7 @@ static struct {
 	bool saved, vfo;
 	uint16_t zone, pos;
 	channel_t vch;
-	bool vch_ok;
+	bool vch_ok, vam, scan, dual;
 } back;
 
 // --- The map in the data flash ---
@@ -73,87 +74,10 @@ void ui_aprs_map_reset(void)
 	mst = MAP_UNKNOWN;
 }
 
-// --- Positions ---
-
-// Ours, when the GPS has a fix
-static bool own_pos(int32_t *lat, int32_t *lon)
-{
-	ui_position_t p;
-	if (!ui_svc_position(&p) || !p.fix)
-		return false;
-	*lat = p.lat_e7;
-	*lon = p.lon_e7;
-	return true;
-}
-
-// Meters east and north from (lat0, lon0) to (lat, lon): flat earth, fine for the radar's few hundred km
-static void offset_m(int32_t lat0, int32_t lon0, int32_t lat, int32_t lon, int32_t *dx, int32_t *dy)
-{
-	// cos(latitude) from a table of every 5 degrees, x 1024
-	static const uint16_t cosq[] = { 1024, 1020, 1008, 989, 962, 928, 887, 839, 784, 724, 658, 587, 512, 433, 350,
-		265, 178, 89, 0 };
-	int32_t a = lat0 < 0 ? -lat0 : lat0;
-	uint32_t i = (uint32_t)(a / 50000000), f = (uint32_t)(a % 50000000);
-	if (i >= 18u) {
-		i = 17u;
-		f = 50000000u;
-	}
-	int32_t c = (int32_t)(cosq[i] - (int32_t)(((int64_t)(cosq[i] - cosq[i + 1]) * f) / 50000000));
-	*dx = (int32_t)(((int64_t)(lon - lon0) * 111320 * c) / (1024 * 10000000LL));
-	*dy = (int32_t)(((int64_t)(lat - lat0) * 110574) / 10000000LL);
-}
-
 // --- Drawing ---
 
-typedef struct {
-	int x0, y0, x1, y1;	// the viewport on the screen
-	int32_t cx, cy;		// its center in map meters
-	int32_t scale;
-	bool bright;
-} view_t;
-
-static void to_px(const view_t *v, int32_t x, int32_t y, int32_t *px, int32_t *py)
-{
-	*px = (v->x0 + v->x1) / 2 + (x - v->cx) / v->scale;
-	*py = (v->y0 + v->y1) / 2 - (y - v->cy) / v->scale;
-}
-
-// A segment clipped to the viewport (Liang-Barsky): false when none of it is inside
-static bool clip(const view_t *v, int32_t *ax, int32_t *ay, int32_t *bx, int32_t *by)
-{
-	int64_t x0 = *ax, y0 = *ay, dx = *bx - *ax, dy = *by - *ay;
-	int64_t p[4] = { -dx, dx, -dy, dy }, q[4] = { x0 - v->x0, v->x1 - 1 - x0, y0 - v->y0, v->y1 - 1 - y0 };
-	int64_t t0n = 0, t0d = 1, t1n = 1, t1d = 1;	// t0 = t0n / t0d, t1 = t1n / t1d
-	for (int i = 0; i < 4; i++) {
-		if (p[i] == 0) {
-			if (q[i] < 0)
-				return false;
-			continue;
-		}
-		int64_t n = q[i], d = p[i];
-		if (d < 0) {	// entering: t >= n / d
-			n = -n;
-			d = -d;
-			if (n * t0d > t0n * d) {	// n / d > t0
-				t0n = n;
-				t0d = d;
-			}
-		} else if (n * t1d < t1n * d) {	// leaving: t <= n / d
-			t1n = n;
-			t1d = d;
-		}
-		if (t0n * t1d > t1n * t0d)
-			return false;
-	}
-	*ax = (int32_t)(x0 + dx * t0n / t0d);
-	*ay = (int32_t)(y0 + dy * t0n / t0d);
-	*bx = (int32_t)(x0 + dx * t1n / t1d);
-	*by = (int32_t)(y0 + dy * t1n / t1d);
-	return true;
-}
-
 // A road's color and width: the major roads warm and wider, streets plain, water blue, rail gray
-static void line_style(const view_t *v, uint8_t cls, color_t *c, int *t)
+static void line_style(const ui_radar_t *v, uint8_t cls, color_t *c, int *t)
 {
 	bool b = v->bright;
 	*t = 1;
@@ -175,22 +99,16 @@ static void line_style(const view_t *v, uint8_t cls, color_t *c, int *t)
 
 static void seg(void *ctx, uint8_t cls, int32_t ax, int32_t ay, int32_t bx, int32_t by)
 {
-	const view_t *v = ctx;
+	const ui_radar_t *v = ctx;
 	int32_t x0, y0, x1, y1;
-	to_px(v, ax, ay, &x0, &y0);
-	to_px(v, bx, by, &x1, &y1);
-	if (!clip(v, &x0, &y0, &x1, &y1))
+	ui_radar_px(v, ax, ay, &x0, &y0);
+	ui_radar_px(v, bx, by, &x1, &y1);
+	if (!ui_radar_clip(v, &x0, &y0, &x1, &y1))
 		return;
 	color_t c;
 	int t;
 	line_style(v, cls, &c, &t);
 	gfx_line(x0, y0, x1, y1, t, c);
-}
-
-// A filled circle
-static void dot(int x, int y, int r, color_t c)
-{
-	gfx_round_fill(x - r, y - r, 2 * r + 1, 2 * r + 1, c);
 }
 
 // --- APRS symbols: this firmware's own small drawings of the common ones (14 px), the rest a colored disc with the
@@ -207,8 +125,8 @@ static void sym_vehicle(int x, int y, color_t body, bool tall)
 	int h = tall ? 7 : 5;
 	gfx_round_fill(x - 6, y - h + 1, 13, h, body);
 	gfx_fill(x + (tall ? 1 : -2), y - h + 2, 4, 2, RGB565(200, 230, 255));	// a window
-	dot(x - 4, y + 2, 2, K);
-	dot(x + 4, y + 2, 2, K);
+	ui_radar_dot(x - 4, y + 2, 2, K);
+	ui_radar_dot(x + 4, y + 2, 2, K);
 }
 
 void ui_aprs_symbol(int x, int y, char table, char code)
@@ -229,7 +147,7 @@ void ui_aprs_symbol(int x, int y, char table, char code)
 			gfx_fill(x, y - 6, 1, 3, R);
 			return;
 		case '[': case 'p': case 'e':					// a person
-			dot(x, y - 5, 2, primary ? R : B);
+			ui_radar_dot(x, y - 5, 2, primary ? R : B);
 			gfx_line(x, y - 3, x, y + 2, 2, primary ? R : B);
 			gfx_line(x, y + 2, x - 3, y + 6, 2, primary ? R : B);
 			gfx_line(x, y + 2, x + 3, y + 6, 2, primary ? R : B);
@@ -244,8 +162,8 @@ void ui_aprs_symbol(int x, int y, char table, char code)
 			gfx_line(x, y - 3, x + 4, y + 2, 1, B);
 			return;
 		case '<':							// motorcycle
-			dot(x - 5, y + 2, 2, K);
-			dot(x + 5, y + 2, 2, K);
+			ui_radar_dot(x - 5, y + 2, 2, K);
+			ui_radar_dot(x + 5, y + 2, 2, K);
 			gfx_line(x - 5, y + 1, x + 5, y - 2, 3, R);
 			return;
 		case '-': case 'y': case 'h':					// house (with a yagi)
@@ -256,7 +174,7 @@ void ui_aprs_symbol(int x, int y, char table, char code)
 				gfx_line(x + 4, y - 8, x + 4, y - 2, 1, K);
 			return;
 		case '#':							// digipeater
-			dot(x, y, 7, G);
+			ui_radar_dot(x, y, 7, G);
 			gfx_text(tf, x - tf->w / 2, y - tf->h / 2, "D", W);
 			return;
 		case '&':							// gateway (iGate in the alternate table)
@@ -265,11 +183,11 @@ void ui_aprs_symbol(int x, int y, char table, char code)
 			gfx_text(tf, x - tf->w / 2, y - tf->h / 2, primary ? "G" : "I", W);
 			return;
 		case '_':							// weather station
-			dot(x, y, 7, B);
+			ui_radar_dot(x, y, 7, B);
 			gfx_text(tf, x - tf->w / 2, y - tf->h / 2, "W", W);
 			return;
 		case 'O':							// balloon
-			dot(x, y - 3, 5, R);
+			ui_radar_dot(x, y - 3, 5, R);
 			gfx_line(x, y + 2, x, y + 7, 1, K);
 			return;
 		case '\'': case '^': case 'X':					// aircraft, helicopter
@@ -286,7 +204,7 @@ void ui_aprs_symbol(int x, int y, char table, char code)
 					gfx_hline(x + 1, y - 7 + k, k + 1, W);
 			return;
 		case '!':							// police
-			dot(x, y, 7, B);
+			ui_radar_dot(x, y, 7, B);
 			gfx_text(tf, x - tf->w / 2, y - tf->h / 2, "P", W);
 			return;
 		case '+':							// Red Cross
@@ -298,18 +216,18 @@ void ui_aprs_symbol(int x, int y, char table, char code)
 			gfx_line(x, y - 7, x - 5, y + 6, 1, R);
 			gfx_line(x, y - 7, x + 5, y + 6, 1, R);
 			gfx_line(x - 3, y, x + 3, y, 1, R);
-			dot(x, y - 7, 1, R);
+			ui_radar_dot(x, y - 7, 1, R);
 			return;
 		case '=':							// train
 			gfx_round_fill(x - 6, y - 6, 13, 10, K);
 			gfx_fill(x - 4, y - 4, 9, 3, W);
-			dot(x - 3, y + 5, 1, K);
-			dot(x + 3, y + 5, 1, K);
+			ui_radar_dot(x - 3, y + 5, 1, K);
+			ui_radar_dot(x + 3, y + 5, 1, K);
 			return;
 		case '$':							// phone
 			gfx_line(x - 4, y - 4, x + 4, y + 4, 3, K);
-			dot(x - 5, y - 4, 2, K);
-			dot(x + 4, y + 5, 2, K);
+			ui_radar_dot(x - 5, y - 4, 2, K);
+			ui_radar_dot(x + 4, y + 5, 2, K);
 			return;
 		case 'l':							// laptop
 			gfx_fill(x - 5, y - 6, 11, 8, K);
@@ -323,7 +241,7 @@ void ui_aprs_symbol(int x, int y, char table, char code)
 	// Anything else: a disc, blue for the primary table, green for the alternate, the symbol's character in it (an
 	// overlay's for an overlaid symbol)
 	char ch[2] = { primary || table == '\\' ? code : table, 0 };
-	dot(x, y, 6, primary ? B : G);
+	ui_radar_dot(x, y, 6, primary ? B : G);
 	if ((unsigned char)ch[0] > ' ' && (unsigned char)ch[0] < 127)
 		gfx_text(tf, x - gfx_text_width(tf, ch) / 2, y - tf->h / 2, ch, W);
 }
@@ -334,12 +252,16 @@ void ui_aprs_symbol(int x, int y, char table, char code)
 #undef G
 #undef Y
 
-// Miles in North America (the APRS region), kilometers elsewhere
+// Miles or kilometers: Settings > Display > Units; without that setting miles in North America (the APRS region)
 static bool miles(void)
 {
+#if CONFIG_UNITS
+	return fmt_imperial;
+#else
 	aprs_cfg_t c;
 	ui_svc_aprs_cfg(&c);
 	return c.region == APRS_REGION_NA;
+#endif
 }
 
 static void sb_dist(sbuf_t *b, uint32_t m)
@@ -378,60 +300,11 @@ static const char *compass(uint16_t deg)
 	return n[((deg % 360u) * 16u + 180u) / 360u % 16u];
 }
 
-// The radar's rings: the one that fits the view's half width, then two inside it
-static void radar(const view_t *v, color_t ring, color_t text)
-{
-	const font_t *tf = ui_layout.tiny;
-	int cx = (v->x0 + v->x1) / 2, cy = (v->y0 + v->y1) / 2;
-	int32_t half = (int32_t)((v->x1 - v->x0) / 2) * v->scale;	// meters to the edge
-	static const uint32_t nice[] = { 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000 };
-	uint32_t step = nice[0];
-	for (unsigned i = 0; i < sizeof nice / sizeof nice[0]; i++)
-		if (nice[i] * 3u <= (uint32_t)half)
-			step = nice[i];
-	int32_t ox, oy;
-	to_px(v, 0, 0, &ox, &oy);
-	for (int k = 1; k <= 3; k++) {
-		int r = (int)(step * (uint32_t)k / (uint32_t)v->scale);
-		// a circle of short segments
-		static const int8_t cs[17][2] = { { 64, 0 }, { 59, 24 }, { 45, 45 }, { 24, 59 }, { 0, 64 }, { -24, 59 },
-			{ -45, 45 }, { -59, 24 }, { -64, 0 }, { -59, -24 }, { -45, -45 }, { -24, -59 }, { 0, -64 },
-			{ 24, -59 }, { 45, -45 }, { 59, -24 }, { 64, 0 } };
-		for (int i = 0; i < 16; i++) {
-			int32_t ax = ox + cs[i][0] * r / 64, ay = oy + cs[i][1] * r / 64;
-			int32_t bx = ox + cs[i + 1][0] * r / 64, by = oy + cs[i + 1][1] * r / 64;
-			view_t vv = *v;
-			if (clip(&vv, &ax, &ay, &bx, &by))
-				gfx_line(ax, ay, bx, by, 1, ring);
-		}
-		char buf[16];
-		sbuf_t b;
-		sb_init(&b, buf, sizeof buf);
-		sb_dist(&b, step * (uint32_t)k);
-		if (oy - r - tf->h >= v->y0 && ox + 2 < v->x1 - gfx_text_width(tf, buf))
-			gfx_text(tf, ox + 2, oy - r - tf->h, buf, text);
-	}
-	(void)cx;
-	(void)cy;
-}
-
 static const char *map_title(void)
 {
 	if (mode == MODE_TRACK)
 		return TR(APRS_MAP_TITLE_TRACK, "APRS Track");
 	return mst == MAP_OK || mst == MAP_CHECKING ? TR(APRS_MAP_TITLE_MAP, "APRS Map") : TR(APRS_MAP_TITLE_RADAR, "APRS Radar");
-}
-
-// The map's labels: boxes on the screen, to keep the calls apart
-typedef struct { int16_t x0, y0, x1, y1; } box_t;
-
-// Whether r misses every box but skip (its own station's symbol)
-static bool box_free(const box_t *r, const box_t *taken, uint8_t n, uint8_t skip)
-{
-	for (uint8_t k = 0; k < n; k++)
-		if (k != skip && r->x0 < taken[k].x1 && taken[k].x0 < r->x1 && r->y0 < taken[k].y1 && taken[k].y0 < r->y1)
-			return false;
-	return true;
 }
 
 static void map_draw(void)
@@ -445,11 +318,11 @@ static void map_draw(void)
 	gfx_clear(ui_col.bg);
 	int top = ui_draw_top(rv, &ui_st, map_title(), NULL) + 2;
 	int bottom = (ui_st.hints || ui_st.toast) ? L->hint_y - 2 : gfx_height() - 2;
-	view_t v = { 4, top, w - 4, bottom, 0, 0, scales[zoom], bright };
+	ui_radar_t v = { 4, top, w - 4, bottom, 0, 0, scales[zoom], bright };
 	color_t paper = bright ? RGB565(244, 241, 234) : RGB565(22, 24, 28);
 	gfx_round_fill(v.x0, v.y0, v.x1 - v.x0, v.y1 - v.y0, paper);
 	int32_t lat, lon;
-	bool own = own_pos(&lat, &lon);
+	bool own = ui_radar_own(&lat, &lon);
 	bool on_map = mst == MAP_OK || mst == MAP_CHECKING;
 	int32_t ox = 0, oy = 0;	// our position in the view's meters
 	if (on_map && own)
@@ -476,18 +349,18 @@ static void map_draw(void)
 		if (!aprs_map_walk(&mp, ui_svc_map_read, k, v.cx - hw, v.cy - hh, v.cx + hw, v.cy + hh, seg, &v))
 			mst = MAP_BAD;
 	} else {
-		radar(&v, bright ? RGB565(190, 190, 196) : RGB565(60, 64, 72), ui_col.dim);
+		ui_radar_rings(&v, sb_dist);
 	}
 	// The stations heard, with their symbols and calls
 	// Stations: the symbols first, then the calls where they fit (right of the symbol, else left, else none: the
 	// newest stations first, so a crowd keeps their calls). Nothing covers our own mark.
 	int32_t mx = 0, my = 0;
 	if (own)
-		to_px(&v, on_map ? ox : 0, on_map ? oy : 0, &mx, &my);
-	box_t taken[APRS_STATIONS * 2 + 1];
+		ui_radar_px(&v, on_map ? ox : 0, on_map ? oy : 0, &mx, &my);
+	ui_box_t taken[APRS_STATIONS * 2 + 1];
 	uint8_t nt = 0;
 	if (own)
-		taken[nt++] = (box_t){ (int16_t)(mx - 9), (int16_t)(my - 9), (int16_t)(mx + 9), (int16_t)(my + 9) };
+		taken[nt++] = (ui_box_t){ (int16_t)(mx - 9), (int16_t)(my - 9), (int16_t)(mx + 9), (int16_t)(my + 9) };
 	struct { int16_t x, y; char call[12]; } at[APRS_STATIONS];	// KB2ABCD-15 and its end
 	uint8_t na = 0;
 	uint8_t n = ui_svc_aprs_station_count();
@@ -499,14 +372,14 @@ static void map_draw(void)
 		if (on_map)
 			aprs_map_xy(&mp, st.lat, st.lon, &sx, &sy);
 		else if (own)
-			offset_m(lat, lon, st.lat, st.lon, &sx, &sy);
+			ui_radar_offset(lat, lon, st.lat, st.lon, &sx, &sy);
 		else
 			continue;
-		to_px(&v, sx, sy, &px, &py);
+		ui_radar_px(&v, sx, sy, &px, &py);
 		if (px < v.x0 - 8 || px > v.x1 + 8 || py < v.y0 - 8 || py > v.y1 + 8)
 			continue;
 		ui_aprs_symbol(px, py, st.sym_table, st.sym_code);
-		taken[nt++] = (box_t){ (int16_t)(px - 7), (int16_t)(py - 7), (int16_t)(px + 7), (int16_t)(py + 7) };
+		taken[nt++] = (ui_box_t){ (int16_t)(px - 7), (int16_t)(py - 7), (int16_t)(px + 7), (int16_t)(py + 7) };
 		at[na].x = (int16_t)px;
 		at[na].y = (int16_t)py;
 		str_copy(at[na].call, sizeof at[na].call, st.call);
@@ -515,12 +388,12 @@ static void map_draw(void)
 	for (uint8_t i = 0; i < na; i++) {
 		int tw = gfx_text_width(tf, at[i].call);
 		int ty = at[i].y - tf->h / 2;
-		box_t r = { (int16_t)(at[i].x + 9), (int16_t)ty, (int16_t)(at[i].x + 9 + tw), (int16_t)(ty + tf->h) };
-		box_t l = { (int16_t)(at[i].x - 9 - tw), (int16_t)ty, (int16_t)(at[i].x - 9), (int16_t)(ty + tf->h) };
-		const box_t *pick = NULL;
-		if (r.x1 <= v.x1 && box_free(&r, taken, nt, i + (own ? 1 : 0)))
+		ui_box_t r = { (int16_t)(at[i].x + 9), (int16_t)ty, (int16_t)(at[i].x + 9 + tw), (int16_t)(ty + tf->h) };
+		ui_box_t l = { (int16_t)(at[i].x - 9 - tw), (int16_t)ty, (int16_t)(at[i].x - 9), (int16_t)(ty + tf->h) };
+		const ui_box_t *pick = NULL;
+		if (r.x1 <= v.x1 && ui_box_free(&r, taken, nt, i + (own ? 1 : 0)))
 			pick = &r;
-		else if (l.x0 >= v.x0 && box_free(&l, taken, nt, i + (own ? 1 : 0)))
+		else if (l.x0 >= v.x0 && ui_box_free(&l, taken, nt, i + (own ? 1 : 0)))
 			pick = &l;
 		if (pick == NULL)
 			continue;
@@ -533,8 +406,8 @@ static void map_draw(void)
 	if (own) {
 		gfx_line(mx - 9, my, mx + 9, my, 1, RGB565(220, 40, 40));
 		gfx_line(mx, my - 9, mx, my + 9, 1, RGB565(220, 40, 40));
-		dot(mx, my, 5, RGB565(255, 255, 255));
-		dot(mx, my, 3, RGB565(220, 40, 40));
+		ui_radar_dot(mx, my, 5, RGB565(255, 255, 255));
+		ui_radar_dot(mx, my, 3, RGB565(220, 40, 40));
 	}
 	gfx_clip_off();
 	// The scale, the map's name or its state, and the last packet
@@ -630,7 +503,13 @@ static void track_start(void)
 	back.vfo = rv->vfo;
 	back.zone = rv->zone_index;
 	back.pos = rv->zone_pos;
-	back.vch_ok = ui_svc_vfo_get(0, &back.vch);
+	back.vch_ok = ui_svc_vfo_get(rv->vfo_index, &back.vch);
+	back.vam = rv->vfo_am_kept;
+	back.scan = rv->scan;
+#if CONFIG_DUAL_WATCH
+	back.dual = ui_dual_hold();
+	if (!back.dual)		// (its two channels are a scan of the radio core's)
+#endif
 	if (rv->scan)
 		(void)ui_svc_scan(false);
 	radio_req_vfo_set(hz);		// opens the VFO there
@@ -647,7 +526,7 @@ static void track_end(void)
 	back.saved = false;
 	if (back.vch_ok) {	// the VFO as it was
 		radio_req_vfo_set(back.vch.rx_hz);
-		(void)ui_svc_vfo_mode(back.vch.mode, 0);
+		(void)ui_svc_vfo_mode(back.vch.mode, back.vam ? VFO_VARIANT_AM : VFO_VARIANT_DEFAULT);
 		radio_req_tone(RADIO_TONE_RX, back.vch.rx_tone);
 		radio_req_tone(RADIO_TONE_TX, back.vch.tx_tone);
 		radio_req_bandwidth((radio_bw_t)back.vch.bw);
@@ -657,6 +536,14 @@ static void track_end(void)
 		radio_req_zone(back.zone);
 		radio_req_zone_pos(back.pos);
 	}
+#if CONFIG_DUAL_WATCH
+	if (back.dual) {
+		ui_dual_resume();
+		return;
+	}
+#endif
+	if (back.scan)
+		(void)ui_svc_scan(true);
 }
 
 static void map_enter(void)

@@ -18,7 +18,8 @@ static const uint8_t fn_action[KEYFN_COUNT] = {
 	[KEYFN_CALL_BACK] = ACT_CALL_BACK, [KEYFN_HOME_ZONE] = ACT_HOME_ZONE,
 	[KEYFN_COPY_VFO] = ACT_COPY_VFO, [KEYFN_DUAL_WATCH] = ACT_DUAL_WATCH, [KEYFN_AB] = ACT_AB,
 	[KEYFN_VFO_TOGGLE] = ACT_VFO_TOGGLE,
-	[KEYFN_TALK_LABEL] = ACT_TALK_LABEL,
+	[KEYFN_TALK_LABEL] = ACT_TALK_LABEL, [KEYFN_SCAN_SKIP] = ACT_SCAN_SKIP,
+	[KEYFN_MONITOR_TOGGLE] = ACT_MONITOR_TOGGLE,
 #if CONFIG_DMR_REPLAY || CONFIG_CALL_RECORD
 	[KEYFN_DMR_REPLAY] = ACT_DMR_REPLAY,
 #endif
@@ -27,6 +28,7 @@ static const uint8_t fn_action[KEYFN_COUNT] = {
 	[KEYFN_BRIGHT_DARK] = ACT_BRIGHT_DARK,
 	[KEYFN_APRS_MAP] = ACT_APRS_MAP,
 	[KEYFN_ZONE_FOLLOW] = ACT_ZONE_FOLLOW,
+	[KEYFN_HOLD_TG] = ACT_HOLD_TG,
 };
 
 bool keyassign_allowed(uint8_t fn, bool hold)
@@ -55,10 +57,22 @@ bool keyassign_allowed(uint8_t fn, bool hold)
 	if (fn == KEYFN_APRS_MAP)
 		return false;
 #endif
+#if !CONFIG_LATCH_KEYS || !CONFIG_SCAN
+	if (fn == KEYFN_SCAN_SKIP)
+		return false;
+#endif
+#if !CONFIG_LATCH_KEYS
+	if (fn == KEYFN_MONITOR_TOGGLE)
+		return false;
+#endif
 	if (fn == KEYFN_RETIRED_1)
 		return false;
 #if !CONFIG_P25_ZONE_FOLLOW
 	if (fn == KEYFN_ZONE_FOLLOW)
+		return false;
+#endif
+#if !CONFIG_P25_TRUNK && !CONFIG_DMR_TRUNK
+	if (fn == KEYFN_HOLD_TG)
 		return false;
 #endif
 	return hold ? fn != KEYFN_MONITOR && fn != KEYFN_TONE_BURST : fn != KEYFN_EMERGENCY;

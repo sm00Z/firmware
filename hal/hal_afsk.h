@@ -40,6 +40,11 @@ typedef struct {
 	// Up to max samples received since the last call; 0 when none
 	uint16_t (*rx_read)(int16_t *buf, uint16_t max);
 	void (*rx_stop)(void);
+	// sm00Z, optional (NULL when the board has none): between rx_start and rx_stop, the audio as the discriminator gives it,
+	// without de-emphasis and the voice filters, and kept off the speaker (pagers, AIS). rate_hz: rx_rate_hz, or 32000
+	// for all of a 25 kHz channel (rx_read is then wanted every 25 ms). On an AM channel the audio is AM's
+	// own, at rx_rate_hz. rx_stop ends it. False: not now, or not this rate
+	bool (*rx_flat)(uint32_t rate_hz);
 } hal_afsk_t;
 
 #endif

@@ -17,6 +17,8 @@ typedef struct {
 	bool (*tx_route)(bool on);
 	// Receive routing while APRS listens: the FM audio stays on the HR_C7000's input (fm_rx_audio.h). May be NULL
 	void (*listen)(bool on);
+	// sm00Z: hal_afsk_t.rx_flat on (NULL: none); off when listen(false) comes
+	bool (*flat)(uint32_t rate_hz);
 	// PCM amplitude per level step (level 50 is the nominal 3 kHz peak; the modulator gain differs per board)
 	int16_t amp_per_level;
 } hrc_afsk_board_t;

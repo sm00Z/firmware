@@ -10,10 +10,12 @@
 #include "hal_vocoder.h"
 #include "radio/radio_rec.h"
 #include "storage/callhist.h"
+#include "storage/tracelog.h"
 
 #define CALLS_AT	0xE10000u
 #define CALLS_END	0xEE0000u
 #define HIST_AT		0xEF0000u
+#define TRACE_AT	0xEE0000u
 static uint8_t call_queue[4800];
 static radio_rec_view_t cs_view;
 static ambe_voice_tap_t cs_tap;
@@ -43,6 +45,7 @@ static void calls_pass(void)
 	int16_t spk[160];
 	callrec_poll(false);
 	callhist_poll();
+	tracelog_poll(false, 1798036200u, 210000u);
 	if (cs_view.state != RADIO_REC_PLAYING || cs_tap == NULL || cs_tap(NULL) != AMBE_TAP_TAKE)
 		return;
 	if (cs_view.at >= cs_view.info.frames) {
@@ -60,14 +63,17 @@ static void calls_boot(void)
 	callrec_begin(call_queue, sizeof call_queue);
 	callrec_area(CALLS_AT, CALLS_END, 0, 0);
 	callhist_init();
+	tracelog_init();
 	for (int n = 0; n < 40; n++)
 		callrec_poll(false);
 }
 
 // Call k: TG 200 + k % 5 from unit 9000 + k, 40 + 3 k frames, every fourth DMR; byte b of frame f is k + f + b (seven bits); every
 // 50th frame is lost
+static void trace_make(void);
 static void calls_make(unsigned n)
 {
+	trace_make();
 	for (unsigned k = 1; k <= n; k++) {
 		uint8_t codec = k % 4u == 0 ? CALLREC_AMBE : CALLREC_IMBE, f[11];
 		uint16_t frames = (uint16_t)(40u + 3u * k);
@@ -85,5 +91,19 @@ static void calls_make(unsigned n)
 		for (int j = 0; j < 4; j++)
 			callrec_poll(false);
 	}
+}
+
+// The debugging log: turned on at 5 s, then 200 grants of TG 1001 from unit 1000 + i on 0-7, a second apart, at -100 dBm
+static void trace_make(void)
+{
+	tracelog_set(true);
+	tracelog_poll(false, 1798036200u, 5000u);
+	for (uint16_t i = 0; i < 200; i++) {
+		uint8_t b[12] = { 0x80, 0, 0, 0, 7, 0x03, 0xE9, 0, (uint8_t)((1000u + i) >> 8), (uint8_t)(1000u + i), 0x93, 0x02 };
+		tracelog_put(TRACE_P25_BLOCK, 100, b, sizeof b, 5000u + 1000u * i);
+		tracelog_poll(false, 0, 5000u + 1000u * i);
+	}
+	tracelog_set(false);
+	tracelog_poll(false, 0, 210000u);
 }
 #endif

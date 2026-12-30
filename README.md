@@ -1,7 +1,7 @@
 # sm00Z Scanner — receive-only firmware for the Baofeng DM-32UV
 
-sm00Z Scanner turns the Baofeng DM-32UV into a **listen-only scanner** for **P25 Phase I trunked systems** on VHF and
-UHF, and for conventional channels. It follows trunked systems, plays talk groups by priority, and lets you manage systems and
+sm00Z Scanner turns the Baofeng DM-32UV into a **listen-only scanner** for **P25 trunked systems** on VHF and
+UHF, Phase 1 and Phase 2, and for conventional channels. It follows trunked systems, plays talk groups by priority, and lets you manage systems and
 priorities right on the radio. **Nothing transmits**: every transmit path is removed from the build.
 
 - **Download:** firmware, sm00Z CPS, sm00Z Rescue and the Android app are on the [Releases](https://github.com/sm00z/firmware/releases) page
@@ -26,7 +26,7 @@ priorities right on the radio. **Nothing transmits**: every transmit path is rem
   timing; patched calls (dispatcher patches and simulselects) of Priority 1 talk groups followed and marked PATCH.
 - **On the radio:** add and edit systems, control channels and talk group priorities; set priority or lock out from
   Contacts, Recent or any call.
-- **Call recording:** the P25 and DMR calls you hear, all of them or the talk groups you choose, played on the radio or saved on the
+- **Call recording:** the P25 and DMR calls you hear, and FM and air band channels if you choose them, all of them or the talk groups you choose, played on the radio or saved on the
   computer; a call log of about 10,000 calls.
 - **Zone following:** the radio goes to the zone of the county whose site it hears.
 - **Room:** 4,000 channels, 500 zones, 10,000 contacts, and codeplug writes that survive a pulled cable.
@@ -34,7 +34,10 @@ priorities right on the radio. **Nothing transmits**: every transmit path is rem
   last talker and the time since the last call.
 - **Status LED:** red for a Priority 1 call, amber while finding the system, flashing red for an emergency call or a
   fire tone page.
-- Also receives DMR, NXDN, M17, D-STAR, FM (with MDC-1200 and fire tone decode), AM air band and APRS.
+- Also receives DMR with Tier III, Connect Plus and Capacity Plus, NXDN, M17, D-STAR, System Fusion, FM (with MDC-1200 and fire tone decode),
+  broadcast FM, AM air band, APRS, pagers, boats (AIS) and aircraft's messages (ACARS).
+- **Alerts:** pages, emergencies and US weather alerts in one list, each kind with its own sound and color.
+- **A firmware of your own:** choose the features in sm00Z CPS, and it builds the image.
 
 ## Installing
 
@@ -48,8 +51,8 @@ git submodule update --init                       # once after cloning
 export PATH=$HOME/toolchains/csky-elf/bin:$PATH  # C-SKY GCC, see docs/dev/building.md
 make BOARD=dm32 VARIANT=scanner
 make BOARD=dm32 VARIANT=scanner stack-check
-sm00z/release.sh v3.6.10 dist                      # a release: image, .json and checksums
-python3 sm00z/make-source.py v3.6.10 dist          # its complete source, the kernel included
+sm00z/release.sh v3.7.0 dist                      # a release: image, .json and checksums
+python3 sm00z/make-source.py v3.7.0 dist          # its complete source, the kernel included
 ```
 
 ## Testing
@@ -63,7 +66,10 @@ Host tests need only a C compiler: `cd tests/host && make -s <name> && ./<name>`
 | `radioCoreTestP25T`, `radioCoreTestP25TRx`, `radioCoreTestP25TStore`, `radioCoreTestRec`, `radioCoreTestMonitorCw`, `radioCoreTestW2` | The radio's core: trunking, recording, Monitor Scan and Morse |
 | `p25TrunkTest`, `p25CodeplugTest`, `p25SitesTest`, `p25ZoneFollowTest`, `p25ZonesTest` | P25 trunking, sites and zones |
 | `cpstoreTest`, `cpstoreUseTest`, `cpstoreFullTest`, `cpstoreOldTest`, `cpstoreSendTest`, `codeplugKvTest` | The codeplug's store, with power cuts at every step |
-| `callhistTest`, `callrecTest` | The call log and the recordings |
+| `callhistTest`, `callrecTest`, `callrecTestFm`, `alertlogTest`, `tracelogTest` | The call log, the recordings, the alerts and the debugging log |
+| `p25p2Test`, `radioCoreTestP25T2`, `ysfTest`, `ysfSignalTest`, `radioCoreTestModes`, `t3CapTest` | P25 Phase 2, System Fusion, all modes in one build, Capacity Plus |
+| `sameTest`, `aisTest`, `acarsTest`, `fireToneTest`, `dtmfRxTest`, `ambeDigitsTest`, `toneLearnTest` | Weather alerts, boats, aircraft and pages |
+| `tests/emulator/run.py` | The finished image itself, on an emulated processor ([README](tests/emulator/README.md)) |
 | `mbeTest`, `mbeTestCosTab`, `cwToneTest`, `aprsRadioCwTest`, `tzTest` | Voice decoding, Morse, time zones |
 
 `roamTest`, `nxdnEngineTest`, `gfxSplashTest` and `splitDuplexTest` fail, and `gfxTest`, `gfxTestZh`, `uiFlowTestDstar`, `uiFlowTestNxdnScrambler` and `uiFlowTestReplay` don't build. That is known.
@@ -78,9 +84,9 @@ sm00Z is maintained by the sm00Z Authors. Most of it is the work of others, and 
 |---|---|---|
 | [RadioFoundry](https://github.com/radiofoundry/radiofoundry) | The RadioFoundry Authors (maintainers N4NQV and KM4BA) | The firmware everything is built on |
 | [Open25-DM32](https://github.com/tylerwatt12/Open25-DM32) | tylerwatt12 | P25 on the DM-32UV |
-| [NXDN-P25-DM32](https://github.com/donttellmeimcute/DM32-nxdn-p25) | lyra XE1POC | P25 and NXDN trunking, D-STAR |
-| [RadioWorks](https://github.com/w2wfp/radioworks) | W2WFP | Display styles, scan lists, audio settings |
-| [N2UGS firmware](https://github.com/einsteine77/n2ugs-cps) | N2UGS | The version sm00Z was forked from: Connect Plus, MDC-1200, the APRS map |
+| [NXDN-P25-DM32](https://github.com/donttellmeimcute/DM32-nxdn-p25) | lyra XE1POC | P25 and NXDN trunking, D-STAR, simulcast correction, AIS, ACARS and RDS |
+| [RadioWorks](https://github.com/w2wfp/radioworks) | W2WFP | P25 Phase 2, the FM radio page, display styles, scan lists, audio settings |
+| [N2UGS firmware](https://github.com/einsteine77/n2ugs-cps) | N2UGS | The version sm00Z was forked from: Connect Plus, MDC-1200, fire tones, the APRS map |
 
 Also mbelib, DSD-FME, Codec 2, FreeRTOS and newlib. [NOTICE](NOTICE) lists them all. Upstream's README is kept as
 [README-upstream.md](README-upstream.md).

@@ -24,6 +24,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "config.h"
+#include "dmr/call/dmr_lc.h"
 #include "dmr/trunk/t3_pdu.h"
 #include "dmr/trunk/t3_sys.h"
 #include "dmr/trunk/t3_plan.h"
@@ -60,6 +61,7 @@
 #define T3_OPT_NO_ROAM		0x0200	// stay on a TSCC whatever its signal: no Vote Now sampling, no leaving a weak one
 #define T3_OPT_STUN		0x0400	// accept a stun or revive (6.4.9): authenticated first with K, else as sent
 #define T3_OPT_CONNECT_PLUS	0x4000	// a Motorola Connect Plus site, followed listen only (cp_pdu.h; GPL)
+#define T3_OPT_CAPACITY_PLUS	0x8000	// a Motorola Capacity Plus site, followed listen only (dmr-trunking.md 16)
 
 // Timers and limits (TS 102 361-4 Annex A ranges in the comments). Fixed, but for the few t3_cfg_t overrides
 // (T_Awake, T_ALS, T_ALS_E, the Vote Now sample)
@@ -74,6 +76,9 @@
 #define T3_CP_HANG_MS		2000	// Connect Plus: after a terminator, wait this long for the reply before returning
 #define T3_CP_REGRANT_MS	1000	// Connect Plus: a call just left isn't followed again this soon
 #define T3_CP_CONFIRM_N		2	// Connect Plus: control-channel CSBKs heard before the hunt camps
+#define T3_CAP_DWELL_MS		2600	// Capacity Plus: a rest channel sends its status every 2 s
+#define T3_CAP_FRAG_MS		600	// Capacity Plus: a status whose next block comes later than this is dropped
+#define T3_CAP_STATUS_MAX	21	// Capacity Plus: the status octets kept: every group call of 16 slots fits in 18
 #define T3_DATA_LINGER_MS	3000	// the radio's data item went through: a reply may come this long before it leaves
 #define T3_PROTECT_ONE_MS	1000	// EN_PTT_ONE_MS for another radio holds PTT off this long after the last one
 #define T3_TRAND_TC_MS		10000	// TRand_TC, 2-60 s: the longest a random access may take
@@ -133,6 +138,10 @@ typedef struct {
 	t3_plan_t plan;
 	t3_chan_t ctrl[T3_CTRL_MAX];	// control channel candidates, in hunt order
 	uint8_t nctrl;
+	t3_chan_t first;		// sm00Z: the control channel used last on this system, looked at before the others; rx_hz 0: none
+	// The receiver tunes to this frequency. The engine never sends the radio to one it doesn't: no hunt, neighbor
+	// site, move or call goes there. NULL: any
+	bool (*tunes)(uint32_t rx_hz);
 	t3_tg_t tg[T3_TG_MAX];
 	uint8_t ntg;
 	uint16_t opts;			// T3_OPT_*
@@ -252,7 +261,7 @@ typedef struct {
 #define T3_RA_NONE	0xFFu
 typedef struct {
 	uint32_t csbk;		// CSBKs with a good CRC
-	uint32_t crc_bad;	// CSBKs / MBC headers with a bad CRC
+	uint32_t crc_bad;	// CSBKs / MBC headers with a bad CRC, not taken
 	uint32_t grants;	// grants heard while camped
 	uint32_t followed;
 	uint32_t unmapped;	// grants to a channel no plan knows
@@ -325,12 +334,19 @@ typedef struct {
 	uint32_t last_act_ms;	// last activity on the followed slot
 	uint32_t data_end_ms;	// not 0: the radio's single data item is over, the call ends then (t3_ms_data_done)
 
-	// MBC assembly, per slot
-	struct {
-		bool open;
-		t3_csbk_t hdr;
-		uint32_t ms;
-	} mbc[2];
+	// The blocks of one message put together, per slot: a system is Tier III or Capacity Plus, never both
+	union {
+		struct {
+			bool open;
+			t3_csbk_t hdr;
+			uint32_t ms;
+		} mbc[2];
+		struct {
+			uint32_t ms;
+			uint8_t used, rest;	// used 0: none open
+			uint8_t d[T3_CAP_STATUS_MAX];
+		} cap[2];
+	};
 
 	t3_call_t call;
 	bool protect_dis;	// P_PROTECT DIS_PTT in force on the payload channel
@@ -511,8 +527,14 @@ typedef struct {
 	uint32_t rnd;
 
 	t3_stats_t st;
+	// The channel's Accept invalid CRC, set by the owner before t3_ms_rx and only listening: a PDU whose CRC fails is
+	// taken when it repeats (rx_seen), a voice grant that names what the radio knows at once
+	bool accept_bad_crc;
+	rx_seen_t seen;
 	// Connect Plus (T3_OPT_CONNECT_PLUS)
 	uint8_t cp_seen;	// control-channel CSBKs heard on the candidate being hunted
+	uint8_t cap_rest;	// Capacity Plus: the rest channel's logical slot, 1-16
+	uint8_t cap_slc;	// Capacity Plus: the rest channel the last short LC named: believed when named twice
 	uint32_t cp_voice_ms;	// last voice burst on the followed slot
 	uint32_t cp_end_ms;	// terminator heard on the followed slot (0 none since the last voice)
 } t3_ms_t;
@@ -530,6 +552,9 @@ void t3_ms_call_burst(t3_ms_t *ms, uint32_t now, uint8_t slot, uint8_t cc);
 #define T3_CPB_VOICE	1	// a voice burst or voice LC header
 #define T3_CPB_END	2	// a terminator with LC
 void t3_ms_cp_burst(t3_ms_t *ms, uint32_t now, uint8_t slot, uint8_t cc, uint8_t cls);
+// Capacity Plus: a voice LC header's link control as sent (its parity checked). A call starts on the rest channel, and
+// its header says which talk group it is for and where the other radios go
+void t3_ms_cap_lc(t3_ms_t *ms, uint32_t now, uint8_t slot, uint8_t cc, const uint8_t lc[9]);
 // The radio's report on the last burst list the engine handed it (T3_ACT_SEND): sent (ok), or dropped. Optional; a
 // random access burst's answer window (NRand_Wait) then runs from the burst on air, not from the hand-over
 void t3_ms_sent(t3_ms_t *ms, uint32_t now, bool ok);

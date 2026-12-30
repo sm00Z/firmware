@@ -47,11 +47,13 @@ typedef struct {
 	ax25_addr_t me;
 	bool me_ok;
 	uint8_t block;
+#if !CONFIG_RX_ONLY		// a listen-only build has no frames for the air, nor their tones
 	qframe_t q[QUEUE_LEN];
+	uint8_t tones[TONES_BYTES];
+#endif
 	uint8_t qn;
 	uint8_t taken;		// frames in the transmission under way
 	uint32_t rf_next_ms;	// no transmission before
-	uint8_t tones[TONES_BYTES];
 	struct {
 		bool active;
 		char to[AX25_CALL_LEN + 4];
@@ -69,7 +71,14 @@ typedef struct {
 	uint32_t host_refill_ms;
 	uint32_t ident_ms;
 	uint32_t cp_serial;
-	char info[AX25_INFO_MAX + 1];	// scratch for information fields (under the lock)
+	// Scratch, under the lock: each use ends before the next starts (rx_frame queues its ack before it builds the gate
+	// line), so the two share the space
+	union {
+		char info[AX25_INFO_MAX + 1];	// an information field
+#if CONFIG_APRS_RX && CONFIG_APRS_IGATE
+		char gate[AX25_TNC2_MAX + 20];	// a received frame as an APRS-IS line
+#endif
+	};
 #if CONFIG_APRS_RX
 	uint8_t last_frame[AX25_FRAME_MAX];
 	uint16_t last_frame_len;
@@ -94,7 +103,6 @@ typedef struct {
 	uint32_t rx_packet_ms, rx_packet_last_ms;
 #endif
 	int16_t rxbuf[160];
-	char gate[AX25_TNC2_MAX + 20];
 #endif
 #endif
 } aprs_state_t;

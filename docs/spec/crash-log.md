@@ -210,8 +210,8 @@ the task snapshot) reads as no record.
 | 4 | version u16, size u16 | 2, 256 |
 | 8 | arch u8 | 1 Cortex-M4, 2 CK803S |
 | 9 | kind u8 | section 1 |
-| 10 | flags u8 | bit 0 in an interrupt handler, 1 the build had local changes, 2 `stack` is valid, 3 seen (shown or dismissed), 4 sent |
-| 11 | count u8 | crashes in a row of this build nobody looked at: 1 the first; counts up while the record before is unseen and from the same build, saturates at 255 |
+| 10 | flags u8 | bit 0 in an interrupt handler, 1 the build had local changes, 2 `stack` is valid, 3 seen (shown or dismissed), 4 sent, 5 a start after it ran 2 minutes (`CRASH_F_RAN`) |
+| 11 | count u8 | crashes in a row of this build: 1 the first; counts up while no start since the record before ran 2 minutes (`CRASH_CLEAN_RUN_MS`) and it is from the same build, saturates at 255 |
 | 12 | cause u32 | section 1 |
 | 16 | pc, lr, sp, psr u32 | where; the return address; the stack pointer before the exception; CM4 the stacked xPSR, CK803 EPSR |
 | 32 | r[14] u32 | r0-r13 (CM4: r0-r12, `r[13]` = EXC_RETURN) |
@@ -227,6 +227,20 @@ the task snapshot) reads as no record.
 A store that fails any of magic, version, size or CRC holds no record (power-on contents). `crash_init()` copies a
 valid record at start-up, before the tasks start; `crash_mark()` sets the seen and sent flags in both copies;
 `crash_clear()` forgets it. A new crash overwrites the store.
+
+### 3.1 The safe start
+
+From W2WFP's firmware. A channel or frequency that crashes the radio would do so again at every start. A safe start uses
+neither the saved channel nor the saved VFOs: the radio starts on the build's own VFO (`radio_sm_boot_safe`, decided in
+`radio_core_start`). That VFO isn't saved until the user tunes or changes to a channel, so the next start is on the
+channel used before. The codeplug isn't touched. It happens when
+
+- the record counts 2 or more crashes in a row (`RADIO_SAFE_AFTER_CRASHES`) of the firmware that runs now (an update
+  doesn't start safe for crashes of the version before), or
+- the board's last side key is held at power-on without PTT (`radio_boot_key_safe`). The keys are read three times,
+  10 ms apart: a board reports a key once two scans agree.
+
+The next start is a normal one. Looking at the crash log doesn't end the count.
 
 ## 4. The packed report
 

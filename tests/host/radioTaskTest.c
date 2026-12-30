@@ -12,8 +12,29 @@ static int fails;
 #define CHECK(c)	do { if (!(c)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
 
 static const hal_radio_t no_radio;
-const board_t board = { .name = "test", .radio = &no_radio };
+// A key is reported once two scans agree, as the boards do
+static uint32_t keys_down, keys_last, keys_stable;
+static uint32_t scan_keys(void)
+{
+	if (keys_down == keys_last) {
+		keys_stable = keys_down;
+	}
+	keys_last = keys_down;
+	return keys_stable;
+}
+static const hal_input_t keys = { .scan = scan_keys };
+const board_t board = { .name = "test", .radio = &no_radio, .input = &keys };
+
+// The safe start: the crash record kept, the safe start key (bit 2 here) and what the start decided
+static crash_record_t crashed;
+static bool old_build;
+bool crash_same_build(const crash_record_t *r) { (void)r; return !old_build; }
+static bool have_crash, safe_start;
+const crash_record_t *crash_last(void) { return have_crash ? &crashed : NULL; }
+bool radio_boot_key_safe(uint32_t k) { return (k & (1u << 2)) != 0; }
+void radio_sm_boot_safe(bool safe) { safe_start = safe; }
 radio_t3_view_t radio_t3v;
+radio_roam_detail_t radio_roamd;
 
 // The clock and the scheduler: the radio task runs from run() until its wait would pass run_until
 static uint32_t now, run_until;
@@ -23,6 +44,7 @@ static void (*task_fn)(void *);
 uint32_t hal_millis(void) { return now; }
 TickType_t xTaskGetTickCount(void) { return now; }
 void vTaskSuspendAll(void) {}
+void vTaskDelay(TickType_t ticks) { now += ticks; }
 BaseType_t xTaskResumeAll(void) { return pdTRUE; }
 BaseType_t xTaskCreate(void (*task)(void *), const char *name, uint32_t stack, void *arg, UBaseType_t priority, void *handle)
 {
@@ -164,8 +186,42 @@ static uint32_t dropped(void)
 	return d;
 }
 
+// A start after two crashes in a row, or with the key held, is a safe one
+static void test_safe_start(void)
+{
+	radio_core_start();
+	CHECK(!safe_start);
+	keys_down = 1u << 2;
+	keys_last = keys_stable = 0;	// the first scan never reports it
+	radio_core_start();
+	CHECK(safe_start);
+	keys_down = 1u << 1;
+	radio_core_start();
+	CHECK(!safe_start);
+	keys_down = 0;
+	have_crash = true;
+	crashed.count = 1;
+	radio_core_start();
+	CHECK(!safe_start);
+	crashed.count = 2;
+	radio_core_start();
+	CHECK(safe_start);
+	old_build = true;	// the crashes were the version's before an update
+	radio_core_start();
+	CHECK(!safe_start);
+	old_build = false;
+	crashed.flags = CRASH_F_SEEN;	// looked at: still in a row
+	radio_core_start();
+	CHECK(safe_start);
+	crashed.flags = CRASH_F_RAN;	// a start ran two minutes since
+	radio_core_start();
+	CHECK(!safe_start);
+	have_crash = false;
+}
+
 int main(void)
 {
+	test_safe_start();
 	radio_core_start();
 	CHECK(task_fn != NULL);
 

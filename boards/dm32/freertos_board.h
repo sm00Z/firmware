@@ -13,9 +13,19 @@
 // start (tasks.heap_min_free)
 // Smaller digital-mode sets can use larger task frames after LTO.
 // Add space for those stacks while keeping the same heap headroom.
-#define configTOTAL_HEAP_SIZE	(32 * 1024 + 512 + 1280)
+// tools/picker.py build makes a stack larger for a set of features that needs it (STACK_DEFS), and the heap with it
+#ifndef STACKS_EXTRA_BYTES
+#define STACKS_EXTRA_BYTES	0
+#endif
+#define configTOTAL_HEAP_SIZE	(32 * 1024 + 512 + 1280 + STACKS_EXTRA_BYTES)
+#ifndef START_TASK_STACK
 #define START_TASK_STACK	704
+#endif
+#ifndef RADIO_TASK_STACK
 #define RADIO_TASK_STACK	832
+#endif
+#ifndef UI_TASK_STACK_WORDS
 #define UI_TASK_STACK_WORDS	688
+#endif
 
 #endif

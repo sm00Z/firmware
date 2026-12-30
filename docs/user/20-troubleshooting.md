@@ -116,3 +116,9 @@ and copy its lines into the issue. Developers get the whole record with `tools/r
 
 For gaps in received digital speech, include the mode, signal strength and whether they occur throughout the call or
 only at its beginning or end.
+
+## The radio restarts again and again
+
+After two crashes in a row the radio starts by itself on a plain VFO frequency instead of the channel it was on. To do
+the same by hand, hold the last side key (the lower one) while you turn the radio on, without **PTT**. Your channels stay
+as they are; only the place you were at is forgotten.

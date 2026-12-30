@@ -5,6 +5,7 @@
 // settings store, which keeps values in RAM so the Settings screens work before storage-cps lands. A package that
 // owns one of these defines it without the weak attribute and the linker takes that one.
 #include <stddef.h>
+#include <string.h>
 #include "ui_svc.h"
 
 #define WEAK __attribute__((weak))
@@ -75,6 +76,12 @@ WEAK void ui_svc_t3_poll(uint32_t id) { (void)id; }
 WEAK void ui_svc_t3_dial(const char *digits) { (void)digits; }
 WEAK bool ui_svc_t3_cli(uint32_t gw, char *out, size_t len) { (void)gw; (void)out; (void)len; return false; }
 #endif
+WEAK bool ui_svc_dual_takes(uint16_t number)
+{
+	channel_t c;
+	return codeplug_channel(number, &c) && !codeplug_kind_trunked(c.kind);
+}
+WEAK bool ui_svc_scan_skip_always(uint16_t number, const channel_t *ch) { (void)number; (void)ch; return false; }
 WEAK bool ui_svc_scan_skip(void) { return false; }
 WEAK bool ui_svc_dual(const ui_dual_ref_t ref[2], uint8_t sel) { (void)ref; (void)sel; return false; }
 WEAK bool ui_svc_dual_get(ui_dual_ref_t ref[2], uint8_t *sel) { (void)ref; (void)sel; return false; }
@@ -106,6 +113,7 @@ WEAK uint16_t ui_svc_msg_count(void) { return 0; }
 WEAK uint16_t ui_svc_msg_unread(void) { return 0; }
 WEAK bool ui_svc_msg_get(uint16_t i, ui_msg_t *out) { (void)i; (void)out; return false; }
 WEAK void ui_svc_msg_read(uint16_t i) { (void)i; }
+WEAK uint32_t ui_svc_msg_id(uint16_t i) { return i < ui_svc_msg_count() ? i + 1u : 0; }
 WEAK bool ui_svc_msg_delete(uint16_t i) { (void)i; return false; }
 WEAK bool ui_svc_msg_send(uint32_t dst, bool group, const char *text) { (void)dst; (void)group; (void)text; return false; }
 WEAK bool ui_svc_radio_check(uint32_t id) { (void)id; return false; }
@@ -114,6 +122,15 @@ WEAK bool ui_svc_call_alert(uint32_t id) { (void)id; return false; }
 WEAK uint8_t ui_svc_ars_state(void) { return UI_ARS_OFF; }
 
 WEAK bool ui_svc_position(ui_position_t *out) { (void)out; return false; }
+WEAK bool ui_svc_place(int32_t *lat_e7, int32_t *lon_e7)
+{
+	ui_position_t p;
+	if (!ui_svc_position(&p) || !p.fix)
+		return false;
+	*lat_e7 = p.lat_e7;
+	*lon_e7 = p.lon_e7;
+	return true;
+}
 WEAK bool ui_svc_gps_sat(uint8_t i, ui_gps_sat_t *out) { (void)i; (void)out; return false; }
 WEAK bool ui_svc_emergency(bool on) { (void)on; return false; }
 WEAK void ui_svc_emergency_dismiss(void) { }
@@ -180,7 +197,7 @@ bool ui_svc_ram_set(uint8_t id, int32_t value)
 WEAK int32_t ui_svc_setting_get(uint8_t id) { return ui_svc_ram_get(id); }
 WEAK bool ui_svc_setting_set(uint8_t id, int32_t value) { return ui_svc_ram_set(id, value); }
 #if CONFIG_P25_TRUNK
-WEAK bool ui_svc_p25_trunk_view(p25_follow_view_t *out) { (void)out; return false; }
+WEAK const p25_follow_view_t *ui_svc_p25_trunk_view(void) { return NULL; }
 WEAK void ui_svc_p25_lockout(uint16_t tg) { (void)tg; }
 WEAK void ui_svc_p25_all(bool on) { (void)on; }
 WEAK bool ui_svc_p25_locked_out(uint16_t tg) { (void)tg; return false; }
@@ -198,4 +215,26 @@ WEAK void ui_svc_trunk_sites(uint8_t v[2]) { v[0] = v[1] = 1; }
 WEAK uint16_t ui_svc_trunk_sites_kept(void) { return 0; }
 WEAK void ui_svc_trunk_sites_forget(void) { }
 WEAK bool ui_svc_trunk_edit(const ui_trunk_op_t *op) { (void)op; return false; }
+#endif
+#if CONFIG_BCAST_FM
+// W2WFP FM radio: ui_svc_fmradio.c keeps these in the codeplug's settings area; the UI tests keep them here
+static uint32_t stub_fmr[UI_FMR_PRESETS_MAX], stub_fmr_last;
+static uint8_t stub_fmr_n;
+WEAK uint8_t ui_svc_fmr_presets(uint32_t *hz, uint8_t max)
+{
+	uint8_t n = stub_fmr_n < max ? stub_fmr_n : max;
+	memcpy(hz, stub_fmr, n * sizeof hz[0]);
+	return n;
+}
+WEAK bool ui_svc_fmr_presets_set(const uint32_t *hz, uint8_t n)
+{
+	if (n > UI_FMR_PRESETS_MAX)
+		return false;
+	if (n != 0)
+		memcpy(stub_fmr, hz, n * sizeof hz[0]);
+	stub_fmr_n = n;
+	return true;
+}
+WEAK uint32_t ui_svc_fmr_last(void) { return stub_fmr_last; }
+WEAK void ui_svc_fmr_last_set(uint32_t hz) { stub_fmr_last = hz; }
 #endif

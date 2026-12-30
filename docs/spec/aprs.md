@@ -395,6 +395,13 @@ station's position is dropped at 24 h, `STATION_POS_MS`, so its age never wraps)
 `board.afsk`, Power, Path and SSID are dimmed, and so is Frequency unless the build receives APRS. SSID (the last
 row, so the rows above keep their digits): 0-15, OK steps up and wraps 15 to 0, a long OK steps down.
 
+With `CONFIG_APRS_OWN` a long OK on Frequency types one of the user's own (Custom): MHz digits as the VFO's, OK sets
+it, Back takes a digit back and then leaves, any other key leaves the frequency as it was. "Mute APRS sound"
+(`aprs_cfg_t.rx_mute`, `SETTINGS_APRS2_RX_MUTE`) keeps the speaker off on the APRS frequency in FM: the reception, the
+LED, the decoder and the list of stations go on, and Monitor plays it (`aprs_rx_mutes`, `outputs()` in `radio_sm.c`).
+The codeplug's settings record (0x8101, [codeplug-settings.md](codeplug-settings.md)) has both: codes 96 and 97 the
+frequency, 98 the sound.
+
 The page shows the rows the build has:
 
 | Build | Rows left out | Body |
@@ -424,7 +431,7 @@ debug link (`rfoundry_debug.py aprs set`) and later by qdmr through the native c
 
 `settings_t` (`core/settings/settings.h`), taken only when `aprs_stored` is 1, else the defaults: `aprs_flags`
 (TX, SmartBeaconing, compressed, after PTT, boot, KISS, narrow, RX), `aprs_flags2` (iGate, iGate TX, messaging, UDT,
-to APRS-IS), `aprs_region`, `aprs_ssid`, `aprs_freq_hz`, `aprs_dmr_dst`, `aprs_interval_s`, `aprs_distance_m`,
+to APRS-IS, the sound off), `aprs_region`, `aprs_ssid`, `aprs_freq_hz`, `aprs_dmr_dst`, `aprs_interval_s`, `aprs_distance_m`,
 `aprs_symbol`, `aprs_path`, `aprs_level`, `aprs_power` (0 = the radio's current level, n = the board's level n - 1),
 `aprs_txdelay`, `aprs_misc` bits 0-3 (via, digipeater). The position fields in the same record (`aprs_lat`,
 `aprs_lon`, `aprs_alt_m`, `aprs_pos_src`, the DMR GPS Info flag, `aprs_misc` bits 4-7) are the position service's

@@ -163,12 +163,48 @@ are on its hardware page.
 The board decides how the broadcast reaches the speaker. The core keeps the channel receiver's audio off while the
 broadcast plays, so the two never ask for the speaker at once (hal_bcast.h `audio`).
 
+### 4.6 The FM radio screen
+
+Menu > FM radio, the last entry on a radio with the receiver (`UI_FEAT_BCAST`). From W2WFP's firmware; there it is the
+only way to the band, here channels and the VFO tune the band as before (4.1).
+
+| Item | Behavior |
+|---|---|
+| Station | `radio_req_fmr(hz)` (`RREQ_FMR`): `view.ch` becomes an FM, receive only channel at the station and `view.fmr` is set. The channel or VFO is kept in `fmr_ch` and comes back with `radio_req_fmr(0)`, when the screen closes |
+| Ended by something else | a request that moves the radio (`retunes()`), a scan, dual watch, the hotspot, PTT, or a codeplug read again. The screen then says "Paused"; Up or Down plays a station again |
+| Scan | a scan or dual watch that runs ends when a station starts. It doesn't come back |
+| Saving | never: `persist()` does nothing while `view.fmr`, so a start is never on a station |
+| Keys | Up, Down or the knob: one broadcast step (4.4), wrapping in 87.5-108 MHz. Digits: 981 is 98.1 MHz, 65-108 MHz. OK: the presets. Long OK: save the station |
+| Presets | up to 20, with the last station in the codeplug's settings area (keys 0x804C and 0x804D, 10 kHz units). The radio writes them. A computer that writes a codeplug keeps the radio's |
+
+### 4.7 RDS
+
+From lyra XE1POC's firmware (GPL-3.0-or-later). The RDA5807M decodes the blocks (RDS_EN, 0x0C-0x0F); the driver collects
+the program service name (groups 0A and 0B, 8 characters) and the radio text (2A and 2B, up to 64), turns the RDS character
+set into Latin-1 and passes blocks the chip marks as damaged over. The chip offers a group again until the next one comes, also
+the last station's after a tune: the same group twice in a row counts once. A station's code must come twice before it
+replaces the last. `view.rds_pi`, `rds_ps` and `rds_text` hold them, empty after each tune.
+
+The name and the text show on Home (the activity rows, and each display style's own Home) and on the FM radio screen. A
+text wider than the row shows in pages of whole words, 3 s each (`ui_rds_page`).
+
+With `CONFIG_RDS_EXTRA` (sm00Z; the rules for what is believed after RadioFoundry's, by way of lyra XE1POC's firmware):
+
+| Field | Group | Believed after | Use |
+|---|---|---|---|
+| Program type 31, an emergency message | block 2 of all | 3 groups in a row | "Emergency message" in place of the text, and the screen lights |
+| Traffic program and traffic announcement | block 2 of all; 0A, 0B, 15B | 3; 2 | both set: "Traffic news", the same way |
+| Alternative frequencies | 0A block 3 | the second time within 28 groups | "Also on" on the FM radio screen, and rows after its presets: OK tunes one, a long OK saves it |
+
+The chip marks no errors in blocks 3 and 4, so those count only when repeated. Program type 30, the test of 31, is ignored.
+The radio doesn't change the station by itself. `view.rds_notice` and `view.rds_af` hold them.
+
 ## 5. Build switches
 
 | Switch | Default | Covers |
 |---|---|---|
 | `CONFIG_AM_RX` | on with FM; off where the receiver has no AM | `radio_am.c` in the radio core, RREQ_VFO_STEP_SIZE; needs FM |
-| `CONFIG_BCAST_FM` | on; off where there is no broadcast receiver | `radio_bcast.c` in the radio core, the board's tuner glue, the step setting |
+| `CONFIG_BCAST_FM` | on; off where there is no broadcast receiver | `radio_bcast.c` in the radio core, the board's tuner glue, the step setting, the FM radio screen (`ui_fmradio.c`), RDS |
 
 The board must also set the capability bits; without them the code does nothing at run time. Per-board defaults:
 [feature-matrix.md](../feature-matrix.md).
@@ -177,7 +213,8 @@ The board must also set the capability bits; without them the code does nothing 
 
 | Test | Covers |
 |---|---|
-| `tests/host/radioListenBandsTest.c` | AM and broadcast channels and VFO, TX refusal, squelch, the steps, a dead receiver |
+| `tests/host/radioListenBandsTest.c` | AM and broadcast channels and VFO, TX refusal, squelch, the steps, a dead receiver, the FM radio's station, RDS in the view |
+| `tests/host/rda5807mTest.c` | the driver and its RDS blocks |
 | `tests/host/fd6818Test.c` | the AF output word for AM and back to FM |
-| `tests/host/uiFlowTest.c` | the FM broadcast step row on a radio with the receiver |
+| `tests/host/uiFlowTest.c` | the FM broadcast step row on a radio with the receiver, the FM radio screen and its presets, a station's name in every display style |
 | `tests/hil/test_listen_bands.py` | the VFO at 118.0 MHz gives `am=1`; at 100.1 MHz `bcast=1` and `bcast_fault=0`. Nothing keys |

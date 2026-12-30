@@ -24,8 +24,9 @@ The USB programming cable with the two-pin plug. Plug it into the computer itsel
 | Edit codeplugs | Yes | Yes |
 | Recordings and call log | Yes | Yes |
 | Build and write an APRS map | Yes | No |
+| Build a firmware of your own | Yes | No |
 
-On a Mac, Linux or a Chromebook, the browser version can install firmware and edit codeplugs. **Recovery** needs Windows or Android. Make sure you can get to one of them before you install.
+On a Mac, Linux or a Chromebook, the browser version can install firmware and edit codeplugs. A firmware of your own is then built on GitHub ([chapter 19](19-flasher.md#build-your-own-firmware)). **Recovery** needs Windows or Android. Make sure you can get to one of them before you install.
 
 ## The release folder
 

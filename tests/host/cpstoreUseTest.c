@@ -132,6 +132,15 @@ static int by_tg(const void *a, const void *b)
 	return ((const p25_prio_item_t *)a)->tg - ((const p25_prio_item_t *)b)->tg;
 }
 
+// The byte between a tone's type and its value belongs to neither, and holds whatever was there
+static void tone_plain(subtone_t *t)
+{
+	const subtone_t was = *t;
+	memset(t, 0, sizeof *t);
+	t->type = was.type;
+	t->value = was.value;
+}
+
 static text_t dump(void)
 {
 	text_t t = { 0 };
@@ -147,6 +156,8 @@ static text_t dump(void)
 		if (!codeplug_channel(n, &c)) {
 			continue;
 		}
+		tone_plain(&c.rx_tone);
+		tone_plain(&c.tx_tone);
 		say(&t, "channel %u %s ", n, c.name);
 		hex(&t, "", &c, sizeof c);
 		if (codeplug_channel_location(n, &la, &lo)) {

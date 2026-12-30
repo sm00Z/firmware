@@ -154,7 +154,8 @@ static void rx_lost(void *ctx)
 	.idle = 0x5F,			/* +3 +3 -3 -3: the reference deviation pattern (3.6) */ \
 	.nsyncs = 2, \
 	.sync = { \
-		{ .id = 0, .nsyms = 10, .max_errs = 2, .frame_at = 0, .syms = { 0xCD, 0xF5, 0x90 } }, \
+		{ .id = 0, .nsyms = 10, .max_errs = 2, .flags = AIR_SYNC_PERIODIC, .frame_at = 0, \
+		  .syms = { 0xCD, 0xF5, 0x90 } }, \
 		{ .id = 1, .nsyms = 19, .max_errs = 3, .flags = AIR_SYNC_START_ONLY, .frame_at = 9, \
 		  .syms = { 0xDD, 0x7F, 0x73, 0x7D, 0x64 } }, \
 	}
@@ -166,6 +167,7 @@ const air_mode_t nxdn_air_mode = {
 		.levels = 4,
 		.shape = AIR_SHAPE_RRC,		// 3.4: root raised cosine 0.2 (and a sinc shaper, see nxdn.md 2)
 		.shape_param = 20,
+		.shaper = 1,
 		.dev_outer_hz = 1050,		// table 3.3-1, 4800 bit/s
 		.timing = AIR_TIMING_CONTINUOUS,
 		.bw = RADIO_BW_12K5,		// the narrowest the radios have; the channel is 6.25 kHz
@@ -188,6 +190,7 @@ const air_mode_t nxdn_air_mode_9600 = {
 		.levels = 4,
 		.shape = AIR_SHAPE_RRC,
 		.shape_param = 20,
+		.shaper = 1,
 		.dev_outer_hz = 2400,		// table 3.3-1, 9600 bit/s
 		.timing = AIR_TIMING_CONTINUOUS,
 		.bw = RADIO_BW_12K5,

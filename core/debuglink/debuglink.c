@@ -132,7 +132,7 @@ static bool summary_line(uint8_t i, char *buf, uint8_t len)
 	switch (i) {
 	case 0:
 		dl_fmt(buf, len, "radio %s %s ch %u '%s' %u.%05u %s%s",
-		       v->ch.mode == RADIO_MODE_M17 ? "M17" : v->ch.mode == RADIO_MODE_NXDN ? "NXDN" : v->ch.mode == RADIO_MODE_P25 ? "P25" : v->ch.mode == RADIO_MODE_DMR ? "DMR" : "FM", v->vfo ? "VFO" : "MEM", v->channel_number, v->ch.name, (unsigned)(v->ch.rx_hz / 1000000u),
+		       v->ch.mode == RADIO_MODE_M17 ? "M17" : v->ch.mode == RADIO_MODE_YSF ? "YSF" : v->ch.mode == RADIO_MODE_NXDN ? "NXDN" : v->ch.mode == RADIO_MODE_P25 ? "P25" : v->ch.mode == RADIO_MODE_DMR ? "DMR" : "FM", v->vfo ? "VFO" : "MEM", v->channel_number, v->ch.name, (unsigned)(v->ch.rx_hz / 1000000u),
 		       (unsigned)((v->ch.rx_hz % 1000000u) / 10u), state_name((uint8_t)v->state),
 		       v->hotspot ? " HOTSPOT" : "");
 		return true;
@@ -238,11 +238,16 @@ static size_t cmd_version(uint8_t *out, size_t cap)
 	}
 	dl_text_kv_str(&t, "board", board.name);
 	dl_text(&t, "features=%s%s\n", build_modes_now(), build_features_now());
+	dl_text(&t, "lacks=%x\n", (unsigned)build_lacks);
 	dl_text_kv_str(&t, "codec", debuglink_codec_id(board.vocoder));
 #if CONFIG_STARTUP_PIN
 #if CONFIG_CPS_FAST
 	if (settings_read_pin_available())
 		dl_text(&t, "cps_read_pin=1\n");
+#if CONFIG_CODEPLUG_LOCK
+	if (settings_lock_what() != 0)
+		dl_text(&t, "cp_lock=%u\n", settings_lock_what());	// 1 reading, 2 writing, 3 both
+#endif
 #endif
 	if (!settings_programming_allowed())
 		dl_text(&t, "programming_locked=1\n");
@@ -278,10 +283,12 @@ static void shot_hold(bool last)
 static size_t shot_packed(const hal_display_t *d, uint32_t offset, uint8_t *out, size_t cap)
 {
 	static dl_shot_t s;	// static: the host link task's stack also holds the encoder's hash table
-	uint32_t stride = d->bpp == 1 ? (d->width + 7u) / 8u : d->bpp == 4 ? (d->width + 1u) / 2u : d->width * 2u;
+	gfx_fb_rect_t r;
 
+	gfx_fb_rect(&r);	// the panel, or its safe area only: sent as it is, the host rebuilds the insets
 	s.fb = gfx_framebuffer();
-	s.size = stride * d->height;
+	s.size = r.stride * r.h;
+	s.safe_area = r.safe_area;
 	if (s.size > 0xFFFFu) {
 		return status_only(out, DL_ST_UNAVAILABLE);
 	}
@@ -354,7 +361,7 @@ static size_t cmd_screenshot(const uint8_t *req, uint16_t len, uint8_t *out, siz
 	if (indexed) {
 		gfx_read_rgb565(offset, out + 19, n);
 	} else {
-		memcpy(out + 19, (const uint8_t *)gfx_framebuffer() + offset, n);
+		gfx_read_packed(offset, out + 19, n);	// the whole panel's rows, whatever the frame buffer holds
 	}
 	return 19u + n;
 }
@@ -816,7 +823,9 @@ static size_t cmd_storage(const uint8_t *req, uint16_t len, uint8_t *out, size_t
 static size_t handle(uint8_t cmd, const uint8_t *req, uint16_t len, uint8_t *out, size_t cap)
 {
 #if CONFIG_STARTUP_PIN
-	if (cmd != DL_CMD_PING && cmd != DL_CMD_VERSION && cmd != DL_CMD_CODEPLUG && !settings_programming_allowed())
+	// What the radio is: enough for a CPS to read a codeplug only its writing is protected of
+	bool asks = cmd == DL_CMD_INFO_CHIP || (cmd == DL_CMD_STORAGE && len >= 1 && req[0] == DL_STORAGE_OP_INFO);
+	if (cmd != DL_CMD_PING && cmd != DL_CMD_VERSION && cmd != DL_CMD_CODEPLUG && !settings_host_may(asks ? 0 : SETTINGS_LOCK_BOTH))
 		return status_only(out, DL_ST_REFUSED);
 #endif
 	switch (cmd) {

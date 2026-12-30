@@ -25,7 +25,8 @@ The radio plays a group call when one of these is true:
 - its talkgroup is the talk target's talkgroup, or the call is an all call;
 - its talkgroup is in the channel's listen list;
 - it is the reply target during the reply window ([below](#replying));
-- digital monitor is on.
+- digital monitor is on, or the channel's **Hear everything** is (its settings on the radio, or the editor's channel form):
+  then every call plays there, whatever its talkgroup, timeslot or color code.
 
 The radio plays a private call addressed to your DMR ID. It shows every other call on the slot as "Other TG: not
 played" and treats the channel as busy while it lasts.

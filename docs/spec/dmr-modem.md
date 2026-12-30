@@ -187,10 +187,13 @@ transmitting in the slot after the next one, in phase with the bursts being rece
   only LCs its late-LC interrupt reports with a good checksum. The stack must not add its own stale check on top
   (for example against the previous call's LC): the same talker calling again then costs a superframe more for
   each layer (HIL 2026-10-10: a late entry joined at burst 9 of 36 played 7 bursts instead of 13).
+- A run joined before the slot number is known (hear all, no transmit offset) takes the number the signal gives later and
+  stays the same run, so its link control is announced as soon as it is complete.
 - Skip the first two bursts A of a late entry before playing audio, unless the source is already known and isn't us.
 - A call that faded (no terminator) and comes back within 1.5 s (`DMR_CALL_RESUME_MS`) with the same LC, on the same
   slot, is one call with a hole in it: the sink sees it end and begin, `rx_calls` counts it once and
-  `rx_calls_resumed` counts the return. The LC reaching the stack is still the driver's to prove: an LC in a sticky
+  `rx_calls_resumed` counts the return. The return is a late entry, or voice whose LC can't be read yet
+  ([dmr-voice.md](dmr-voice.md) 4). The LC reaching the stack is still the driver's to prove: an LC in a sticky
   buffer doesn't show the same call is on air ([modem-hrc6000.md](modem-hrc6000.md) 5.6).
 - A lone voice burst (noise, a stray) must not start a call: require a B 60 ms after an A (SFR practice). An LC that
   comes with the first burst is held with that burst until the next burst makes the pair, then both are played. The

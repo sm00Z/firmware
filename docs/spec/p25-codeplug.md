@@ -140,7 +140,7 @@ control channel. Body:
 | 16 | 1 | Channel type: 0 FDMA, 1 TDMA |
 | 17 | 1 | TDMA: slots per carrier (0 = 2) |
 
-A grant on a TDMA identifier is recognized and reported; its voice is not decoded.
+A grant on a TDMA identifier is recognized and reported; its voice is decoded with `CONFIG_P25_PHASE2` ([p25-phase2.md](p25-phase2.md)).
 
 ### 3.5 Compact hunt list (scanner fork)
 

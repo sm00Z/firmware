@@ -32,7 +32,7 @@ TS 102 361-2 (voice and generic services). Section and table numbers below are T
   counted and ignored.
 - Only the standard's trunking protocol, no proprietary one: FID 0 PDUs with the standard's CRC and framing. A system
   that sends its control channel with another CRC or framing fails the standard CRC checks and is never confirmed as
-  a TSCC (section 9.2 checks this on recordings).
+  a TSCC (section 9.2 checks this on recordings), unless the channel's Accept invalid CRC is on (section 6.1).
 - On a trunked system the radio transmits only the access side (section 7) and the calls it is granted.
 - Authentication only as section 7.10 gives it: with a key K, the radio answers a challenge and checks the TSCC's
   answer to its own; without one, a challenge is answered "not supported".
@@ -144,7 +144,8 @@ retune not yet taken and what was queued after it.
 | CAMPED | listens to the TSCC, both slots; a C_AHOY counts only on a slot an Aloha has shown to carry the TSCC (the carrier's other slot is a payload channel, whose P_AHOY has C_AHOY's opcode) |
 | FOLLOW | listens to one slot of a payload channel |
 
-**Hunt.** The candidates are the adjacent sites' control channels (7.18), then the programmed control channels in
+**Hunt.** The control channel this system was last camped on comes first (sm00Z; the last four systems are remembered
+until the radio is off). The other candidates are the adjacent sites' control channels (7.18), then the programmed control channels in
 order. Each gets a dwell (700 ms: at least 12 TSCC slots and two short
 LCs). After a loss, the lost TSCC is tried first.
 
@@ -168,6 +169,15 @@ DMRLA 0 is reserved (361-4 table 6.5), so a radio without one takes every site a
 on each site it moves to.
 A TSCC of another area needs a new registration. An area that denied registration stays denied until the engine
 restarts.
+
+**Accept invalid CRC** (the channel's option, only while listening: `t3_ms_t.accept_bad_crc`). A CSBK or MBC header with
+one wrong bit is repaired (`t3_crc_recover`). Any other block that fails its CRC is taken when the same 12 octets are
+among the last 12 different ones that failed (`rx_seen`): a system whose control channel fails the check on every PDU
+repeats its PDUs, and one damaged on the air rarely decodes the same twice. The table holds the TSCC's whole rotation.
+A voice grant is taken the first time, since a call may get one grant and its late entry repeat only seconds later,
+when its talkgroup is in the radio's list (not follow all) and its channel was learned or is programmed
+(`grant_fits`): those 36 bits stand in for the CRC. Not a frequency the fixed plan gives, as its formula has one for
+nearly any number. Not on a Connect Plus site.
 
 **Composite TSCC.** A site with few channels may lend the TSCC's slot to a call (5.3.2). Its grant names the TSCC's
 own channel and slot, and the radio follows it like any other; P_CLEAR to channel 0 brings it back to the TSCC. While
@@ -201,6 +211,7 @@ one, else the TSCC's. On the payload channel:
 | Heard on the call's slot | Result |
 |---|---|
 | any burst with voice or data sync, idle bursts in the hang included (6.6.2.3.2.9 a) | the call stays alive |
+| voice, its header missed or its LC not readable | played as the granted call ([dmr-voice.md](dmr-voice.md) 4) |
 | P_CLEAR for the call, or to ALLMSI | return; to the LPCN it names, or to the frequencies of its appended block (LPCN 0xFFF, an MBC), else to the last TSCC |
 | P_MAINT disconnect from the call's source (either party of a private call) | return |
 | P_PROTECT DIS_PTT / EN_PTT to the radio, the talkgroup of its grant or ALLMSID (not to the other party of a private call) | PTT off / on |
@@ -1074,3 +1085,32 @@ too. Only on 240 px class screens: a smaller one has no room to give up. The col
 entries, the zone name's hash (`radio_mdc_zone_hash`, u32 LE) and an RGB565 color (u16 LE). Keyed by name, so a zone
 keeps its color through reordering; a renamed zone, a zone not in the table and the VFO have no frame. The UI reads the
 table again only when the zone or the settings area changes. On a 16-color panel the frame takes one palette entry.
+
+## 16. Capacity Plus, listen only (sm00Z, `CONFIG_DMR_CAPPLUS`)
+
+<!-- Copyright (c) 2026 The sm00Z Authors, GPL-3.0-or-later -->
+
+A single Motorola Capacity Plus site, followed as a system of this engine with the option `T3_OPT_CAPACITY_PLUS`
+(0x8000). Experimental: checked against made-up signals only, not against a real site. The message layouts are the ones
+W2WFP (MIT) and lyra XE1POC describe; the engine is sm00Z's own. Linked Capacity Plus (several sites) isn't followed.
+
+There is no control channel. Idle radios wait on the **rest channel**; a call starts there, and the rest channel moves to
+another repeater. The codeplug's system holds every repeater, its number (1-8) as the LCN. Logical slot 2n-1 is repeater
+n's slot 1, 2n its slot 2.
+
+| Message | Where | What is read |
+|---|---|---|
+| Site status, CSBK opcode 0x3E, FID 0x10 | the rest channel, about every 2 s, one block or several | octet 2: bit 7 first block, bit 6 last, bit 5 which slot's blocks, bits 4-0 the rest channel. Then, for logical slots 1-8 and 9-16, an octet with a bit for each slot in use and an octet with each one's talk group |
+| Short LC, SLCO 15, FID 0x10 | every repeater that sends | bits 12-8 the rest channel; believed when named twice in a row |
+| Voice LC, FLCO 4, FID 0x10 | the header and the embedded LC of a call | octet 5 the talk group, octet 6 bits 4-0 the rest channel, octets 7-8 the caller |
+
+- **Finding the site.** The engine goes through the system's repeaters, `T3_CAP_DWELL_MS` on each, until one names the
+  rest channel, and waits on that one.
+- **Following.** A wanted talk group's voice header on the rest channel, or its entry in the status, is followed as a
+  grant is. The call ends as a Connect Plus call does (13), then the engine goes to the rest channel last named.
+- **What is played.** `dmr_lc_standard()` turns the call's LC into a standard group call's, so nothing after it differs.
+- **Names.** The caller is named by the codeplug's contacts only: unit IDs are the site's own.
+- **Never sent.** The option brings `T3_OPT_LISTEN_ONLY` and `T3_OPT_NO_ROAM` with it, whatever the codeplug says.
+
+Private calls, data and encrypted voice aren't followed. Tests: `t3CapTest`, `dmrCallTest`, `radioCoreTest`
+(`test_capacity_plus`).

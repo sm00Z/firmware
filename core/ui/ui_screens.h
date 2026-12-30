@@ -32,7 +32,6 @@ typedef enum {
 	UI_BANNER_RESULT,	// result of something we sent (radio check answered, message delivered, ...)
 	UI_BANNER_INFO,		// anything else ("Hotspot started by host. Back to stop.")
 	UI_BANNER_ZONE_OFFER,	// another radio offers a zone or channel: CONTEXT opens the offer
-	UI_BANNER_FIRE,		// a fire tone page (N2UGS): any key hides it, else a minute
 } ui_banner_kind_t;
 
 typedef struct {
@@ -202,7 +201,7 @@ enum { UI_USB_NET_OFF, UI_USB_NET_WAIT, UI_USB_NET_UP };
 // Colors carry meaning only (P5); every color cue also has a word. On 1 bpp panels everything is ink on paper and
 // pills are inverse video
 typedef struct {
-	color_t bg, fg, dim, line, tx, rx, warn, idle, pill_fg, pill_dark_fg, focus, hint_bg, priv;
+	color_t bg, fg, dim, line, tx, rx, warn, idle, idle_fg, pill_fg, pill_dark_fg, focus, hint_bg, priv;
 	color_t focus_fg;		// text on the focus highlight
 	color_t chnum;			// Home's channel number
 	color_t strip_bg;		// the filled status strip's background (its text is pill_dark_fg)
@@ -210,16 +209,13 @@ typedef struct {
 } ui_colors_t;
 extern ui_colors_t ui_col;
 // Color theme on color displays (Settings > Display): 0 dark, 1 light, 2 high contrast (stored, so never reordered;
-// W2WFP's Bright / Dark mode key writes 0 and 1). This fork has no Night theme: 3 reads as dark. After ui_layout_init
+// W2WFP's Bright / Dark mode key writes 0 and 1). 3, red on black (sm00Z, CONFIG_THEME_RED): the dark theme in shades of
+// red, whatever is drawn; without it 3 reads as dark. After ui_layout_init
 enum { UI_THEME_DARK, UI_THEME_LIGHT, UI_THEME_HIGH_CONTRAST, UI_THEME_NIGHT, UI_THEME_COUNT };
 void ui_theme_set(uint8_t theme);
 uint8_t ui_theme_get(void);
-#if CONFIG_UI_KAWAII
-bool ui_style_available(void);
-void ui_visual_style_set(uint8_t style);
-bool ui_home_name_first_available(void);
-void ui_home_name_first_set(bool on);
-#endif
+// A theme the display styles have their dark colors for
+static inline bool ui_theme_dark(uint8_t theme) { return theme == UI_THEME_DARK || theme == UI_THEME_NIGHT; }
 // Color displays (Settings > Display): the highlight color (UI_ACCENT_*, ui_svc.h) for list and tile focus and Home's
 // channel number, and whether the status strip is filled with it. Both re-apply the theme's colors
 void ui_accent_set(uint8_t accent);
@@ -234,6 +230,11 @@ extern uint32_t ui_strip_draws;
 // Hint rows drawn (keys or a toast): a frame that drew one left the row free of the screen's own content
 extern uint32_t ui_hint_draws;
 int ui_draw_top(const radio_view_t *v, const ui_state_t *s, const char *prefix, const char *name);
+#if CONFIG_BCAST_FM
+// An FM station's text (RDS), the page of at most chars characters to show now; false: none heard
+uint16_t ui_rds_color(const radio_view_t *v);	// ... its color: traffic news and emergency messages stand out
+bool ui_rds_page(const radio_view_t *v, uint32_t now_ms, unsigned chars, char *out, unsigned size);
+#endif
 
 // A trunked channel's hold on its system's control channel (N2UGS): P25 trunking and DMR Tier III / Connect Plus.
 // The strips show "SITE" (not CC, which is DMR's color code), steady when locked, blinking while the radio looks for it, nothing on a conventional channel
@@ -259,7 +260,7 @@ void ui_draw_banner(const ui_state_t *s);
 #define UI_ITEM_PREVIEW	0x20u	// the label is the start of a longer text (a message): shortened at its end, not the middle
 
 typedef struct {
-	char label[36];
+	char label[40];		// may hold text alternates too
 	char value[44];		// may hold text alternates (font.h); an empty last alternate leaves the value out
 	char num;		// key shown before the label ('1'..'9', '0'), 0 = none
 	uint8_t flags;
@@ -267,7 +268,8 @@ typedef struct {
 } ui_item_t;
 // N2UGS: the WaveX app grid's tiles (ui_wx_tile)
 enum { UI_ICON_NONE, UI_ICON_PHONE, UI_ICON_CONTACTS, UI_ICON_MESSAGES, UI_ICON_RECENT, UI_ICON_ZONES,
-	UI_ICON_CHANNELS, UI_ICON_TOOLS, UI_ICON_SETTINGS, UI_ICON_MAP, UI_ICON_SYSTEMS, UI_ICON_PRIORITY };
+	UI_ICON_CHANNELS, UI_ICON_TOOLS, UI_ICON_SETTINGS, UI_ICON_MAP, UI_ICON_SYSTEMS, UI_ICON_PRIORITY,
+	UI_ICON_FM };
 
 typedef void (*ui_item_fn)(uint16_t i, ui_item_t *it);
 
@@ -314,9 +316,44 @@ void ui_draw_hotspot(const radio_view_t *v, const hotspot_view_t *h, const ui_st
 // Received emergency: full screen, the caller, how to acknowledge
 void ui_emergency_id(sbuf_t *b, uint32_t id);
 void ui_draw_emergency(const radio_view_t *v, const ui_state_t *s, uint32_t id, const char *name);
+// An alert's screen (ui_alerted.c): the colors of a kind (ALERT_SND_*); the title and the large line, then text in wrapped lines
+// in the middle: each returns the y after it
+void ui_alert_colors(uint8_t kind, color_t *bg, color_t *fg);
+int ui_draw_alert(const radio_view_t *v, const ui_state_t *s, const char *title, const char *large, color_t bg, color_t fg);
+int ui_draw_alert_text(const font_t *f, int y, const char *text, color_t fg);
 // W2WFP (w2wfp.md 32): the channel's title as Home shows it: in a trunked talk group scan, the scan's channel of the
 // group heard while it is heard, else the channel's name
 const char *ui_title(const radio_view_t *v);
+#if CONFIG_P25
+// sm00Z: the NAC Home shows: the channel's, or where it takes any NAC (F7E), the one heard (a call's, or a trunked
+// channel's control channel's) once there is one
+static inline uint16_t ui_p25_nac_shown(const radio_view_t *v)
+{
+	if (v->p25.rx_nac == 0xF7Eu && v->p25.nac != 0 && v->p25.nac != 0xF7Eu)
+		return v->p25.nac;
+	return v->p25.rx_nac;
+}
+#endif
+// sm00Z: what is received, in full, for Home in every style: the P25 phase while a call is received or tried (a
+// conventional channel is always Phase 1), AM and broadcast FM by their own names
+const char *ui_mode_full(const radio_view_t *v);
+// sm00Z: why the call received is silent, or the one just passed over was; NULL: nothing to say
+const char *ui_call_why(const radio_view_t *v);
+#include "codeplug/codeplug_modes.h"	// CODEPLUG_KIND_*
+// Why Home's channel can never be heard, or NULL: no receiver for its frequency, or its mode left out of this firmware
+const char *ui_cant_hear(const radio_view_t *v);
+#if CONFIG_P25_TRUNK
+// sm00Z: a trunked channel's frequency in use, for Home: the control channel's ("CC") or, in a call, the voice
+// channel's ("VC"); 0 (the channel's own frequency shown) while the system is being found or on another channel kind
+static inline uint32_t ui_p25_trunk_hz(const radio_view_t *v, const char **label)
+{
+	if (v->ch.kind != CODEPLUG_KIND_P25_TRUNK || v->p25.hz == 0 ||
+	    (v->p25.trunk != RADIO_P25_TRUNK_CONTROL && v->p25.trunk != RADIO_P25_TRUNK_VOICE))
+		return 0;
+	*label = v->p25.trunk == RADIO_P25_TRUNK_VOICE ? "VC" : "CC";
+	return v->p25.hz;
+}
+#endif
 #if CONFIG_W2_STYLES
 // W2WFP display styles (docs/spec/w2wfp.md 30): Home drawn as a one-channel radio of another kind, in the light
 // (Bright mode) or dark (Dark mode) theme. Standard is the Home above, untouched
@@ -338,13 +375,20 @@ int ui_wx_top_h(const char *prefix, const char *name);
 #endif
 // What a style's Home shows, gathered from the view the way the standard screens read it (ui_screens.c)
 typedef struct {
-	const char *proto;		// "FM", "DMR", "P25", "NXDN"
+	const char *proto;		// ui_mode_full: "FM", "AM", "DMR", "P25 PHASE 1", "NXDN"
+	const char *why;		// sm00Z: why a call is silent or was passed over (ui_call_why), NULL
+	bool analog;			// sm00Z: the squelch means something: FM and AM, not broadcast FM or a digital mode
 	char info_l[16], info_r[16];	// idle: "NAC 293" / "TG 101", "RAN 1" / "GRP 101", "CC 1  TS 1" / "TG 91", "PL 100.0"
-	char power[4];			// the power: "D" for the channel's default level, else "L", "M", "H"
+	char power[4];			// the power: "D" for the channel's default level, else "L", "M", "H"; empty on a
+					// listen-only radio (CONFIG_RX_ONLY)
 	uint8_t bars;			// 0..4 from the RSSI
 	bool rx, tx, emergency, waiting;
 	char who[24];			// the caller: a name, else "ID n" (RX, emergency), our ID (TX)
-	char target[24];		// what the call is to ("TG 101"); empty when hidden or none
+#if CONFIG_CALLER_FULL
+	const char *more;		// sm00Z: the caller's name and town after the callsign in who, NULL
+#endif
+	char target[40];		// what the call is to ("TG 101"), and how far away a caller that said so is;
+					// empty when hidden or none
 	char last[24];			// the last caller heard: a name or "ID n", empty when none
 	bool last_mdc;			// last is an MDC-1200 ID: the styles show it idle without the extras switch
 	uint8_t cc;			// UI_CC_*: the trunked system's control channel
@@ -354,29 +398,6 @@ typedef struct {
 	uint8_t hh, mm;
 	bool gps_fix;
 } ui_w2_facts_t;
-#if CONFIG_P25
-// sm00Z: the NAC Home shows: the channel's, or where it takes any NAC (F7E), the one heard (a call's, or a trunked
-// channel's control channel's) once there is one
-static inline uint16_t ui_p25_nac_shown(const radio_view_t *v)
-{
-	if (v->p25.rx_nac == 0xF7Eu && v->p25.nac != 0 && v->p25.nac != 0xF7Eu)
-		return v->p25.nac;
-	return v->p25.rx_nac;
-}
-#endif
-#if CONFIG_P25_TRUNK
-#include "codeplug/codeplug_modes.h"	// CODEPLUG_KIND_P25_TRUNK
-// sm00Z: a trunked channel's frequency in use, for Home: the control channel's ("CC") or, in a call, the voice
-// channel's ("VC"); 0 (the channel's own frequency shown) while the system is being found or on another channel kind
-static inline uint32_t ui_p25_trunk_hz(const radio_view_t *v, const char **label)
-{
-	if (v->ch.kind != CODEPLUG_KIND_P25_TRUNK || v->p25.hz == 0 ||
-	    (v->p25.trunk != RADIO_P25_TRUNK_CONTROL && v->p25.trunk != RADIO_P25_TRUNK_VOICE))
-		return 0;
-	*label = v->p25.trunk == RADIO_P25_TRUNK_VOICE ? "VC" : "CC";
-	return v->p25.hz;
-}
-#endif
 // A style's power word: D while the channel takes the radio's own power (its record asks for the default level and no
 // temporary power change is in force), else L, M or H for the part of the range the level sits in, the lowest L and the
 // highest H. Five levels read L, L, M, M, H (tests/host/w2PowerTest.c)
@@ -408,6 +429,10 @@ int ui_w2_style_top(const radio_view_t *v, const ui_state_t *s, radio_state_t st
 int ui_wx_top(const radio_view_t *v, const ui_state_t *s, radio_state_t st, const char *prefix, const char *name);
 // The received emergency screen in the style; false as above
 bool ui_w2_style_emergency(const radio_view_t *v, const ui_state_t *s, uint32_t id, const char *name);
+#endif
+#if CONFIG_CALLER_FULL
+// sm00Z: a caller's name and town (facts' more) on one line of w, or two: *second, else NULL. Kept until the next call of this
+const char *ui_caller_lines(const font_t *f, const char *more, int w, const char **second);
 #endif
 // Volume (the VOL key, a radio without a knob): the step 0 (mute) .. RADIO_VOLUME_MAX as a bar and a number
 void ui_draw_volume(const radio_view_t *v, const ui_state_t *s);

@@ -14,5 +14,5 @@
       "command": "sm00z/release.sh ${input:label} dist",
       "problemMatcher": [] }
   ],
-  "inputs": [ { "id": "label", "type": "promptString", "description": "Release label (shown on the radio), e.g. v3.6.10" } ]
+  "inputs": [ { "id": "label", "type": "promptString", "description": "Release label (shown on the radio), e.g. v3.7.0" } ]
 }

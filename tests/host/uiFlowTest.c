@@ -11,6 +11,10 @@
 // - the Transmitting screen names a private call's contact and tells it apart from a group call (P2).
 #include <stdio.h>
 #include <string.h>
+#include "config.h"
+#if CONFIG_TONE_LEARN
+#include "codeplug/learned_tones.h"
+#endif
 #include "sim/ui_sim.h"
 #include "ui/ui_app.h"
 #include "ui/ui_nav.h"
@@ -35,6 +39,16 @@
 #define TOOLS_UP_MAP " up"
 #else
 #define TOOLS_UP_MAP ""
+#endif
+#if CONFIG_SCAN_ZONES	// Scan settings begins with Zones to Scan
+#define SCAN_FIRST "down "
+#else
+#define SCAN_FIRST ""
+#endif
+#if CONFIG_CHANNEL_HEAR_ALL	// a DMR channel's settings have Hear everything after the RX group list
+#define PAST_HEAR "down "
+#else
+#define PAST_HEAR ""
 #endif
 #if CONFIG_RSSI_GRAPH
 #define TOOLS_LAST_EXISTING "ok 6 up up" TOOLS_UP_MAP
@@ -68,6 +82,11 @@ typedef struct {
 	  "screen=message focus=Full_message", 1, false }, \
 	{ "7 PTT in Full message calls the sender", "msg:9991234," LONG_TEXT " wait:9000 ok 2 ok ok", "ptt", \
 	  "txid=9991234 txpriv=1", 1, false },
+#if UI_ALERT_SCREENS
+#define FKEYS_UP	"up "	// Settings > Alerts is between Key lock and the end
+#else
+#define FKEYS_UP	""
+#endif
 #define TALK_BACK	"ok 7 3 down down down down down down ok long:back quick 7 ctx 3 5 ok "	// on, and A 3 / B 5
 #define BCAST_881	"bcast ok 4 up ok 0 8 8 1 ok"
 
@@ -78,6 +97,16 @@ typedef struct {
 #define FIND_TO_NEW	"down down"
 #endif
 
+#if CONFIG_ALERTS	// sm00Z: Emergency tone is on Settings > Alerts
+#define EMERG_ROW ""
+#else
+#define EMERG_ROW "down "
+#endif
+#if CONFIG_KEY_SOUND
+#define KEY_ROWS	"down down down down "	// Key sound, Key pitch, Key volume and Keys in calls, under Key tones
+#else
+#define KEY_ROWS	""
+#endif
 static const flow_t flows[] = {
 	{ "menu entry keeps an available first row", "", "ok", "screen=hub focus=Contacts", 1, false },
 	{ "menu disabled row still explains why", "ok 7 5", "up ok", "focus=Send_position toast=No_GPS_on_this_radio", 2, false },
@@ -116,7 +145,7 @@ static const flow_t flows[] = {
 	{ "P25 home: another talk group", "dlmode:p25", "p25rx:3101234,7,o", "shows=Other_TG:_not_played", 0, false },
 	{ "P25 home: the call ends", "dlmode:p25 p25rx:3101234,7", "p25rxend", "screen=home hides=ID_3101234", 0, false },
 	// Dual watch with A on P25: the pane names the mode, no tone or bandwidth for it
-	{ "P25 dual watch: A in P25", "dlmode:p25", "quick 7", "dual=1 sel=A shows=P25 hides=No_tone hides=12.5k", 2, false },
+	{ "P25 dual watch: A in P25", "dlmode:p25", "quick 7", "dual=1 sel=A shows=P25 shows=NAC_293 hides=No_tone hides=12.5k", 2, false },
 #if CONFIG_P25_TRUNK
 	// A trunked channel: the talk line says what the follower does, never what PTT calls (it is receive only)
 	{ "P25 trunked home: finding the system", "dlmode:p25", "p25t:1", "screen=home shows=Finding_system hides=TG_1",
@@ -255,8 +284,14 @@ static const flow_t flows[] = {
 #else
 	{ "Tools shortcut 3 is reserved", "ok 6", "3", "screen=tools toast=No_item", 1, false },
 #endif
+#if !CONFIG_ALERTS
 	{ "Tools shortcut 4 is reserved", "ok 6", "4", "screen=tools toast=No_item usbnet=0", 1, false },
+#endif
+#if CONFIG_TEN_CODES
+	{ "Tools shortcut 5 is 10-codes", "ok 6", "5", "screen=ten-codes", 1, false },
+#else
 	{ "Tools shortcut 5 is reserved", "ok 6", "5", "screen=tools toast=No_item", 1, false },
+#endif
 	{ "2 zone 2 positions away", "", "ok 4 down down ok", "zone=2 screen=home", 5, false },
 	{ "3 one-shot TG, 2nd in picker", "", "tt down ptt", "txid=91 txpriv=0", 3, false },
 	{ "3 one-shot typed TG 3100", "", "3 1 0 0 ptt", "txid=3100 txpriv=0", 5, false },
@@ -311,6 +346,7 @@ static const flow_t flows[] = {
 	{ "Encrypted DMR RX does not inherit the channel clear marker", "", "rx:9991234,201,e", "nomarkbefore=Joe shows=Encrypted:", 0, false },
 	{ "DMR encrypted RX without a usable cipher warns", "cipher:ready", "rx:9991234,201,e", "nomarkbefore=Joe shows=Encrypted:", 0, false },
 	{ "DMR clear RX ignores the transmit key", "cipher:ready", "rx:9991234,201,g", "nomarkbefore=Joe hides=Encrypted:", 0, false },
+	{ "DMR RX with the talker not read yet names the talk group", "", "rx:0,201,g", "shows=TG_201 hides=Encrypted:", 0, false },
 #if CONFIG_TONE_SCAN
 	{ "11 tone search opens on FM", "down tone-search", TOOLS_LAST_EXISTING " ok", "screen=tonescan shows=Search_CTCSS", 4 + CONFIG_RSSI_GRAPH + CONFIG_APRS_MAP, false },
 	{ "11 tone search shows the detected DCS code", "down tone-search " TOOLS_LAST_EXISTING " ok", "down ok",
@@ -327,13 +363,17 @@ static const flow_t flows[] = {
 	  "screen=tools toast=Receive_only._Sensitivity_not_rated", 5, false },
 	{ "11 extended RX On choice survives restart", "extended-bands " TOOLS_LAST_EXISTING " ok ok reboot " TOOLS_LAST_EXISTING, "",
 	  "screen=tools shows=RX_past_bands shows=On", 7, false },
-	{ "11 zone scan speed opens from Tools", "", TOOLS_LAST_EXISTING " ok",
-	  "screen=group shows=Zone_scan_speed shows=Empty-channel_dwell shows=25_ms shows=Resume_after_call", 4 + CONFIG_RSSI_GRAPH + CONFIG_APRS_MAP, false },
-	{ "11 zone scan speed survives a restart", TOOLS_LAST_EXISTING " ok ok", "reboot " TOOLS_LAST_EXISTING,
-	  "screen=tools shows=Zone_scan_speed shows=50_ms", 3 + CONFIG_RSSI_GRAPH + CONFIG_APRS_MAP, false },
-	{ "11 scan resume delay is saved", TOOLS_LAST_EXISTING " ok down ok",
+	{ "11 scan settings opens from Tools", "", TOOLS_LAST_EXISTING " ok",
+	  "screen=group shows=Scan_settings shows=Empty-channel_dwell shows=25_ms shows=Resume_after_call", 4 + CONFIG_RSSI_GRAPH + CONFIG_APRS_MAP, false },
+	{ "11 scan settings survives a restart", TOOLS_LAST_EXISTING " ok " SCAN_FIRST "ok", "reboot " TOOLS_LAST_EXISTING,
+	  "screen=tools shows=Scan_settings shows=50_ms", 3 + CONFIG_RSSI_GRAPH + CONFIG_APRS_MAP, false },
+	{ "11 scan resume delay is saved", TOOLS_LAST_EXISTING " ok " SCAN_FIRST "down ok",
 	  "reboot " TOOLS_LAST_EXISTING " ok", "screen=group shows=Resume_after_call shows=3_s",
 	  4 + CONFIG_RSSI_GRAPH + CONFIG_APRS_MAP, false },
+#if CONFIG_SCAN_THOROUGH && !CONFIG_SCAN_P25T
+	{ "11 sm00Z frequency scan is fast at first, thorough when changed", TOOLS_LAST_EXISTING " ok " SCAN_FIRST "down down", "ok",
+	  "screen=group focus=Frequency_scan shows=Thorough", 1, false },
+#endif
 #if CONFIG_VFO && CONFIG_SCAN
 	{ "11 VFO scan low uses the tuned frequency", "ok 4 up ok " TOOLS_LAST_EXISTING " up", "ok",
 	  "screen=tools focus=Scan_low shows=146.520", 1, false },
@@ -434,7 +474,51 @@ static const flow_t flows[] = {
 	{ "S language not in this build: dimmed", "", "ok 7 2 up ok down ok",
 	  "set78=0 toast=Not_in_this_build screen=language", 7, false },
 #endif
+#if CONFIG_CALLER_FULL
+	// A caller's whole text from the DMR ID database (CALLER_FULL): the callsign large, the name and the town under it
+	{ "Full caller: a call", "iddb:3101234,QD9XYZ_Robert_Longname_Springfield rx:3101234,91", "",
+	  "shows=QD9XYZ shows=Robert shows=Springfield", 0, false },
+	{ "Full caller: a short name stays on its line", "iddb:3101234,QD9XYZ_Bob rx:3101234,91", "", "shows=QD9XYZ_Bob", 0, false },
+	{ "Full caller: another caller's text isn't shown", "iddb:3101234,QD9XYZ_Robert_Longname_Springfield rx:3101235,91", "",
+	  "shows=3101235 hides=Springfield", 0, false },
+#endif
 #if CONFIG_BCAST_FM
+	// The FM radio (airband-and-broadcast.md 4.6): the menu's last entry on a radio with the band
+	{ "FM radio from the menu", "bcast", "ok up ok", "screen=fmradio shows=FM_radio shows=88.1 shows=MHz hides=Paused", 3, false },
+	{ "FM radio: a station typed", "bcast", "ok up ok 9 8 1 ok", "screen=fmradio shows=98.1", 7, false },
+	{ "FM radio: not a broadcast frequency", "bcast", "ok up ok 1 4 6 ok",
+	  "screen=fmradio toast=Not_an_FM_broadcast_frequency", 7, false },
+	{ "FM radio: up steps to the next station", "bcast", "ok up ok up", "screen=fmradio shows=88.3", 4, false },
+	{ "FM radio: down wraps at the end of the band", "bcast", "ok up ok down down down down", "screen=fmradio shows=107.9", 7, false },
+	{ "FM radio: presets", "bcast", "ok up ok ok", "screen=fmpresets shows=Save_station", 4, true },
+	{ "FM radio: a station saved", "bcast", "ok up ok ok ok", "screen=fmpresets toast=Station_saved shows=88.1_MHz", 5, true },
+	{ "FM radio: a long OK saves too, once", "bcast", "ok up ok long:ok long:ok",
+	  "screen=fmradio toast=Already_a_preset", 5, true },
+	{ "FM radio: a long OK on a preset removes it", "bcast", "ok up ok long:ok ok down long:ok",
+	  "screen=fmpresets toast=Preset_removed hides=88.1_MHz", 7, true },
+	{ "FM radio: Back ends it", "bcast", "ok up ok back", "screen=hub", 4, false },
+	{ "FM radio: the last station and the presets stay", "bcast ok up ok up long:ok back back", "ok up ok",
+	  "screen=fmradio shows=88.3 shows=Preset_1", 3, false },
+	{ "FM radio: the station's name and text", "bcast ok up ok rds:VALLEY,Evening_news_at_six", "",
+	  "screen=fmradio shows=VALLEY", 0, false },
+#if CONFIG_RDS_EXTRA
+	{ "FM radio: traffic news in place of the text", "bcast ok up ok rds:VALLEY,Evening_news_at_six rdsnow:1", "",
+	  "screen=fmradio shows=Traffic_news hides=Evening", 0, false },
+	{ "FM radio: an emergency message lights the screen", "bcast ok up ok rds:VALLEY,Evening_news_at_six rdsnow:2", "",
+	  "screen=fmradio shows=Emergency_message wake=1", 0, false },
+	{ "FM radio: ... after the presets, played", "bcast ok up ok rds:VALLEY rdsaf:983,1015 ok expect:shows=Same_station", "down down ok",
+	  "screen=fmradio shows=101.5", 3, false },
+	{ "FM radio: ... and saved", "bcast ok up ok rds:VALLEY rdsaf:983,1015 ok", "down long:ok",
+	  "screen=fmpresets toast=Station_saved", 2, false },
+#endif
+	{ "FM radio: ended by something else, a step brings it back", "bcast ok up ok fmrlost wait:1600 expect:shows=Paused", "up",
+	  "screen=fmradio shows=88.3 hides=Paused", 1, false },
+	{ "FM radio: not in the menu without the band", "", "ok up", "screen=hub hides=FM_radio", 2, false },
+	// The low battery warning (batt_pct_alert): at the owner's level (15 here), once more at each lower one
+	{ "Battery: no warning above the level", "battery:16 wait:500", "", "banner=none", 0, false },
+	{ "Battery: a warning at the level", "battery:15 wait:500", "", "shows=charge_soon", 0, false },
+	{ "Battery: silent until the next level", "battery:15 wait:500 back battery:12 wait:400000", "", "banner=none", 0, false },
+	{ "Battery: again at the next level", "battery:15 wait:500 back battery:10 wait:500", "", "shows=10%:_charge_soon", 0, false },
 	{ "S FM broadcast step on a radio with the receiver", "bcast", "ok 7 3 down down down down", "shows=FM_broadcast_step",
 	  7, false },
 	{ "Broadcast FM with RX past bands off", "bcast " TOOLS_LAST_EXISTING, "", "shows=RX_past_bands shows=Off", 0, false },
@@ -486,6 +570,12 @@ static const flow_t flows[] = {
 	{ "11 dual watch: changes kept over hops", "quick 7 ctx 3 5 ok quick 2 back", "tune:b tune:a", "pos=3 temporary=1", 0,
 	  false },
 	{ "11 dual watch: talk target for the selected", "quick 7 tune:b", "tt", "dual=1 screen=picker", 1, false },
+	// the receiver hops to A's channel between the UI's passes, just before a digit: the digit still goes to
+	// B's VFO entry, not to Find
+	{ "11 dual watch: a digit just after a hop to the channel", "quick 7 ctx 1 vfokey tune:b", "hop:a 1",
+	  "dual=1 sel=B bvfo=1 screen=home entry=1", 1, false },
+	{ "11 dual watch: digits across hops to the channel", "quick 7 ctx 1 vfokey tune:b", "hop:a 1 hop:b 4 hop:a 6",
+	  "dual=1 sel=B bvfo=1 screen=home entry=146", 3, false },
 	{ "11 dual watch: VFO entry over a hop", "quick 7 ctx 1 vfokey", "1 4 6 tune:a 5", "dual=1 sel=B bvfo=1 entry=1465",
 	  4, false },
 	{ "11 dual watch: set B VFO frequency while A is tuned", "quick 7 ctx 1 vfokey tune:a", "1 4 6 5 5 0 0 ok wait:1000",
@@ -563,6 +653,19 @@ static const flow_t flows[] = {
 	// The first channel of the zone is the other pane's: the next one
 	{ "11 dual watch: the zone's first channel is A", "down down quick 7 ctx 3 5 ok ctx 1 zone+", "homekey",
 	  "dual=1 sel=B azone=0 apos=1 bzone=0 bpos=2", 1, false },
+	// picking a zone in the Zones list moves B there too, past A's channel, and leaves A as it is; a move
+	// to A's own channel made elsewhere (debug link) still selects A
+	{ "11 dual watch: Zones list, the zone's first channel is A", "down down quick 7 ctx 3 5 ok ctx 1 zone+",
+	  "ok 4 up ok wait:1000", "dual=1 sel=B azone=0 apos=1 bzone=0 bpos=2", 4, false },
+	// A zone whose only channel is A's: B stays where it is
+	{ "11 dual watch: Zones list, the zone has only A's channel", "down down quick 7 ctx 3 5 ok ctx 1 zone+ zonesize:0,1",
+	  "ok 4 up ok wait:1000", "dual=1 sel=B azone=0 apos=1 bzone=1 toast=No_other_channel_here:_A_has_it", 4, false },
+	{ "11 dual watch: Zones list, an empty zone", "zone+ quick 7 ctx 1 zonesize:0,1 cpdel:1", "ok 4 up ok wait:1000",
+	  "dual=1 sel=B azone=1 apos=1 bzone=1 bpos=2 toast=Empty_zone", 4, false },
+	{ "11 dual watch: Find, a zone whose first channel is A", "down down quick 7 ctx 3 5 ok ctx 1 zone+",
+	  "5 6 2 2 5 down ok wait:1000", "dual=1 sel=B azone=0 apos=1 bzone=0 bpos=2", 7, false },
+	{ "11 dual watch: A's channel tuned elsewhere selects A", "dlpos:1 wait:1000 quick 7 ctx 1 zone+ zone-",
+	  "dlpos:1 wait:1000", "dual=1 sel=A apos=1 bzone=0 bpos=2", 0, false },
 	{ "11 dual watch: the zone key on the VFO", "quick 7 ctx 1 vfokey ctx 1 ctx 1", "zone+", "dual=1 sel=B bvfo=0 bzone=0 bpos=1", 1, false },
 	{ "11 dual watch: Up/Down on zone moves the selected", "ok 7 8 down down ok long:back quick 7 ctx 3 5 ok", "up",
 	  "dual=1 azone=1 bzone=0", 1, false },
@@ -724,12 +827,21 @@ static const flow_t flows[] = {
 	{ "1 MDC-1200: receiving, the last ID line gives way", "mdc:rx", "", "shows=-82_dBm hides=Last_ID", 0, false },
 	{ "1 MDC-1200: nothing heard yet", "mdc:quiet", "", "hides=Last_ID hides=0644", 0, false },
 #endif
+#if CONFIG_CHANNEL_HEAR_ALL
+	{ "E a DMR channel that hears everything, saved", "ok 5 ok to:Hear_everything", "ok long:ok", "toast=Saved_channel shows=Hear_everything writes=1", 2, true },
+	{ "E an FM channel has no Hear everything", "ok 5 up up ok", "", "hides=Hear_everything", 0, false },
+#endif
+#if CONFIG_FM_RECORD
+	{ "E an FM channel recorded, saved; it has no space yet", "ok 5 up up ok to:Record_its_calls", "ok expect:toast=Counts_when long:ok",
+	  "toast=Saved_channel shows=Record_its_calls writes=1", 2, true },
+	{ "E a DMR channel has no Record its calls", "ok 5 ok", "", "hides=Record_its_calls", 0, false },
+#endif
 #if !CONFIG_RX_ONLY	// sm00Z: a transmit row, hidden in the listen-only build
-	{ "E time-out in steps of 15", "ok 5 ok down down down down down down down down down down down down down down down "
+	{ "E time-out in steps of 15", "ok 5 ok " PAST_HEAR "down down down down down down down down down down down down down down down "
 	  "down", "ok 7 ok", "toast=Not_changed", 3, false },
 #endif
 #if !CONFIG_RX_ONLY	// sm00Z: a transmit row, hidden in the listen-only build
-	{ "E time-out spinner", "ok 5 ok down down down down down down down down down down down down down down down down",
+	{ "E time-out spinner", "ok 5 ok " PAST_HEAR "down down down down down down down down down down down down down down down down",
 	  "ok up up ok", "shows=30_s", 4, false },
 #endif
 #if CONFIG_SUBTONE
@@ -761,6 +873,12 @@ static const flow_t flows[] = {
 #if CONFIG_DSTAR
 	{ "E stored D-STAR saves without a TX contact", "dstar chkind:3,dstar ok 5 ok", "ok long:7 ok long:ok",
 	  "toast=Saved_channel_3 writes=1 shows=D-STAR", 4, true },
+#endif
+#if CONFIG_YSF
+	{ "E stored System Fusion: its DG-ID typed and saved", "ysf chkind:3,ysf ok 5 ok to:DG-ID expect:shows=All", "ok 4 2 ok long:ok",
+	  "toast=Saved_channel_3 writes=1 shows=YSF shows=42 hides=Color_code hides=RX_CTCSS hides=TX_contact", 5, true },
+	{ "E System Fusion: a DG-ID ends at 99, and knob down from All is 99", "ysf chkind:3,ysf ok 5 ok to:DG-ID ok 9 9 9 expect:shows=9 back",
+	  "ok down ok", "shows=99", 3, false },
 #endif
 #if CONFIG_M17
 	{ "E stored M17 saves without a TX contact", "chkind:3,m17 ok 5 ok", "ok long:7 ok long:ok",
@@ -979,7 +1097,7 @@ static const flow_t flows[] = {
 	{ "S ring and vibrate on a call alert", "", "alert:91", "beeps=1 beep=4 vibes=1 vibe=1", 0, false },
 	{ "S vibrate on a private call", "", "privcall:91", "vibes=1 vibe=1", 0, false },
 	{ "S vibrate on an emergency", "", "emergency:91", "vibes=1 vibe=2", 0, false },
-	{ "S vibrate off", "ok 7 1 down down down down down down down down down down down ok long:back", "msg:9991234,Hi", "vibes=0 beep=2", 0,
+	{ "S vibrate off", "ok 7 1 " KEY_ROWS EMERG_ROW "down down down down down down down down down down ok long:back", "msg:9991234,Hi", "vibes=0 beep=2", 0,
 	  false },
 	{ "S low battery warning", "", "battery:14", "banner=Battery_14%", 0, false },
 	// What reaches the user lights the screen; the radio's own traffic doesn't (radio_view_wakes covers the radio side)
@@ -991,7 +1109,7 @@ static const flow_t flows[] = {
 	{ "S privacy key out of range", "ok 7 4 ok down", "ok 3 0 0 ok", "toast=Not_changed set32=0", 5, false },
 	{ "S privacy key needs a type", "ok 7 4 down", "ok", "toast=Pick_a_key", 1, false },
 	{ "S number typed", "", "ok 7 3 down down ok 3 ok", "sq=5 set12=3", 8, false },
-	{ "S voice prompts not built", "ok 7 1 down down down down down down down down down", "ok", "toast=Voice_prompts", 1, false },
+	{ "S voice prompts not built", "ok 7 1 " KEY_ROWS EMERG_ROW "down down down down down down down down", "ok", "toast=Voice_prompts", 1, false },
 	{ "S mode tile in the VFO", "ok 4 up ok", "quick 4", "toast=VFO:_DMR mode=dmr temporary=0 vfo=1", 2, false },
 	{ "S VFO manual AM uses quick tile 4", "amvfo vfokey", "quick 4 4",
 	  "toast=VFO:_AM_RX shows=AM_RX mode=fm vfo=1", 3, false },
@@ -1044,6 +1162,11 @@ static const flow_t flows[] = {
 	  9, false },
 	{ "S VFO DMR: the mode stays across a channel", "ok 4 up ok quick 4 back ok 4 ok", "ok 4 up ok", "mode=dmr vfo=1", 4,
 	  false },
+#if CONFIG_UNITS
+	// Settings > Display > Units (fmt_imperial): metric or imperial for every distance, speed and altitude
+	{ "S units: Imperial", "ok 7 2 up up up", "ok", "focus=Units shows=Imperial", 1, false },
+	{ "S units: back to Metric", "ok 7 2 up up up ok", "ok", "focus=Units shows=Metric", 1, false },
+#endif
 	{ "S scan in the VFO: the band", "ok 4 up ok", "ok 6 1", "toast=Scanning_the_band scanning=1", 3, false },
 	{ "S scan on a channel: the zone", "", "ok 6 1", "toast=Scanning_Local_repeaters scanning=1", 3, false },
 	{ "S message failed text", "", "", "screen=home", 0, false },
@@ -1120,6 +1243,16 @@ static const flow_t flows[] = {
 	{ "A regions with a custom frequency", "aprs:custom ok 6 8 3 3 3 3 3", "3", "aprs_region=6", 1, false },
 	{ "A Brazil after a configured custom frequency", "aprs:custom ok 6 8 3 3 3 3 3 3", "3",
 	  "aprs_region=7 shows=Brazil shows=145.57", 1, false },
+#if CONFIG_APRS_OWN
+	{ "A frequency typed", "ok 6 8 down down long:ok", "1 4 5 8 2 5", "aprs_region=0 shows=145.825", 6, false },
+	{ "A frequency taken", "ok 6 8 down down long:ok 1 4 5 8 2 5", "ok", "aprs_region=6 shows=145.825", 1, false },
+	{ "A frequency: Back takes a digit, then leaves", "ok 6 8 down down long:ok 1 4 back back", "back",
+	  "screen=aprs aprs_region=0 shows=N_America", 1, false },
+	{ "A frequency out of every band", "ok 6 8 down down long:ok 1", "9", "aprs_region=0 toast=Bands", 1, false },
+	{ "A frequency too short", "ok 6 8 down down long:ok 1 4", "ok", "aprs_region=0 toast=Type_at_least", 1, false },
+	{ "A frequency: another key leaves it", "ok 6 8 down down long:ok 1 4", "down", "aprs_region=0 focus=Power shows=N_America", 1, false },
+	{ "A sound off", "ok 6 8 up up up up", "ok", "focus=Mute_APRS_sound aprs_mute=1", 1, false },
+#endif
 	{ "A power as the channel", "ok 6 8", "down down down", "shows=As_channel aprs_power=0", 3, false },
 	{ "A power of its own", "", "ok 6 8 4", "aprs_power=1", 4, false },
 	{ "A path shows the default", "ok 6 8", "down down down down", "shows=WIDE1-1,WIDE2-1 aprs_path=2", 4, false },
@@ -1387,11 +1520,11 @@ static const flow_t flows_mono[] = {
 	// The talk line on the smallest display (#336): an icon, not "PTT->" or "Reply->", so the label keeps its room
 	{ "2 the talk line: an arrow, no PTT word", "", "", "screen=home shows=TG_3100_USA hides=PTT", 0, false },
 	{ "4 reply window: a long label is cut, not dropped", "call:3101234,201,g", "", "shows=TG_201_Main_O hides=Reply", 0, false },
-	// The side key's TG name / number (Settings > Display > Talkgroup name first): the name leads. The choice is saved,
-	// so the next flow starts with it and turns it back off
+	// The side key's TG name / number (Settings > Display > Talkgroup name first): the name leads. The choice is saved:
+	// the next flow restarts the radio with it and turns it back off
 	{ "4 a side key puts the TG name first", "call:3101234,201,g", "labelkey",
 	  "shows=Main_Ops hides=TG_201_Main toast=Talkgroup_name_first", 1, false },
-	{ "4 kept, and pressed again: the number first", "call:3101234,201,g", "labelkey",
+	{ "4 kept, and pressed again: the number first", "labelkey reboot call:3101234,201,g", "labelkey",
 	  "shows=TG_201_Main toast=Talkgroup_number_first", 1, false },
 #if CONFIG_UI_COLOR
 	{ "S theme on a monochrome screen: dimmed", "", "ok 7 2 down down ok", "toast=Colors_are_for set7=0", 6, false },
@@ -1479,6 +1612,12 @@ static const flow_t flows_k[] = {
 #endif
 #if CONFIG_P25_ZONE_FOLLOW
 	  " ok"	/* sm00Z: Resume zone follow */
+#endif
+#if CONFIG_P25_TRUNK
+	  " ok"	/* sm00Z: Hold talk group */
+#endif
+#if CONFIG_LATCH_KEYS
+	  " ok ok"	/* sm00Z: Scan skip, Monitor toggle */
 #endif
 	  , "ok", "set47=0", 1,
 	  false },
@@ -1674,9 +1813,9 @@ static const flow_t flows_f[] = {
 #endif
 	// No programmable keys: the Keys group ends at its three general rows (ui.md 3.1)
 #if CONFIG_P25_TRUNK
-	{ "F no key rows without keys", "ok up up up ok up up up up up ok", "down down down", "focus=Long hides=Key_1", 3, false },
+	{ "F no key rows without keys", "ok up up up ok " FKEYS_UP "up up up up up ok", "down down down", "focus=Long hides=Key_1", 3, false },
 #else
-	{ "F no key rows without keys", "ok up ok up up up up up ok", "down down down", "focus=Long hides=Key_1", 3, false },
+	{ "F no key rows without keys", "ok up ok " FKEYS_UP "up up up up up ok", "down down down", "focus=Long hides=Key_1", 3, false },
 #endif
 #if CONFIG_ZONE_EDIT
 	// No CONTEXT: long OK opens a zone's list in Zones and Channel actions in the list (information-architecture 7.5)
@@ -1791,6 +1930,12 @@ static const flow_t flows_w2[] = {
 	  4, false },
 	{ "APRS Map: no map loaded shows radar", MAP_AT, "ok 6 up ok 2", "screen=aprs-map shows=APRS_Radar hides=Test_Town",
 	  5, false },
+#if CONFIG_UNITS	// the Units setting decides, whatever the APRS region (here North America)
+	{ "APRS Map: kilometers with metric units", MAP_AT "units:metric ", "ok 6 up ok 2", "screen=aprs-map shows=APRS_Radar shows=_km hides=_mi", 5, false },
+	{ "APRS Map: miles with imperial units", MAP_AT "units:imperial ", "ok 6 up ok 2", "screen=aprs-map shows=APRS_Radar shows=_mi hides=_km", 5, false },
+#else
+	{ "APRS Map: miles in North America", MAP_AT, "ok 6 up ok 2", "screen=aprs-map shows=APRS_Radar shows=_mi hides=_km", 5, false },
+#endif
 	{ "APRS Map: a loaded map is checked, then drawn", MAP_TOWN, "ok 6 up ok 2 wait:3000",
 	  "screen=aprs-map shows=APRS_Map shows=Test_Town hides=damaged", 6, false },
 	{ "APRS Map: a damaged map falls back to radar", MAP_AT "mapfile:data/aprsmap_town_bad.n2map ", "ok 6 up ok 2 wait:3000",
@@ -1805,6 +1950,10 @@ static const flow_t flows_w2[] = {
 	  "freq=144390000 mode=fm", 5, false },
 	{ "APRS Map: leaving tracking gives the channel back", MAP_TOWN, "ok 6 up ok 1 back", "screen=tools vfo=0 pos=3", 6,
 	  false },
+	{ "APRS Map: leaving tracking gives dual watch back", MAP_TOWN "quick 7 expect:dual=1 expect:bpos=4 ", "ok 6 up ok 1 back",
+	  "screen=tools vfo=0 dual=1 apos=3 bpos=4", 6, false },
+	{ "APRS Map: leaving tracking goes on with the scan", MAP_TOWN "ok 6 1 expect:scanning=1 ", "ok 6 up ok 1 back",
+	  "screen=tools vfo=0 scanning=1", 6, false },
 	{ "APRS Map: My position leaves the radio alone", MAP_TOWN, "ok 6 up ok 2", "screen=aprs-map vfo=0 pos=3", 5,
 	  false },
 #endif
@@ -1867,6 +2016,31 @@ static const flow_t flows_w2[] = {
 	{ "P25 trunked WaveX: F7E shows the NAC heard", "dlmode:p25 style:wavex p25ch:F7E,1", "p25t:2,0,1,7,0,0,293",
 	  "screen=home shows=NAC_293 hides=NAC_F7E", 0, false },
 #endif
+};
+#endif
+
+#if CONFIG_P25_TRUNK
+// The radio refuses to watch a trunked channel or one that can't be read, so a start never offers one as B: not
+// the next channel, not the last B, not the last A. Each setup checks where it leaves the radio
+#define TRUNKED_B_PICKED	"chkind:5,p25tr quick 7 ctx 1 expect:sel=B ok 5 5 ctx wait:1000 expect:dual=0 expect:pos=5 " \
+	"ok 5 up up up ctx wait:1000 expect:dual=0 expect:pos=2 expect:screen=home "
+#define B_IS_5	"quick 7 ctx 3 5 ok expect:bpos=5 back back expect:dual=0 expect:pos=3 "
+static const flow_t trunked_dual_flows[] = {
+	{ "11 dual watch: the next channel is trunked", "chkind:4,p25tr expect:pos=3", "quick 7", "dual=1 sel=A apos=3 bpos=5",
+	  2, false },
+	{ "11 dual watch: the next channel is conventional P25", "chkind:4,p25 expect:pos=3", "quick 7",
+	  "dual=1 sel=A apos=3 bpos=4", 2, false },
+	{ "11 dual watch: after a trunked channel picked for B", TRUNKED_B_PICKED, "quick 7", "dual=1 sel=A apos=2 bpos=3", 2,
+	  false },
+	{ "11 dual watch: after a trunked channel picked for B and power off", TRUNKED_B_PICKED "reboot expect:pos=2", "quick 7",
+	  "dual=1 sel=A apos=2 bpos=3", 2, false },
+	{ "11 dual watch: the last B made trunked", B_IS_5 "chkind:5,p25tr", "quick 7", "dual=1 sel=A apos=3 bpos=4", 2, false },
+	{ "11 dual watch: the last B can't be read", B_IS_5 "chbad:5", "quick 7", "dual=1 sel=A apos=3 bpos=4", 2, false },
+	{ "11 dual watch: the last B made conventional P25", B_IS_5 "chkind:5,p25", "quick 7", "dual=1 sel=A apos=3 bpos=5", 2,
+	  false },
+	{ "11 dual watch: on the last B, the last A trunked",
+	  "chkind:5,p25tr quick 7 expect:bpos=4 dlpos:5 wait:1000 expect:dual=0 dlpos:4 wait:1000 expect:dual=0 expect:pos=4",
+	  "quick 7", "dual=1 sel=A apos=4 bpos=6", 2, false },
 };
 #endif
 
@@ -2142,6 +2316,136 @@ static void about_checks(void)
 	}
 }
 
+#if CONFIG_W2_STYLES && CONFIG_P25_TRUNK && CONFIG_NXDN
+// sm00Z: every display style shows what belongs to what is received and nothing of another mode: its name (P25 with its
+// phase while a call is on), no squelch or tone on digital channels, nothing of a call left on the channel after it. A
+// listen-only radio shows no transmit power or PT anywhere. A new style or mode gets its line here
+static void modes_styles_checks(void)
+{
+#define DIGITAL	" expect:hides=SQ expect:hides=CSQ expect:hides=PL_ expect:hides=No_tone"
+#define NOT_P25	" expect:hides=PHASE expect:hides=NAC expect:hides=SITE"
+	static const char *const styles[] = { "wavex", "tactical", "modern", "standard" };
+	static const struct { const char *what, *run; } modes[] = {
+		{ "P25 Phase 1 call", "p25t:3,1001,1,1,0,1234567 expect:shows=PHASE_1 expect:shows=1001 expect:hides=PHASE_2" DIGITAL },
+		{ "P25 Phase 2 call", "p25t:3,1001,1,1,0,1234567 p25phase:2,4 expect:shows=PHASE_2 expect:hides=PHASE_1" DIGITAL },
+		{ "P25 Phase 2, priority call", "p25t:3,1001,1,1,1,1234567 p25phase:2,4 expect:shows=PHASE_2" DIGITAL },
+		{ "P25 Phase 2 encrypted", "p25t:3,1001,1,1,0,1234567 p25phase:2,5,0,enc expect:shows=PHASE_2 expect:shows=ENC|Enc" DIGITAL },
+		{ "P25 Phase 2 weak", "p25t:3,1001,1,1,0,1234567 p25phase:2,6 expect:shows=PHASE_2 expect:shows=eak|WEAK" DIGITAL },
+		{ "P25 encrypted call skipped", "p25t:2,0,1,1 p25phase:0,0,1 expect:shows=ENC_call_skipped|ENC_CALL_SKIPPED expect:hides=PHASE" DIGITAL },
+		{ "P25 Phase 2 call skipped", "p25t:2,0,1,1 p25phase:0,0,2 expect:shows=Phase_2:_skipped|PHASE_2:_SKIPPED" DIGITAL },
+		{ "P25 trunked, no call", "p25t:2,0,1,1 expect:shows=P25|NAC expect:hides=PHASE" DIGITAL },
+		{ "P25 conventional call", "chmode:p25 p25rx:1234567,1001 expect:shows=PHASE_1 expect:hides=SITE" DIGITAL },
+		{ "DMR", "chmode:dmr expect:shows=DMR|TS1" NOT_P25 DIGITAL },
+		{ "NXDN call", "chmode:nxdn nxdnrx:1,101 expect:shows=NXDN" NOT_P25 DIGITAL },
+#if CONFIG_M17
+		{ "M17 call", "chmode:m17 m17rx:0,W1ABC,ALL expect:shows=M17 expect:shows=W1ABC expect:shows=ALL" NOT_P25 DIGITAL },
+		{ "M17 encrypted", "chmode:m17 m17rx:0,W1ABC,ALL,enc expect:shows=Encrypted|ENCRYPTED" NOT_P25 DIGITAL },
+		{ "M17, another CAN's call", "chmode:m17 m17rx:5,W1ABC,ALL expect:shows=Other_CAN|OTHER_CAN" NOT_P25 DIGITAL },
+		{ "M17 heard, idle again", "chmode:m17 m17rx:0,W1ABC,ALL m17rxend expect:shows=M17 expect:hides=Encrypted" NOT_P25 DIGITAL },
+#endif
+#if CONFIG_DSTAR
+		{ "D-STAR call", "dstar chmode:dstar dstarrx:W1ABC expect:shows=D-STAR expect:shows=W1ABC" NOT_P25 DIGITAL },
+		{ "FM after a D-STAR call", "dstar chmode:dstar dstarrx:W1ABC dstarrxend chmode:fm fmrx expect:hides=W1ABC" NOT_P25 },
+#endif
+#if CONFIG_YSF
+		{ "System Fusion DN call", "ysf chmode:ysf ysfrx:12,W1ABC expect:shows=YSF expect:shows=W1ABC expect:shows=DG-ID_12_DN" NOT_P25 DIGITAL },
+		{ "System Fusion VW call", "ysf chmode:ysf ysfrx:0,W1ABC,vw expect:shows=W1ABC expect:shows=DG-ID_0_VW" NOT_P25 DIGITAL },
+		{ "System Fusion, the caller's distance", "ysf chmode:ysf ysfrx:12,W1ABC,pos expect:shows=W1ABC expect:shows=12.3_km_NE|12.3_KM_NE" NOT_P25 DIGITAL },
+		{ "System Fusion, another DG-ID's call", "ysf chmode:ysf ysfdgid:44 ysfrx:12,W1ABC expect:shows=Other_DG-ID|OTHER_DG-ID" NOT_P25 DIGITAL },
+		{ "System Fusion data", "ysf chmode:ysf ysfrx:12,W1ABC,data expect:shows=Data_call|DATA_CALL" NOT_P25 DIGITAL },
+		{ "System Fusion heard, idle again", "ysf chmode:ysf ysfdgid:44 ysfrx:44,W1ABC ysfrxend expect:shows=YSF expect:shows=DG-ID_44|YSF expect:hides=DN" NOT_P25 DIGITAL },
+		{ "FM after a System Fusion call", "ysf chmode:ysf ysfrx:12,W1ABC,vw ysfrxend chmode:fm fmrx expect:hides=W1ABC expect:hides=DG-ID" NOT_P25 },
+#endif
+		{ "a mode this firmware lacks", "chmode:none expect:shows=Mode_not_in_firmware|MODE_NOT_IN_FIRMWARE expect:hides=tuning expect:hides=FM expect:hides=CC expect:hides=TS" NOT_P25 DIGITAL },
+		{ "FM heard", "chmode:fm fmrx expect:shows=FM expect:hides=AM_" NOT_P25 },
+		{ "AM heard", "chmode:am fmrx expect:shows=AM expect:hides=FM expect:hides=CSQ expect:hides=PL_ expect:hides=No_tone" NOT_P25 },
+		{ "FM broadcast station with a name", BCAST_881 " rds:VALLEY,Evening_news back expect:shows=VALLEY expect:hides=CSQ "
+		  "expect:hides=PL_ expect:hides=No_tone" NOT_P25 },
+		{ "FM after a P25 call", "p25t:3,1001,1,1,0,1234567 p25phase:2,4 p25rxend chmode:fm fmrx expect:hides=1001 expect:hides=1234567 "
+		  "expect:hides=VC" NOT_P25 },
+#if CONFIG_FIRE_TONES
+		{ "P25 quiet until paged, no call", "p25t:2,0,1,1 firemute:1 expect:shows=Quiet_until_paged|QUIET_UNTIL_PAGED expect:hides=LAST: expect:hides=LAST:_QUIET expect:hides=MDC" DIGITAL },
+		{ "P25 quiet until paged, a call", "p25t:3,1001,1,1,0,1234567 firemute:1 expect:shows=Quiet_until_paged|QUIET_UNTIL_PAGED expect:shows=PHASE_1" DIGITAL },
+		{ "P25 paged", "p25t:3,1001,1,1,0,1234567 firemute:2 expect:hides=Quiet expect:hides=QUIET expect:shows=PHASE_1" DIGITAL },
+		{ "P25, another talk group's call", "p25t:3,1001,1,1,1,1234567 firemute:4 expect:hides=Quiet expect:hides=QUIET" DIGITAL },
+		{ "FM quiet until paged", "fire:quiet firemute:1 expect:shows=Quiet_until_paged|QUIET_UNTIL_PAGED expect:hides=LAST expect:hides=MDC" NOT_P25 },
+#if CONFIG_WEATHER
+		{ "a weather channel quiet until an alert", "wx:RWT,0,60,0 wxquiet fmrx expect:shows=Quiet_until_alert|QUIET_UNTIL_ALERT expect:hides=paged" NOT_P25 },
+#endif
+		{ "FM quiet until paged, a call", "fire:quiet firemute:1 fmrx expect:shows=Quiet_until_paged|QUIET_UNTIL_PAGED expect:hides=LAST expect:hides=MDC" NOT_P25 },
+		{ "DMR quiet until paged", "chmode:dmr firemute:1 expect:shows=Quiet_until_paged|QUIET_UNTIL_PAGED" },
+		{ "DMR quiet until paged, a call", "chmode:dmr firemute:1 rx:3101234,201 expect:shows=Quiet_until_paged|QUIET_UNTIL_PAGED" },
+		{ "DMR, a call heard all the same", "chmode:dmr firemute:4 rx:3101234,201 expect:hides=Quiet expect:hides=QUIET" },
+#if CONFIG_YSF
+		{ "System Fusion quiet until paged, a call", "ysf chmode:ysf firemute:1 ysfrx:12,W1ABC expect:shows=Quiet_until_paged|QUIET_UNTIL_PAGED" },
+#endif
+		{ "NXDN quiet until paged", "chmode:nxdn firemute:1 expect:shows=Quiet_until_paged|QUIET_UNTIL_PAGED" },
+		{ "NXDN quiet until paged, a call", "chmode:nxdn firemute:1 nxdnrx:1,101 expect:shows=Quiet_until_paged|QUIET_UNTIL_PAGED" },
+		{ "FM paged, open until a key", "fire:page firemute:3 expect:shows=ENGINE_1 back expect:hides=Quiet expect:hides=QUIET" NOT_P25 },
+#endif
+	};
+	static char err[600], buf[700];	// an expect with | is run once with each side: one of them must hold
+
+	for (size_t i = 0; i < sizeof styles / sizeof styles[0]; i++) {
+		for (size_t m = 0; m < sizeof modes / sizeof modes[0]; m++) {
+			bool ok = false;
+			for (int alt = 0; alt < 2 && !ok; alt++) {
+				size_t n = (size_t)snprintf(buf, sizeof buf, "style:%s p25 nxdn am ", styles[i]);
+				// each word with a | gives its first or its second half
+				const char *q = modes[m].run;
+				while (*q && n + 1 < sizeof buf) {
+					size_t w = strcspn(q, " ");
+					const char *bar = memchr(q, '|', w);
+					if (bar == NULL) {
+						n += (size_t)snprintf(buf + n, sizeof buf - n, "%.*s ", (int)w, q);
+					} else if (alt == 0) {
+						n += (size_t)snprintf(buf + n, sizeof buf - n, "%.*s ", (int)(bar - q), q);
+					} else {
+						n += (size_t)snprintf(buf + n, sizeof buf - n, "expect:shows=%.*s ",
+								      (int)(w - (size_t)(bar + 1 - q)), bar + 1);
+					}
+					q += w + (q[w] == ' ');
+				}
+#if CONFIG_RX_ONLY
+				n += (size_t)snprintf(buf + n, sizeof buf - n, "expect:hides=PT expect:hides=1W");
+#endif
+				if (n >= sizeof buf) {
+					printf("FAIL modes in styles: %s is too long for its buffer\n", modes[m].what);
+					fails++;
+					return;
+				}
+				sim_reset(sim_geom_find("240x320i10x5"), SIM_MAP_K);
+				ok = sim_run(buf, err, sizeof err);
+			}
+			flows_run++;
+			if (!ok) {
+				printf("FAIL %s style, %s: %s\n", styles[i], modes[m].what, err);
+				fails++;
+			}
+		}
+	}
+	// The Hold talk group key: the call's group alone, again all of them; nothing to hold between calls
+	static const char *const hold[] = {
+		"p25 p25t:3,1001,1,1,0,1234567 holdtg expect:toast=Only:_TG_1001",
+		"p25 p25t:2,0,1,1 holdtg expect:toast=No_call_to_hold",
+		"chmode:fm holdtg expect:toast=Not_a_trunked_channel",
+#if CONFIG_RX_ONLY
+		"style:tactical p25 p25t:2,0,1,1 expect:hides=TG_1",	// (what PTT would call)
+#endif
+	};
+	for (size_t i = 0; i < sizeof hold / sizeof hold[0]; i++) {
+		sim_reset(sim_geom_find("240x320i10x5"), SIM_MAP_K);
+		flows_run++;
+		if (!sim_run(hold[i], err, sizeof err)) {
+			printf("FAIL trunked channel, line %u: %s\n", (unsigned)i, err);
+			fails++;
+		}
+	}
+#undef DIGITAL
+#undef NOT_P25
+}
+#endif
+
 // Transmitting, at every display class: a private call shows the contact's name, even a 16-character one (the ID
 // gives way first), and its title says "Private" where a group call's has "TG"; a group call never says "Private"
 #if CONFIG_P25_TRUNK
@@ -2178,6 +2482,14 @@ static void call_log_checks(void)
 	}
 	if (sim_contact_finds() == before) {
 		printf("FAIL call log: no lookups after a codeplug write (names not refreshed)\n");
+		fails++;
+	}
+	// Two talkers on a channel the radio stays on are two calls; the first one again right after is a third
+	sim_reset(&sim_geoms[0], SIM_MAP_K);
+	snprintf(buf, sizeof buf, "p25tcall:201,1111 p25treply:2222 p25treply:0 p25treply:3333 calllog expect:shows=3333 "
+		 "expect:shows=2222 expect:shows=1111");
+	if (!sim_run(buf, err, sizeof err)) {
+		printf("FAIL call log, replies on one channel: %s\n", err);
 		fails++;
 	}
 }
@@ -2395,6 +2707,10 @@ static void gps_format_checks(void)
 		// Boston (42.3601 N, 71.0589 W), independently projected with PROJ EPSG:32619.
 		{ UI_POS_UTM, "expect:shows=19N_330448E expect:shows=4691812N expect:hides=42.360100_N" },
 #endif
+#if CONFIG_GPS_MGRS
+		// ... and as MGRS, by NGA GEOTRANS and by Krueger's series
+		{ UI_POS_MGRS, "expect:shows=19T_CG expect:shows=30448_91812 expect:hides=330448E" },
+#endif
 	};
 	char err[300];
 	for (int g = 0; g < sim_geom_count; g++) {
@@ -2408,8 +2724,133 @@ static void gps_format_checks(void)
 			}
 		}
 	}
+#if CONFIG_GPS_MGRS
+	// Elsewhere (Krueger's series, 4 terms): the equator from the south, Norway's and Svalbard's wide zones, the last band
+	static const struct { int32_t lat, lon; const char *expect; } mgrs[] = {
+		{ 488582000, 22945000, "expect:shows=31U_DQ expect:shows=48251_11932" },
+		{ -338568000, 1512153000, "expect:shows=56H_LH expect:shows=34900_52288" },
+		{ 603913000, 53221000, "expect:shows=32V_KN expect:shows=97353_00648" },
+		{ -1800000, -784700000, "expect:shows=17M_QV expect:shows=81616_80085" },
+		{ 782232000, 156267000, "expect:shows=33X_WG expect:shows=14278_83355" },
+		{ 850000000, 0, "expect:shows=MGRS expect:hides=31X" },
+	};
+	for (size_t i = 0; i < sizeof mgrs / sizeof mgrs[0]; i++) {
+		char script[48];
+		sim_reset(sim_geom_find("240x320"), SIM_MAP_K);
+		ui_svc_setting_set(UI_SET_POS_FORMAT, UI_POS_MGRS);
+		snprintf(script, sizeof script, "pos:%d,%d ok 6 2", (int)mgrs[i].lat, (int)mgrs[i].lon);
+		if (!sim_run(script, err, sizeof err) || !sim_run(mgrs[i].expect, err, sizeof err)) {
+			printf("FAIL MGRS %u: %s\n", (unsigned)i, err);
+			fails++;
+		}
+	}
+#endif
+#if CONFIG_APRS_OWN
+	// How to type an APRS frequency, in the line below the list
+	static const char *const own[] = { "ok 6 8 down down expect:shows=Hold_OK:_type",
+		"ok 6 8 down down long:ok 1 4 5 8 expect:shows=OK_set expect:shows=145.8", "ok 6 8 down expect:hides=Hold_OK" };
+	for (size_t i = 0; i < sizeof own / sizeof own[0]; i++) {
+		sim_reset(sim_geom_find("240x320i10x5"), SIM_MAP_K);
+		if (!sim_run(own[i], err, sizeof err)) {
+			printf("FAIL APRS frequency %u: %s\n", (unsigned)i, err);
+			fails++;
+		}
+	}
+#endif
+#if CONFIG_THEME_RED
+	// Red on black: no highlight color to choose; an alert's words aren't the color under them (an issue of the sim's own)
+	static const char *const red[] = {
+		"theme:red ok 7 2 down down down ok expect:toast=This_theme expect:set7=3",
+		"theme:red emergency:91,HARBOR expect:shows=EMERGENCY expect:shows=HARBOR",
+		"theme:red style:wavex emergency:91,HARBOR expect:shows=EMERGENCY expect:shows=HARBOR",
+		"theme:red style:modern emergency:91,HARBOR expect:shows=EMERGENCY", "theme:red style:tactical rx:91,91 expect:shows=RX",
+	};
+	for (size_t i = 0; i < sizeof red / sizeof red[0]; i++) {
+		sim_reset(sim_geom_find("240x320i10x5"), SIM_MAP_K);
+		if (!sim_run(red[i], err, sizeof err)) {
+			printf("FAIL red theme %u: %s\n", (unsigned)i, err);
+			fails++;
+		}
+	}
+#endif
+	// An FM station's text, in pages of whole words, without a key pressed
+	sim_reset(sim_geom_find("240x320i10x5"), SIM_MAP_K);
+	if (!sim_run("bcast ok up ok rds:VALLEY,Evening_news_at_six_with_the_weather_for_Harbor_and_Cedar "
+		     "wait:1100", err, sizeof err)) {
+		printf("FAIL FM station text: %s\n", err); fails++;
+	}
+#if CONFIG_RDS_EXTRA
+	if (!sim_run("rdsaf:983,1015 expect:shows=Also_on expect:shows=98.3 expect:shows=101.5 rdsaf:983", err, sizeof err)) {
+		printf("FAIL FM station's other frequencies: %s\n", err); fails++;
+	}
+#endif
+	bool first = false, last = false;
+	for (int i = 0; i < 8; i++) {
+		first = first || sim_run("expect:shows=Evening_news", err, sizeof err);
+		last = last || sim_run("expect:shows=Cedar", err, sizeof err);
+		sim_run("wait:1000", err, sizeof err);
+	}
+	if (!first || !last) {
+		printf("FAIL FM station text: %s\n", !first ? "its first page never showed" : "its last page never showed"); fails++;
+	}
+#if CONFIG_UNITS
+	sim_reset(sim_geom_find("240x320"), SIM_MAP_K);
+	if (!sim_run("units:imperial ok 6 2 expect:screen=gps expect:shows=2_mph expect:hides=km/h", err, sizeof err)) {
+		printf("FAIL GPS speed in mph: %s\n", err); fails++;
+	}
+#endif
 }
 #endif
+
+// #1198: a diagnostics line wider than the screen goes on in the next row, and paging shows every line once
+static void diag_wrap_checks(void)
+{
+	char err[300], script[40], issues[SIM_LAYOUT_MAX][160];
+	for (int g = 0; g < sim_geom_count; g++) {
+#if CONFIG_P25_TRUNK
+		// the trunked channel's own lines too: every word of them on the screen, none past its edge
+		sim_reset(&sim_geoms[g], SIM_MAP_K);
+		if (sim_geoms[g].h < 120)
+			;	// too low for all of them: no radio with P25 has that screen
+		else if (!sim_run("p25tbusy ok 6 7 expect:shows=RFSS expect:shows=ADJ expect:shows=ID", err, sizeof err)) {
+			printf("FAIL diagnostics P25 [%s]: %s\n", sim_geoms[g].name, err);
+			fails++;
+		} else if (sim_layout_issues(issues, SIM_LAYOUT_MAX) > 0) {
+			printf("FAIL diagnostics P25 [%s]: %s\n", sim_geoms[g].name, issues[0]);
+			fails++;
+		}
+#endif
+		sim_reset(&sim_geoms[g], SIM_MAP_K);
+		snprintf(script, sizeof script, "diaglines ok 6 7");
+		bool ok = sim_run(script, err, sizeof err);
+		int line = 0;
+		for (int page = 0; ok && line < SIM_DIAG_LINES && page < SIM_DIAG_LINES; page++) {
+			if (line > 0) {		// the page before ended with it
+				snprintf(script, sizeof script, "expect:hides=L%02d", line - 1);
+				if (!sim_run(script, err, sizeof err)) {
+					printf("FAIL diagnostics lines [%s]: L%02d twice\n", sim_geoms[g].name, line - 1);
+					fails++;
+				}
+			}
+			for (; line < SIM_DIAG_LINES; line++) {
+				snprintf(script, sizeof script, "expect:shows=L%02d", line);
+				if (!sim_run(script, err, sizeof err))
+					break;
+			}
+			if (sim_layout_issues(issues, SIM_LAYOUT_MAX) > 0) {
+				printf("FAIL diagnostics lines [%s]: %s\n", sim_geoms[g].name, issues[0]);
+				fails++;
+				break;
+			}
+			snprintf(script, sizeof script, "quick");
+			ok = sim_run(script, err, sizeof err);
+		}
+		if (line != SIM_DIAG_LINES) {
+			printf("FAIL diagnostics lines [%s]: L%02d not shown\n", sim_geoms[g].name, line);
+			fails++;
+		}
+	}
+}
 
 static void no_battery_checks(void)
 {
@@ -2592,6 +3033,12 @@ static void calls_checks(void)
 		{ "manual", "back calllog wait:200 ok expect:screen=actions expect:shows=Record_its_calls up ok wait:300 "
 			    "expect:shows=On expect:toast=Counts_when wait:4000 ok wait:300 expect:hides=Counts back back recordings wait:200" },
 		{ "key", "back back wait:3000 replaykey wait:300 expect:toast=Replay replaykey" },
+#if CONFIG_FM_RECORD
+		{ "AM, a frequency", "wait:4000 amcall recordings expect:shows=118.3 expect:shows=0:12 ctx expect:screen=recording "
+				     "expect:shows=Channel expect:shows=Frequency expect:hides=Talk_group back back" },
+		{ "FM, the channel's name", "fmcall recordings ctx expect:screen=recording expect:shows=Channel "
+					    "expect:hides=Talk_group back back wait:3000 replaykey wait:300 expect:toast=Replay replaykey" },
+#endif
 	};
 	char err[300];
 	for (int g = 0; g < sim_geom_count; g++) {
@@ -2604,6 +3051,217 @@ static void calls_checks(void)
 			}
 		}
 	}
+#if CONFIG_TEN_CODES
+	// Tools > 10-codes: the common list, digits, the owner's list before it and in it, one not in order
+	static const char *const ten[] = {
+		"tencodes expect:screen=ten-codes expect:shows=10-0:_Deceased,_or 5 0 wait:100 expect:shows=10-50_Traffic_accident expect:shows=10-50:_Traffic_accident "
+		"9 9 wait:100 expect:shows=10-99_Wanted 7 wait:100 expect:shows=10-7_Out_of up 3 wait:100 expect:shows=10-3_Stop back",
+		"tencodes:1 expect:shows=Code_3_Lights expect:shows=Code_3:_Lights 5 0 wait:100 expect:shows=10-50_Crash "
+		"expect:hides=10-50_Traffic expect:shows=10-50:_Crash,_no expect:shows=Elsewhere: up 9 wait:100 expect:shows=10-9_Need_help "
+		"9 wait:100 expect:shows=10-99_Done up 8 wait:100 expect:shows=10-8_In_service back",
+		"tencodes:2 expect:shows=10-50_Crash down wait:100 expect:shows=10-9:_Need_help 7 wait:100 expect:shows=10-7:_Out_of_service back",
+		// "Code 3": response codes, the common ones and the owner's; places, the owner's alone; none at all
+		"localcodes expect:screen=local-codes expect:shows=Response_codes expect:shows=Code_1:_Routine 3 wait:100 expect:shows=Code_3:_Lights back",
+		"localcodes:2 expect:shows=Code_1:_Station expect:shows=Elsewhere: 3 wait:100 expect:shows=Code_3:_Harbor up 7 wait:100 expect:shows=Code_7:_Meal back",
+		"localcodes:13 expect:shows=Location_codes expect:shows=Code_1:_Station expect:hides=Elsewhere: 1 2 wait:100 expect:shows=Loc_12:_Mesa up 7 wait:100 expect:hides=Meal back",
+		"localcodes:10 expect:shows=Location_codes expect:shows=Add_yours expect:hides=Routine 3 expect:hides=Routine back expect:screen=home",
+		"ok 6 5 expect:screen=ten-codes back down expect:focus=Location_codes ok expect:screen=local-codes back back back expect:screen=home "
+		"localcodes:20 back ok 6 5 back down expect:focus=Pagers back back expect:screen=home localcodes back",
+	};
+	for (int g = 0; g < sim_geom_count; g++) {
+		sim_reset(&sim_geoms[g], SIM_MAP_K);
+		for (unsigned i = 0; i < sizeof ten / sizeof ten[0]; i++) {
+			if (!sim_run(ten[i], err, sizeof err)) {
+				printf("FAIL 10-codes %u, %s: %s\n", i, sim_geoms[g].name, err);
+				fails++;
+			}
+		}
+	}
+#endif
+#if CONFIG_SCAN_ZONES
+	// Zones to Scan: a zone picked puts the first set in use, the first row goes through the sets, and a scan is named by it
+	static const char *const zs[] = {
+		"scanzones wait:200 expect:screen=scanzones expect:shows=This_zone expect:hides=In ok expect:shows=Set_1 ok expect:shows=This_zone",
+		"down ok expect:shows=Set_1 expect:shows=In up ok expect:shows=Set_2 expect:hides=In ok expect:shows=This_zone",
+		"scanset:3,Weekend ok ok expect:shows=Set_2 ok expect:shows=Weekend down ok up expect:shows=In back",
+		"ok 6 1 expect:toast=Scanning_Weekend expect:scanning=1 ok 6 1",
+	};
+	for (int g = 0; g < sim_geom_count; g++) {
+		sim_reset(&sim_geoms[g], SIM_MAP_K);
+		for (unsigned i = 0; i < sizeof zs / sizeof zs[0]; i++) {
+			if (!sim_run(zs[i], err, sizeof err)) {
+				printf("FAIL scan zones %s step %u: %s\n", sim_geoms[g].name, i, err);
+				fails++;
+			}
+		}
+	}
+#endif
+#if CONFIG_AIS
+	// Boats: from any channel; the list, one of them, the radar with and without our position; cleared; refused
+	static const char *const bt[] = {
+		"noboats:0 pos:nofix boatspage expect:screen=boats expect:shows=161.975 expect:shows=No_boats boats:3 wait:300 expect:shows=MESA_TUG "
+		"expect:hides=No_boats 1 expect:screen=boats-radar expect:shows=No_GPS wait:300 up up down back expect:screen=boats back expect:screen=home",
+		"pos:fix pos:390000000,-940000000 boatspage boats:5 wait:300 expect:shows=km_ down down down ok expect:screen=boat expect:shows=Distance "
+		"back back",
+		"pos:390000000,-940000000 boatspage boats:1 wait:300 ok expect:screen=boat expect:shows=CEDAR_STAR expect:shows=Cargo expect:shows=Under_way "
+		"expect:shows=11.4_kn expect:shows=245_SW down down down down down down down down down down down expect:shows=366000001 "
+		"back expect:screen=boats ctx expect:shows=again boats:1 1 expect:screen=boats-radar expect:shows=CEDAR_STAR back expect:screen=boats "
+		"ctx expect:shows=again ctx wait:300 expect:shows=No_boats back",
+		"noboats boatspage expect:shows=Not_possible noboats:0 ok wait:300 expect:shows=161.975 back expect:screen=home",
+	};
+	for (int g = 0; g < sim_geom_count; g++) {
+		sim_reset(&sim_geoms[g], SIM_MAP_K);
+		for (unsigned i = 0; i < sizeof bt / sizeof bt[0]; i++) {
+			if (!sim_run(bt[i], err, sizeof err)) {
+				printf("FAIL boats %u, %s: %s\n", i, sim_geoms[g].name, err);
+				fails++;
+			}
+		}
+	}
+#endif
+#if CONFIG_ACARS
+	// Aircraft: the messages, one read whole while others come in, another channel, cleared, refused
+	static const char *const pl[] = {
+		"noboats:0 planespage expect:screen=aircraft expect:shows=131.550 expect:shows=experimental expect:shows=No_messages planes:5 wait:300 "
+		"expect:shows=XC0789:_ETA expect:hides=No_messages ok expect:screen=aircraft-text expect:shows=N9012C expect:shows=flight_XC0789 "
+		"expect:shows=5Z expect:shows=ETA_1432 planes:3 wait:100 expect:shows=ETA_1432 back expect:screen=aircraft expect:shows=N5678B:_GATE",
+		"1 wait:300 expect:shows=130.025 ctx expect:shows=again 1 wait:300 expect:shows=129.125 expect:shows=N5678B ctx ctx wait:300 "
+		"expect:shows=No_messages expect:shows=129.125 back expect:screen=home",
+		"planespage planes:2 wait:300 expect:shows=XB0456:_Link ok expect:shows=Q0 expect:shows=XB0456 back back",
+		"planespage planes:6 wait:300 ok expect:shows=ENGINE down down down down down down down down down down down down expect:shows=LAST back back",
+		"noboats planespage expect:shows=Not_possible noboats:0 ok wait:300 expect:shows=131.550 back expect:screen=home",
+	};
+	for (int g = 0; g < sim_geom_count; g++) {
+		sim_reset(&sim_geoms[g], SIM_MAP_K);
+		for (unsigned i = 0; i < sizeof pl / sizeof pl[0]; i++) {
+			if (!sim_run(pl[i], err, sizeof err)) {
+				printf("FAIL aircraft %u, %s: %s\n", i, sim_geoms[g].name, err);
+				fails++;
+			}
+		}
+	}
+#endif
+#if CONFIG_TONE_LEARN
+	// Pager tones learned: off at first, turned on; the pages heard, told once; one opened, named, forgotten; the VFO's
+	static const char *const lt[] = {
+		"learned expect:screen=learnedtones expect:shows=Off expect:shows=On:_keeps ok wait:100 expect:shows=No_pages_heard "
+		"tones:1 wait:300 expect:toast=New_pager_tones:_Tools expect:shows=1006.9_/_1251.4 expect:hides=No_pages wait:4000",
+		"down ok expect:screen=learnedtone expect:shows=1006.9_/_1251.4_Hz expect:shows=1.0_/_3.0_s expect:shows=x1 "
+		"ok expect:screen=text 2 wait:1500 3 wait:1500 ok expect:screen=learnedtone back "
+		"expect:shows=AD expect:hides=1006.9",
+		"tones:1 wait:300 expect:toast= tones:2 wait:4000 tones:3 wait:4000 tones:4 wait:4000 expect:shows=1084.0_Hz expect:shows=Keys_1234 "
+		"down ok expect:shows=8.0_s expect:shows=digital back down down ok expect:shows=VFO expect:hides=A_name_makes "
+		"down ok expect:shows=OK_again ok expect:screen=learnedtones expect:hides=349.0 back back",
+	};
+	for (int g = 0; g < sim_geom_count; g++) {
+		sim_reset(&sim_geoms[g], SIM_MAP_K);
+		for (unsigned i = 0; i < sizeof lt / sizeof lt[0]; i++) {
+			if (!sim_run(lt[i], err, sizeof err)) {
+				printf("FAIL learned tones %u, %s: %s\n", i, sim_geoms[g].name, err);
+				fails++;
+			}
+		}
+		while (learned_tones_count() != 0) {
+			learned_tone_t lr;
+			(void)learned_tone(0, &lr);
+			(void)learned_tone_forget(&lr);
+		}
+		(void)ui_svc_setting_set(UI_SET_TONE_LEARN, 0);
+	}
+#endif
+#if CONFIG_PAGERS
+	// Pagers: they come in while the page is open, the latest first; one read whole; a channel that can't
+	static const char *const pg[] = {
+		"pagers expect:screen=pagers expect:shows=quiet_FM expect:hides=No_messages back "
+		"vfokey dlmode:fm wait:300 pagers expect:screen=pagers expect:shows=No_messages expect:shows=experimental pages:3 wait:300 "
+		"expect:shows=CEDAR expect:shows=Tone_only expect:shows=Pine expect:hides=No_messages",
+		"down down ok expect:screen=page expect:shows=1234567_D expect:shows=1200 expect:shows=CEDAR pages:1 wait:100 "
+		"expect:shows=1234567_D back expect:screen=pagers back",
+		"ownpagers pagers wait:300 expect:shows=1:_mine pages:3 wait:300 expect:screen=alerted "
+		"expect:shows=PAGER_MESSAGE expect:shows=Pine_Office expect:shows=Pine_station back expect:screen=pagers expect:shows=CEDAR expect:shows=Pine_Office:_Pi "
+		"expect:shows=Harbor:_Tone 1 wait:300 expect:shows=1:_all expect:hides=CEDAR expect:shows=Pine_Office:_Pi alshow:3,1 pages:4 wait:300 expect:screen=pagers expect:hides=CEDAR "
+		"ok expect:screen=page expect:shows=Pine_Office,_1000200 back 1 wait:300 pages:1 wait:300 expect:shows=CEDAR expect:shows=1:_mine back alshow:3,0 ownpagers:0",
+	};
+	for (int g = 0; g < sim_geom_count; g++) {
+		sim_reset(&sim_geoms[g], SIM_MAP_K);
+		for (unsigned i = 0; i < sizeof pg / sizeof pg[0]; i++) {
+			if (!sim_run(pg[i], err, sizeof err)) {
+				printf("FAIL pagers %u, %s: %s\n", i, sim_geoms[g].name, err);
+				fails++;
+			}
+		}
+	}
+#endif
+#if CONFIG_ALERTS
+	// The alerts (Tools > Alerts): the list, one with a recording, ones without, cleared
+#if CONFIG_WEATHER
+#define WX_DOWN "down down "
+#else
+#define WX_DOWN ""
+#endif
+	static const struct { const char *what, *script; } al[] = {
+		{ "none", "alerts expect:screen=alerts expect:shows=No_alerts back" },
+#if CONFIG_PAGERS && CONFIG_WEATHER
+		{ "every alert's settings on one page, kind by kind", "ok 7 up up up expect:focus=Alerts ok expect:focus=Show_pages down expect:focus=Page_sound "
+		  "down expect:focus=Page_color down expect:focus=Show_emergencies down expect:focus=Emergency_tone down expect:focus=Emergency_sound "
+		  "down expect:focus=Emergency_color down expect:focus=List_all_emergencies down expect:focus=Weather_alerts "
+		  "down expect:focus=Quiet_weather_channel down expect:focus=Show_weather down expect:focus=Weather_sound down expect:focus=Weather_color "
+		  "down expect:focus=Show_my_pagers down expect:focus=Pager_sound down expect:focus=Pager_color down expect:focus=Repeat_sound "
+		  "down expect:focus=Show_pages back back back" },
+		{ "none of them on Settings > Sound", "ok 7 1 expect:hides=Page_sound up expect:hides=Pager_sound expect:hides=Weather expect:hides=Emergency back back back" },
+#endif
+		{ "list", "alerts:demo expect:shows=Alert expect:shows=SIXT expect:shows=22:00 expect:shows=4444" },
+		{ "a kind from newer firmware", WX_DOWN "ok expect:screen=alert expect:shows=No_recording expect:shows=Alert back expect:screen=alerts" },
+		{ "a page", "down ok wait:300 expect:screen=alert expect:shows=SIXT expect:shows=No_recording back" },
+		{ "not heard", "down ok wait:300 expect:shows=Not_heard expect:shows=1234567 back" },
+		{ "an emergency's recording", "down ok wait:300 expect:shows=0:12 ok wait:1200 expect:shows=0:01 ok wait:200 expect:shows=0:12" },
+		{ "a list of calls over it", "recordings wait:200 down down wait:200 ctx wait:200 back back wait:300 expect:screen=alert expect:shows=0:12 back expect:screen=alerts expect:shows=4444" },
+		{ "clear", "ctx expect:toast=#_again ok back ctx expect:toast=#_again ctx expect:toast=Alerts_cleared expect:shows=No_alerts back" },
+		{ "a page heard", "fire:page wait:300 back alerts expect:shows=ENGINE_1 back" },
+		{ "a page stays until it is dismissed", "fire:page expect:screen=alerted expect:shows=ENGINE_1 expect:shows=COUNTY_DMR wait:180000 expect:screen=alerted "
+		  "expect:shows=ENGINE_1 1 expect:screen=alerted fire:page expect:screen=alerted ok expect:screen=home wait:2000 expect:screen=home "
+		  "fire:page back expect:screen=home fire:page ctx expect:screen=alerts back expect:screen=home" },
+		{ "several pages", "fire:page wait:120000 fire:page2 expect:shows=MEDIC_4 fire:page expect:shows=ENGINE_1 back expect:screen=home fire:page2 expect:shows=MEDIC_4 expect:hides=ENGINE_1 ok" },
+		{ "a page with the keys locked, and over a menu", "long:quick fire:page expect:screen=alerted ok back expect:screen=alerted expect:locked=1 long:quick "
+		  "expect:locked=0 ok expect:screen=home ok expect:screen=hub fire:page expect:screen=alerted back expect:screen=hub back" },
+		{ "off: nothing on the screen, still in the list", "alshow:0,1 fire:page expect:screen=home expect:banner= expect:hides=PAGE alerts expect:shows=ENGINE_1 back alshow:0,0" },
+		{ "a page for 15 s", "alshow:0,2 fire:page wait:12000 expect:screen=alerted wait:4500 expect:screen=home expect:banner= alshow:0,0" },
+		{ "a second page starts its time again", "alshow:0,3 fire:page wait:20000 fire:page2 wait:20000 expect:screen=alerted wait:12000 expect:screen=home alshow:0,0" },
+		{ "each kind on its own", "alshow:1,1 emergency:3101234,ENGINE_4 expect:screen=home fire:page expect:screen=alerted alshow:1,0 alshow:0,1 back "
+		  "emergency:3101234,ENGINE_4 wait:180000 expect:screen=emergency back fire:page expect:screen=home alshow:0,0" },
+		{ "two kinds: the newest on top, then the other; one's time ends under the other", "fire:page emergency:3101234,ENGINE_4 expect:screen=emergency back "
+		  "expect:screen=alerted expect:shows=ENGINE_1 emergency:3101234 fire:page expect:screen=alerted back expect:screen=emergency back expect:screen=home "
+		  "alshow:0,2 fire:page emergency:3101234 wait:20000 expect:screen=emergency ok wait:100 expect:screen=home alshow:0,0" },
+		{ "sounds again until it is dismissed", "remind:0 fire:page wait:70000 expect:again=0 back remind:1 fire:page wait:28000 expect:again=0 wait:4000 expect:again=1 "
+		  "wait:60000 expect:again=3 back wait:70000 expect:again=3 remind:2 alshow:1,2 emergency:3101234 wait:70000 expect:again=0 alshow:1,0 "
+		  "emergency:3101234 wait:62000 expect:again=1 ok wait:70000 expect:again=1 remind:0" },
+		{ "not over a call, a minute late at most", "remind:1 fire:page fmrx wait:60000 expect:again=0 wait:35000 expect:again=1 back remind:0 fire:quiet" },
+		{ "left with a key that goes Home, the next page is alone", "fire:page long:back wait:1500 expect:screen=home fire:page2 expect:shows=MEDIC_4 expect:hides=ENGINE_1 back expect:screen=home" },
+		{ "over a full stack", "ok 7 1 down ok fire:page expect:screen=alerted emergency:3101234 expect:screen=emergency back back wait:1500 expect:hides=PAGE long:back" },
+		{ "open until a key: closing the page doesn't end it", "fire:page firemute:3 ok expect:screen=home expect:toast= expect:hides=Quiet 1 expect:toast=Quiet_until_the_next_page" },
+#if CONFIG_WEATHER
+		{ "weather, told", "alerts ctx ctx back wx:TOR,10001,45,1 expect:screen=alerted expect:shows=Tornado wait:300 back expect:screen=home alerts expect:shows=Tornado ok wait:300 "
+				   "expect:shows=DE_001 expect:shows=No_recording down down down down down expect:shows=45_min back back" },
+		{ "weather, for a time", "alshow:2,2 wx:TOR,10001,45,1 wait:12000 expect:shows=Tornado wait:4500 expect:screen=home alshow:2,1 wx:SVR,10001,45,1 "
+				   "expect:screen=home alshow:2,0" },
+		{ "weather, again though its channel never stops", "remind:1 wx:TOR,10001,45,1 fmrx wait:33000 expect:again=1 back remind:0" },
+		{ "weather, only kept", "wait:70000 wx:RWT,0,60,0 wait:300 expect:hides=Weekly alerts expect:shows=Req ok wait:300 expect:shows=US down down down down down expect:shows=1_h back back" },
+		{ "weather, the tone", "wx:-,0,0,1 wait:300 back alerts expect:shows=Weather ok wait:300 expect:hides=Lasts back back" },
+#endif
+	};
+	for (int g = 0; g < sim_geom_count; g++) {
+		sim_reset(&sim_geoms[g], SIM_MAP_K);
+		for (unsigned i = 0; i < sizeof al / sizeof al[0]; i++) {
+			if (sim_geoms[g].h < 100 && strncmp(al[i].what, "weather", 7) == 0)
+				break;		// the last rows are below that screen
+			if (!sim_run(al[i].script, err, sizeof err)) {
+				printf("FAIL alerts, %s, %s: %s\n", sim_geoms[g].name, al[i].what, err);
+				fails++;
+				break;
+			}
+		}
+	}
+#endif
 	// A long list: 200 rows down and back up, the same rows seen, each name looked up when its row comes up
 	sim_reset(&sim_geoms[0], SIM_MAP_K);
 	if (!sim_run("calls:900 recordings", err, sizeof err)) {
@@ -2674,15 +3332,16 @@ static void home_options_checks(void)
 }
 
 #if CONFIG_SCAN
+// Settings > Display ends with Units (with CONFIG_UNITS), Language, then the reply window and the rest
+#if CONFIG_UNITS
+#define UNITS_UP "up "
+#else
+#define UNITS_UP ""
+#endif
 static void scan_channel_number_checks(void)
 {
 	static const struct { const char *geom; unsigned style; bool pink; } cases[] = {
 		{ "128x64", UI_STYLE_RADIOFOUNDRY, false },
-#if CONFIG_UI_COLOR && CONFIG_UI_KAWAII
-		{ "240x320i10x5", UI_STYLE_PINK, true },
-		{ "240x320i10x5", UI_STYLE_RADIOFOUNDRY, false },
-		{ "240x320i10x5", UI_STYLE_CENTERED, false },
-#endif
 	};
 	static const char name[] = "NORTHERN LINK FM";
 	for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
@@ -2712,7 +3371,7 @@ static void scan_channel_number_checks(void)
 #if CONFIG_W2_STYLES
 			     "up "	/* past W2WFP's Display style row */
 #endif
-			     "expect:focus=Scan_channel_number ok long:back wait:2000",
+			     UNITS_UP "expect:focus=Scan_channel_number ok long:back wait:2000",
 			     error, sizeof error) || ui_svc_setting_get(UI_SET_SCAN_CHANNEL_NUMBER) != 0 ||
 		    !sim_run("reboot expect:scanning=0", error, sizeof error) || !sim_text_height(number) ||
 		    !sim_run("scankey expect:scanning=1 expect:shows=SCAN", error, sizeof error) ||
@@ -2725,6 +3384,174 @@ static void scan_channel_number_checks(void)
 	}
 }
 #endif
+
+#if CONFIG_SCAN
+// sm00Z: the static scan screen shows one channel, the one the scan started from: its number, tone, squelch and mode as
+// well as its name. A stop that holds a call shows as it is
+static void scan_view_checks(void)
+{
+	static radio_view_t home, stop, v;
+	home = *sim_view();
+	home.scan = 0;
+	home.scan_resume = 0;
+	home.vfo = false;
+	strcpy(home.ch.name, "Fire");
+	home.ch.mode = RADIO_MODE_FM;
+	home.ch.rx_tone = (subtone_t){ TONE_CTCSS, 1000 };
+	home.zone_pos = 0;
+	home.channel_number = 1;
+	home.squelch = 5;
+	home.am = false;
+	stop = home;
+	stop.scan = 1;
+	strcpy(stop.ch.name, "Tower");
+	stop.ch.rx_tone = (subtone_t){ TONE_NONE, 0 };
+	stop.ch.rx_hz = 122800000;
+	stop.zone_pos = 7;
+	stop.channel_number = 8;
+	stop.squelch = 2;
+	stop.am = true;
+	v = home;
+	ui_app_scan_view(&v);
+	for (uint8_t phase = 0; phase < 3; phase++) {
+		stop.scan_phase = phase;
+		v = stop;
+		ui_app_scan_view(&v);
+		const radio_view_t *want = phase < 2 ? &home : &stop;
+		if (strcmp(v.ch.name, want->ch.name) != 0 || v.ch.rx_tone.type != want->ch.rx_tone.type || v.ch.rx_hz != want->ch.rx_hz ||
+		    v.zone_pos != want->zone_pos || v.channel_number != want->channel_number || v.squelch != want->squelch || v.am != want->am) {
+			printf("FAIL scan view, phase %u: %s %u, squelch %u\n", phase, v.ch.name, v.channel_number, v.squelch);
+			fails++;
+		}
+	}
+	v = *sim_view();	// the radio's own again
+	ui_app_scan_view(&v);
+}
+#endif
+
+#if CONFIG_DUAL_WATCH && CONFIG_P25_TRUNK && CONFIG_VFO
+// sm00Z: dual watch looks for a channel for B among so many at most: with every zone full of trunked channels it read
+// them all, and the radio restarted (its watchdog)
+#define DUAL_READS	210u	// channels read at most (the ones looked at, B_LOOKS, and a few for the screen)
+static void dual_full_checks(void)
+{
+	char error[240] = "";
+	zone_t zone;
+	channel_t ch;
+	sim_reset(sim_geom_find("240x320i10x5"), SIM_MAP_K);
+	const radio_view_t *v = sim_view();
+	const uint16_t n = codeplug_zone_count(), here = v->zone_index;
+	if (!codeplug_zone(here, &zone) || !codeplug_channel(zone.channels[1], &ch)) {
+		puts("FAIL dual watch, trunked channels alone: no test zone");
+		fails++;
+		return;
+	}
+	const uint16_t plain = zone.channels[0], trunked = zone.channels[1];
+	ch.kind = CODEPLUG_KIND_P25_TRUNK;
+	ch.system = 0;
+	ch.mode = RADIO_MODE_P25;
+	bool ok = codeplug_set_channel(trunked, &ch);
+	for (uint16_t z = 0; ok && z < n; z++) {
+		if (codeplug_zone(z, &zone)) {
+			zone.count = CODEPLUG_ZONE_MAX;
+			for (uint16_t i = 0; i < zone.count; i++)
+				zone.channels[i] = trunked;
+			if (z == here)
+				zone.channels[0] = plain;
+			ok = codeplug_set_zone(z, &zone);
+		}
+	}
+	ok = ok && sim_run("dlpos:0 wait:500", error, sizeof error);
+	const uint32_t was = sim_channel_reads;
+	ok = ok && sim_run("quick 7 expect:dual=1 expect:bvfo=1", error, sizeof error);
+	const uint32_t reads = sim_channel_reads - was;
+	if (!ok || reads > DUAL_READS) {
+		printf("FAIL dual watch, trunked channels alone: %u zones, %u channels read, %s\n", n, (unsigned)reads, error);
+		fails++;
+	}
+#if CONFIG_MONITOR_SCAN && CONFIG_P25
+	// The scan of a P25 channel with an FM companion (hold OK on Tools > Scan) looks for that companion the same way
+	const uint32_t before = sim_channel_reads;
+	ok = sim_run("back back expect:dual=0 long:back dlpos:2 wait:300 expect:mode=p25 ok 6 long:ok wait:300", error, sizeof error);
+	if (!ok || sim_channel_reads - before > DUAL_READS) {
+		printf("FAIL scan with an FM companion: %u channels read, %s\n", (unsigned)(sim_channel_reads - before), error);
+		fails++;
+	}
+#endif
+}
+#endif
+
+// Faults the full check of a test build found (sm00Z), each with the way to it
+static void found_checks(void)
+{
+	static const struct { const char *what, *script; } t[] = {
+		{ "a new message leaves the open one", "msg:9991234,First_one wait:9000 ok 2 ok expect:screen=message expect:shows=First_one "
+		  "msg:9995678,Second_one wait:9000 expect:shows=First_one expect:hides=Second_one expect:shows=2_of_2" },
+		{ "... and deletes the open one", "to:Delete ok expect:toast=Message_deleted wait:3000 expect:screen=messages expect:shows=Second "
+		  "expect:hides=First_one back back" },
+#if CONFIG_CONTACT_EDIT
+		{ "a contact saved from a message", "long:back msg:9991999,On_my_way wait:9000 ok 2 ok ctx expect:screen=actions to:Save_as_contact ok "
+		  "expect:screen=contactedit expect:shows=9991999 back expect:screen=discard ok expect:screen=contactedit expect:shows=9991999 long:ok "
+		  "wait:300 expect:toast=Saved_contact long:back" },
+#endif
+#if CONFIG_DUAL_WATCH
+		{ "dual watch passes over a trunked channel", "chkind:4,p25tr expect:pos=3 quick 7 expect:apos=3 expect:bpos=5 up expect:apos=6 "
+		  "expect:dual=1 down down expect:apos=2 back wait:300 back" },
+#endif
+#if CONFIG_CHANNEL_EDIT
+		{ "a channel left out of scans for good", "long:back ok 6 1 expect:scanning=1 ctx expect:screen=scan 3 expect:toast=Left_out_of_scans "
+		  "expect:screen=home expect:scanning=1 ok 6 1 long:back" },
+#endif
+		{ "the NAC and talk group tiles on a trunked channel say why not", "long:back p25t:2,1001,1,1 wait:300 quick 2 "
+		  "expect:toast=Not_for_this_channel expect:hides=this_build 8 expect:toast=Not_for_this_channel back dlmode:fm" },
+#if CONFIG_DSTAR
+		{ "D-STAR has no monitor tile: every call is heard", "long:back dlmode:dstar quick wait:300 expect:hides=Monitor 5 expect:toast=none "
+		  "expect:screen=quick back dlmode:fm" },
+#endif
+#if CONFIG_YSF
+		{ "Monitor toggle on System Fusion", "ysf dlmode:ysf wait:300 montog wait:200 expect:hearall=1 montog wait:200 expect:hearall=0 dlmode:fm" },
+		{ "System Fusion's Quick tiles: its DG-ID, no talk group, no tone", "ysf long:back dlmode:ysf quick wait:300 expect:shows=DG-ID "
+		  "expect:shows=All expect:hides=Tone expect:hides=2CAN back dlmode:fm" },
+#endif
+		{ "Monitor toggle on P25", "dlmode:p25 wait:300 montog wait:200 expect:hearall=1 montog wait:200 expect:hearall=0 dlmode:fm" },
+#if CONFIG_CALL_RECORD && CONFIG_ALERTS
+		{ "the recording stays the one opened", "long:back calls:40 recordings ctx expect:screen=recording expect:shows=0:08 alerts:demo "
+		  WX_DOWN "down down down ok wait:500 expect:screen=alert expect:shows=0:12 back back expect:screen=recording expect:shows=0:08 "
+		  "expect:hides=0:12 back back" },
+		// Calls 1 and 5 of the simulator's: full rate voice, and half rate with a P25 site
+		{ "a recording says its phase", "long:back p2call recordings ctx expect:screen=recording to:Delete expect:shows=P25_P2 "
+		  "expect:hides=DMR back back long:back p1call recordings ctx expect:screen=recording to:Delete expect:shows=P25_P1 back back" },
+#if CONFIG_W2_STYLES
+		{ "WaveX: the text rows after the last that can be picked are in reach", "long:back style:wavex p2call recordings ctx "
+		  "expect:screen=recording expect:shows=Play to:Delete expect:shows=Length expect:shows=P25_P2 expect:shows=Site to:Play "
+		  "expect:shows=Lock back back long:back style:standard" },
+#endif
+		{ "clear all alerts asks again later", "alerts:demo ctx expect:toast=#_again wait:7000 ctx expect:toast=#_again expect:hides=No_alerts "
+		  "ctx expect:shows=No_alerts back" },
+#endif
+#if CONFIG_ALERTS && CONFIG_FIRE_TONES
+		{ "an emergency outlasts newer alerts", "emergency:3101234,ENGINE_4 expect:screen=emergency fire:page fire:page2 fire:page3 fire:page4 "
+		  "fire:page5 fire:page6 fire:page7 wait:300 back expect:screen=emergency back long:back" },
+#endif
+#if CONFIG_ALERTS && CONFIG_WEATHER
+		{ "an alarm alone names no place", "wx:,0 expect:screen=alerted expect:hides=US back wx:TOR,0,45,1 expect:screen=alerted expect:shows=US back" },
+#endif
+	};
+	char err[300];
+	static const char *const geoms[] = { "240x320i10x5", "160x128" };
+	for (unsigned g = 0; g < 2; g++) {
+		if (sim_geom_find(geoms[g]) == NULL)
+			continue;
+		sim_reset(sim_geom_find(geoms[g]), SIM_MAP_K);
+		for (unsigned i = 0; i < sizeof t / sizeof t[0]; i++) {
+			if (!sim_run(t[i].script, err, sizeof err)) {
+				printf("FAIL found, %s, %s: %s\n", geoms[g], t[i].what, err);
+				fails++;
+				sim_reset(sim_geom_find(geoms[g]), SIM_MAP_K);
+			}
+		}
+	}
+}
 
 static int check_name_is_id(void)
 {
@@ -2744,88 +3571,13 @@ static int check_name_is_id(void)
 	return bad;
 }
 
-#if CONFIG_UI_KAWAII && CONFIG_UI_COLOR
-static void home_name_layout_checks(void)
-{
-	static const char channel[] = "3 COUNTY DMR";
-	static const char frequency[] = "453.625";
-	char error[256], issues[1][160];
-	sim_reset(sim_geom_find("240x320i10x5"), SIM_MAP_K);
-	int name = sim_text_height(channel), freq = sim_text_height(frequency);
-	if (name == 0 || freq <= name ||
-	    !sim_run("ok 7 2 down down down down down down down down down expect:shows=Large_channel_name ok long:back wait:2000",
-		     error, sizeof error) || ui_svc_setting_get(UI_SET_HOME_NAME_FIRST) != 1) {
-		printf("FAIL Pink Home layout selection (name %d, frequency %d)\n", name, freq);
-		fails++;
-		return;
-	}
-	for (int i = 0; i < 2; i++) {
-		name = sim_text_height(channel);
-		freq = sim_text_height(frequency);
-		int count = sim_layout_issues(issues, 1);
-		if (freq == 0 || name <= freq || count != 0) {
-			printf("FAIL Pink Home channel emphasis (name %d, frequency %d): %s\n", name, freq,
-			       count ? issues[0] : "expected the name to be larger");
-			fails++;
-			return;
-		}
-		if (i == 0 && !sim_run("reboot", error, sizeof error)) {
-			printf("FAIL Pink Home layout reboot: %s\n", error);
-			fails++;
-			return;
-		}
-	}
-}
-static void centered_home_checks(void)
-{
-	static const char *const sizes[] = { "240x320", "240x320i10x5" };
-	for (unsigned i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
-		char err[240] = "", issues[1][160];
-		sim_reset(sim_geom_find(sizes[i]), SIM_MAP_K);
-		int old_height = ui_layout.strip_h;
-		if (!sim_run("ok 7 2 down down down down down down down down expect:shows=Visual_style ok ok "
-			     "expect:shows=Centered_Home long:back wait:2000 expect:shows=Local_repeaters "
-			     "expect:centered=COUNTY_DMR expect:centered=TG_3100_USA", err, sizeof err) ||
-		    ui_svc_setting_get(UI_SET_CLASSIC_STYLE) != UI_STYLE_CENTERED || ui_layout.strip_h <= old_height ||
-		    !sim_run("reboot expect:centered=COUNTY_DMR color:light_blue battery:100 expect:shows=100%", err, sizeof err)) {
-			printf("FAIL Centered Home selection [%s]: %s\n", sizes[i], err);
-			fails++;
-			continue;
-		}
-		if (sim_layout_issues(issues, 1) != 0) {
-			printf("FAIL Centered Home layout [%s]: %s\n", sizes[i], issues[0]);
-			fails++;
-		}
-		ui_apply_setting(UI_SET_HOME_ZONE, 0);
-		if (!sim_run("wait:200 expect:hides=Local_repeaters expect:centered=COUNTY_DMR", err, sizeof err)) {
-			printf("FAIL Centered Home hide zone [%s]: %s\n", sizes[i], err);
-			fails++;
-		}
-		ui_apply_setting(UI_SET_LARGE_TEXT, 1);
-		if (!sim_run("wait:200 expect:centered=COUNTY_DMR expect:centered=TG_3100", err, sizeof err)) {
-			printf("FAIL Centered Home large text [%s]: %s\n", sizes[i], err);
-			fails++;
-		}
-#if CONFIG_DUAL_WATCH
-		ui_apply_setting(UI_SET_HOME_COMPACT_DUAL, 1);
-		if (!sim_run("quick 7 ctx 3 5 ok wait:200 expect:dual=1 expect:centered=COUNTY_DMR "
-			     "expect:centered=TG_3100", err, sizeof err) ||
-		    (!sim_run("expect:shows=DUAL", err, sizeof err) && !sim_run("expect:shows=DW", err, sizeof err))) {
-			printf("FAIL Centered Home watch indicator [%s]: %s\n", sizes[i], err);
-			fails++;
-		}
-#endif
-	}
-}
-
-#endif
 
 #if MENU_FLOWS_ONLY
 // sm00Z: the scanner's menus as they ship, without the rows only a transmitter uses
 static const flow_t flows_menus[] = {
 	{ "settings: no Privacy, no Connections", "", "ok 7", "screen=settings hides=Privacy", 2, false },
 	{ "settings: the last groups", "", "ok 7 up up up up", "screen=settings hides=Connections hides=Privacy", 6, false },
-	{ "sound: no transmit rows", "", "ok 7 1", "shows=Call_end_tone hides=Talk_permit hides=TX_denied hides=Voice_prompts", 3, false },
+	{ "sound: no transmit rows", "", "ok 7 1", "shows=Call_end_tone shows=Keys_in_calls hides=Talk_permit hides=TX_denied hides=Voice_prompts", 3, false },
 	{ "talk and listen: no transmit rows", "", "ok 7 3", "shows=Reply_window hides=TX_timeout hides=talk_back", 3, false },
 	{ "location: no transmit rows", "", "ok 7 4", "shows=Position_source hides=Send_position hides=Answer", 3, false },
 	{ "key lock: no transmit rows", "", "ok 7 7", "shows=Auto_lock hides=PTT", 3, false },
@@ -2850,13 +3602,68 @@ static const flow_t flows_menus[] = {
 	{ "morse: decoding", "vfokey dlmode:fm ok 6 up ok", "ok cwdecoded:SOS wait:200", "shows=SOS", 1, false },
 #endif
 #if CONFIG_STARTUP_PIN
-	{ "my radio: the PIN rows", "", "ok 7 8", "shows=Set_startup_PIN shows=read_PIN shows=Programming_lock", 3, false },
+	{ "my radio: the PIN rows", "", "ok 7 8", "shows=Set_startup_PIN shows=Codeplug_password shows=Programming_lock", 3, false },
 	{ "pin: the two entries differ", "ok 7 8 down ok", "1 2 3 4 ok 1 2 3 5 ok", "screen=local-pin toast=PINs_do_not_match", 10, false },
 	{ "pin: set", "ok 7 8 down ok", "1 2 3 4 ok 1 2 3 4 ok", "screen=group toast=Startup_PIN_is_on", 10, false },
 	{ "pin: a wrong one doesn't remove it", "ok 7 8 down down ok", "9 9 9 9 ok", "screen=local-pin toast=Incorrect_PIN", 5, false },
 	{ "pin: removed", "ok 7 8 down down ok", "1 2 3 4 ok", "screen=group toast=Startup_PIN_is_off", 5, false },
+	// The codeplug password: set, what it covers, the reset's warning, a new one, and removed again
+	{ "codeplug password: the two entries differ", "ok 7 8 down down down ok", "1 2 3 4 5 6 ok 1 2 3 4 5 7 ok", "screen=local-pin toast=PINs_do_not_match", 14, false },
+	{ "codeplug password: set, then what it covers", "ok 7 8 down down down ok", "1 2 3 4 5 6 ok 1 2 3 4 5 6 ok",
+	  "screen=cplock toast=Codeplug_password_on shows=Read_and_write", 14, false },
+	{ "codeplug password: asked for, then writing only", "ok 7 8 down down down ok 1 2 3 4 5 6 ok", "down down ok", "screen=cplock focus=Writing_only shows=On", 3, false },
+	{ "codeplug password: a reset says the codeplug goes", "", "ok 7 up ok down down down " ADV_BELOW_DIAG "ok", "screen=confirm shows=protected", 14, false },
+	{ "codeplug password: a new one", "ok 7 8 down down down ok 1 2 3 4 5 6 ok down down down ok", "6 5 4 3 2 1 ok 6 5 4 3 2 1 ok",
+	  "screen=group toast=Codeplug_password_on", 14, false },
+	{ "codeplug password: the old one is wrong now", "ok 7 8 down down down ok", "1 2 3 4 5 6 ok", "screen=local-pin toast=Incorrect_PIN", 7, false },
+	{ "codeplug password: removed", "ok 7 8 down down down ok 6 5 4 3 2 1 ok", "up ok", "screen=group toast=Codeplug_password_off", 2, false },
 #endif
 };
+#endif
+
+#if RX_ONLY_MENUS
+int setenv(const char *name, const char *value, int over);	// (strict C11's stdlib.h leaves it out)
+char *getenv(const char *name);
+
+// No setting's name or value is cut in the middle on the radio's screen, on any page of Settings, focused or not
+static void whole_names_checks(void)
+{
+	static const char *const styles[] = { "wavex", "tactical", "small" };
+	char err[300], step[40];
+	for (unsigned st = 0; st < sizeof styles / sizeof styles[0]; st++)
+		for (int page = 1; page <= 12; page++) {
+			static char told[24][32];
+			unsigned n = 0;
+			sim_reset(sim_geom_find("240x320i10x5"), SIM_MAP_K);
+			snprintf(step, sizeof step, "style:%s ok 7", styles[st]);
+			if (!sim_run(step, err, sizeof err)) {
+				printf("FAIL whole names: %s\n", err);
+				fails++;
+				break;
+			}
+			for (int i = 1; i < page; i++)
+				(void)sim_run("down", err, sizeof err);
+			if (!sim_run("ok expect:screen=group", err, sizeof err))
+				continue;		// a row that isn't a page of settings
+			for (int row = 0; row < 45; row++) {
+				if (sim_run("expect:hides=\x80", err, sizeof err)) {
+					(void)sim_run("down", err, sizeof err);
+					continue;
+				}
+				(void)sim_run("down", step, sizeof step);
+				const char *what = strstr(err, "shown in");
+				unsigned k = 0;
+				while (what != NULL && k < n && strncmp(told[k], what, sizeof told[k] - 1u) != 0)
+					k++;
+				if (what == NULL || k < n)
+					continue;	// told
+				if (n < sizeof told / sizeof told[0])
+					strncpy(told[n++], what, sizeof told[0] - 1u);
+				printf("FAIL whole names, %s, %s, page %d: %.40s\n", getenv("UI_LANG") ? "es" : "en", styles[st], page, what);
+				fails++;
+			}
+		}
+}
 #endif
 
 int main(void)
@@ -2864,6 +3671,12 @@ int main(void)
 #if MENU_FLOWS_ONLY
 	for (size_t i = 0; i < sizeof flows_menus / sizeof flows_menus[0]; i++)
 		run_flow(&flows_menus[i], sim_geom_find("240x320i10x5"), SIM_MAP_K, "K DM-32");
+	whole_names_checks();
+	setenv("UI_LANG", "es", 1);
+	whole_names_checks();
+#if CONFIG_DUAL_WATCH && CONFIG_P25_TRUNK && CONFIG_VFO
+	dual_full_checks();
+#endif
 	printf(fails ? "# FAILED uiFlowTestMenus: %d\n" : "# PASSED uiFlowTestMenus: %d failures, %d flows\n", fails, flows_run);
 	return fails != 0;
 #endif
@@ -2871,25 +3684,6 @@ int main(void)
 		return 1;
 #if CONFIG_SCAN
 	scan_channel_number_checks();
-#endif
-#if CONFIG_UI_KAWAII && CONFIG_UI_COLOR
-	home_name_layout_checks();
-	centered_home_checks();
-	{
-		char err[256];
-		sim_reset(sim_geom_find("240x320i10x5"), SIM_MAP_K);
-		if (!sim_run("splash expect:hides=RadioFoundry expect:shows=Q0TEST expect:shows=Jamie_Thompson", err, sizeof err)) {
-			printf("FAIL kawaii startup preserves owner text and replaces branding: %s\n", err);
-			fails++;
-		}
-		uint8_t paper[2], photo[2];
-		gfx_read_rgb565(0, paper, sizeof paper);
-		gfx_read_rgb565((55u * 240u + 45u) * 2u, photo, sizeof photo);
-		if (memcmp(paper, photo, sizeof paper) == 0) {
-			printf("FAIL kawaii startup photograph was not drawn\n");
-			fails++;
-		}
-	}
 #endif
 	static const struct { sim_map_t map; const char *name, *geom; } runs[] = {
 		{ SIM_MAP_K, "K DM-1701", "160x120i5" },
@@ -2917,6 +3711,19 @@ int main(void)
 	for (size_t i = 0; i < sizeof flows_w2 / sizeof flows_w2[0]; i++)
 		run_flow(&flows_w2[i], sim_geom_find("240x320i10x5"), SIM_MAP_K, "K DM-32 styles");
 #endif
+#if CONFIG_P25_TRUNK
+	for (size_t i = 0; i < sizeof trunked_dual_flows / sizeof trunked_dual_flows[0]; i++)
+		run_flow(&trunked_dual_flows[i], sim_geom_find("240x320"), SIM_MAP_K, "K 240x320");
+#endif
+#if CONFIG_W2_STYLES && CONFIG_P25_TRUNK && CONFIG_NXDN
+	modes_styles_checks();	// sm00Z
+#if CONFIG_SCAN
+	scan_view_checks();
+#endif
+#if CONFIG_DUAL_WATCH && CONFIG_P25_TRUNK && CONFIG_VFO
+	dual_full_checks();
+#endif
+#endif
 	printf("# %d flows run\n", flows_run);
 	about_checks();
 	call_screen_checks();
@@ -2930,6 +3737,7 @@ int main(void)
 	station_checks();
 	vfo_split_dmr_checks();
 	no_battery_checks();
+	diag_wrap_checks();
 #if CONFIG_GPS_SKY
 	gps_format_checks();
 #endif
@@ -2941,6 +3749,7 @@ int main(void)
 #if CONFIG_CALL_RECORD
 	calls_checks();
 #endif
+	found_checks();
 #if CONFIG_DMR_REPLAY
 	replay_key_checks();
 #endif

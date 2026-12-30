@@ -88,6 +88,7 @@ typedef struct {
 	bool hear_all;		// every talkgroup (and private calls between others) on our timeslot
 	bool any_cc;		// monitor: any color code too, and voice with no LC (RAS)
 	bool both_ts;		// monitor: either timeslot, the first call heard until it ends
+	bool accept_bad_crc;	// the channel's Accept invalid CRC: a header / terminator LC that fails, taken when it repeats
 	const uint32_t *groups;	// the channel's listen list (RX group list), owned by the caller, may be NULL
 	uint16_t group_count;
 	bool (*group_ok)(uint32_t tg, void *ctx);	// optional lookup instead of / besides the table
@@ -252,6 +253,14 @@ void dmr_call_init(const hal_dmr_modem_t *modem);
 void dmr_call_set_voice(const dmr_voice_sink_t *sink, const dmr_voice_source_t *source);
 // Apply a channel / talk target / filter. A change of CC, TS or RMO ends any call in progress
 void dmr_call_configure(const dmr_call_config_t *cfg);
+// The receiver went to another frequency, whatever the configuration (a scan step): voice whose LC can't be read is not
+// taken there for the call that just faded
+void dmr_call_moved(void);
+#if CONFIG_DMR_TRUNK
+// After dmr_call_configure, for a channel granted to one call: whose voice it carries, until the next configure. Voice
+// there plays from its second burst, without waiting for an LC that says the same. src 0: not known (a reply)
+void dmr_call_expect(bool group, uint32_t dst, uint32_t src);
+#endif
 #if CONFIG_SIG_TONES
 void dmr_call_set_permit(uint16_t hold_ms, uint16_t max_ms, bool (*busy)(void));
 #endif
@@ -285,7 +294,7 @@ bool dmr_call_rx_cc_known(void);	// current call; only the radio task
 // Diagnostics counters (the debug link's GET_DIAG / RESET_COUNTERS; wrap freely)
 typedef struct {
 	uint32_t rx_calls;		// calls heard on our slot (a new voice LC, header or late entry)
-	uint32_t rx_calls_resumed;	// faded calls that came back by late entry within DMR_CALL_RESUME_MS: not in rx_calls
+	uint32_t rx_calls_resumed;	// faded calls that came back within DMR_CALL_RESUME_MS: not in rx_calls
 	uint32_t rx_calls_played;	// ... of those, passed the filters and played
 	uint32_t rx_late_entries;	// ... of those, started from the embedded LC (no header seen)
 	uint32_t rx_voice_bursts;	// voice bursts handed to the sink (3 frames each)
@@ -301,6 +310,7 @@ typedef struct {
 	uint32_t tx_wake_lost;		// wake-up CSBKs whose transmission ended without going on air (tried again at once)
 	uint32_t evq_overflows;		// modem events dropped
 	uint32_t rx_cc_dropped;		// bursts dropped for another color code (never voice A: it has no CC on air)
+	uint32_t rx_lc_taken;		// header / terminator LCs taken with a failed check (listen.accept_bad_crc)
 	uint32_t rx_ts_dropped;		// bursts of another slot than our call's / the channel's
 	uint32_t rx_term_dropped;	// late-entry starts refused: the call a terminator just ended (its late reports)
 	uint32_t rx_private_calls;	// rx_calls that were private (FLCO 3), to us or not

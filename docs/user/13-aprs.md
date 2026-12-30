@@ -32,7 +32,8 @@ frequency, your position and its source, and when the next beacon goes out. If t
 |---|---|
 | Send position now | One position at once |
 | Automatic beacons | On: positions go out by themselves (see Triggers) |
-| Frequency | Your region: N America 144.390, Europe 144.800, Australia 145.175, New Zealand 144.575, Japan 144.660, China 144.640, Brazil 145.570 MHz, or Custom (`tools/rfoundry_debug.py aprs set region custom`, then `aprs set freq_hz 144390000`) |
+| Frequency | Your region: N America 144.390, Europe 144.800, Australia 145.175, New Zealand 144.575, Japan 144.660, China 144.640, Brazil 145.570 MHz, or Custom (`tools/rfoundry_debug.py aprs set region custom`, then `aprs set freq_hz 144390000`). Hold **OK** to type a frequency of your own: the digits in MHz (145825 for 145.825), **OK** sets it, **Back** takes a digit back. Needs a firmware with this feature |
+| Mute APRS sound | On: the speaker stays silent on the APRS frequency, and the packets are still read and listed. The Monitor key plays it. Needs a firmware with this feature |
 | Power | As channel: APRS transmits at the radio's current power level. Or pick a level of its own, for example a low one for a nearby digipeater. Dimmed on radios that can't send APRS over the air |
 | Path | How far digipeaters pass your packets on: None, WIDE1-1, WIDE1-1,WIDE2-1 (the default), WIDE2-1 or WIDE2-2. See Path below. Dimmed on radios that can't send APRS over the air |
 | Interval | How often: Off, 1, 2, 5, 10 or 30 minutes |
@@ -193,8 +194,8 @@ The first time you open a new map, the radio checks it for a moment ("Checking m
 | Back | Leave (and, in Tracking, go back to your channel) |
 
 Your own position (from the GPS) is the red dot with a cross; "No GPS fix" means the map can't center on you.
-When stations are close together, some calls are left out so the rest stay readable. Distances are in miles in
-the North America region, otherwise in km.
+When stations are close together, some calls are left out so the rest stay readable. Distances follow
+**Settings > Display > Units**. On a radio without that setting they are in miles in the North America region, otherwise in km.
 
 ## With a computer (KISS and iGate)
 

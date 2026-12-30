@@ -29,12 +29,15 @@ static uint8_t mem[4096];
 
 static void polls(unsigned n) { while (n--) callrec_poll(false); }
 
+static uint32_t hi2 = HI2;	// less with a firmware that keeps something else at the end
+static uint8_t share_set;		// the setting, as after a restart
 static void boot(void)
 {
 	sim_flash_power_on();
 	callrec_begin(mem, sizeof mem);
+	callrec_share(share_set);
 	CHECK(storage_init());
-	callrec_area(LO1, HI1, LO2, HI2);
+	callrec_area(LO1, HI1, LO2, hi2);
 	polls(12);
 }
 
@@ -59,7 +62,7 @@ static void put_call(uint32_t k, uint16_t frames, uint8_t codec, uint8_t prio, b
 	uint8_t f[11];
 	callrec_start(codec);
 	for (uint16_t i = 0; i < frames; i++) {
-		frame(f, k, i, codec);
+		frame(f, k, i, codec & 0x7Fu);
 		CHECK(callrec_frame(i % 50 == 49 ? NULL : f));
 		if (i % 5 == 4)
 			callrec_poll(false);
@@ -185,6 +188,39 @@ static void test_round(void)
 	CHECK(sim_flash_erases(HI1) == 0 && sim_flash_erases(LO2 - 4096) == 0);	// between the ranges: not ours
 	CHECK(find(10, &r, &i) && callrec_delete(&r) && !find(10, &r, &i));
 	CHECK(sim_flash_violations() == 0);
+}
+
+// Another firmware whose area ends sooner (CONFIG_TRACE_LOG), what it keeps there, and back: the calls in the rest stay, whole and
+// in order, wherever the recording was, and the ones after it go in
+static void test_smaller(void)
+{
+	uint32_t nw, old, kept = 0;
+	for (uint32_t last = 5; last <= 125; last += 6) {
+		format();
+		for (uint32_t k = 1; k <= last; k++)
+			put_call(k, (uint16_t)(20 + k * 37 % 400), k % 3 ? CALLREC_IMBE : CALLREC_AMBE, 0, true);
+		unsigned n = list_all(&nw, &old);
+		hi2 = HI2 - 0x8000u;
+		boot();
+		unsigned m = list_all(&nw, &old);
+		CHECK(m <= n && m + 14u >= n);		// (8 sectors hold about ten of these)
+		kept += m == n || nw != last;
+		for (uint32_t x = hi2; x < HI2; x++)	// the log's entries, and erased between them
+			sim_flash_data[x] = x % 4096u < 2048u ? (uint8_t)rand() : 0xFFu;
+		for (uint32_t k = last + 1; k <= last + 3; k++)
+			put_call(k, 150, CALLREC_IMBE, 0, true);
+		CHECK(list_all(&nw, &old) >= 3 && nw == last + 3);
+		boot();
+		CHECK(list_all(&nw, &old) >= 3 && nw == last + 3);
+		hi2 = HI2;
+		boot();
+		CHECK(list_all(&nw, &old) >= 3 && nw == last + 3);
+		for (uint32_t k = last + 4; k <= last + 60; k++)	// ... right through what the log left
+			put_call(k, (uint16_t)(20 + k * 37 % 400), CALLREC_IMBE, 0, true);
+		CHECK(list_all(&nw, &old) > 40 && nw == last + 60);
+		CHECK(sim_flash_violations() == 0);
+	}
+	CHECK(kept > 3);
 }
 
 static void test_locks(void)
@@ -330,6 +366,174 @@ static void test_queue(void)
 	CHECK(!callrec_prev(&r, &i));
 }
 
+#if CONFIG_FM_RECORD
+// An area again with another share, as after the setting changed
+static void set_share(uint8_t percent)
+{
+	share_set = percent;
+	callrec_share(percent);
+	callrec_area(LO1, HI1, LO2, HI2);
+	polls(12);
+}
+
+static unsigned count(uint32_t from, uint32_t to)
+{
+	callrec_ref_t r = { 0 };
+	callrec_info_t i;
+	unsigned n = 0;
+	while (callrec_prev(&r, &i)) {
+		CHECK(same(&r, &i));
+		n += i.dst >= from && i.dst <= to;
+	}
+	return n;
+}
+
+// Analog calls' own space (docs/spec/call-recording.md 4): neither kind makes room for the other
+static void test_share(void)
+{
+	uint32_t nw, old;
+	callrec_ref_t r;
+	callrec_info_t i;
+	callrec_stats_t st;
+	const uint8_t fm = CALLREC_IMBE | CALLREC_ANALOG;
+	format();
+	put_call(1, 372, fm, 0, true);			// no space: none kept
+	put_call(2, 372, CALLREC_IMBE, 0, true);
+	CHECK(list_all(&nw, &old) == 1 && nw == 2);
+	callrec_stats(&st);
+	CHECK(st.analog == 0 && st.sectors == NSEC && st.ready);
+	format();
+	set_share(50);
+	callrec_stats(&st);
+	CHECK(st.analog == 24 && st.sectors == NSEC && st.ready);
+	for (uint32_t k = 1; k <= 10; k++)
+		put_call(k, 372, CALLREC_IMBE, 0, true);
+	for (uint32_t k = 11; k <= 200; k++)		// many rounds of FM
+		put_call(k, 372, fm, 0, true);
+	CHECK(count(1, 10) == 10 && count(11, 200) >= 12 && find(200, &r, &i) && !find(11, &r, &i));
+	for (uint32_t k = 201; k <= 400; k++)		// ... and of P25, DMR
+		put_call(k, 372, k % 2 ? CALLREC_AMBE : CALLREC_IMBE, 0, true);
+	CHECK(count(11, 200) >= 12 && find(200, &r, &i) && find(400, &r, &i) && !find(10, &r, &i));
+	// In turns: listed newest first whatever the ring, after a power-off too, and on from any of them
+	for (uint32_t k = 401; k <= 420; k++)
+		put_call(k, 100, k % 3 ? CALLREC_IMBE : fm, 0, true);
+	for (int pass = 0; pass < 2; pass++) {
+		CHECK(list_all(&nw, &old) >= 40 && nw == 420);
+		CHECK(find(411, &r, &i) && callrec_prev(&r, &i) && i.dst == 410 && callrec_prev(&r, &i) && i.dst == 409);
+		CHECK(find(405, &r, &i));
+		callrec_ref_t again = r;
+		CHECK(find(418, &r, &i) && callrec_prev(&r, &i) && i.dst == 417);
+		CHECK(callrec_prev(&again, &i) && i.dst == 404);
+		if (pass == 0) {
+			sim_flash_power_on();
+			callrec_begin(mem, sizeof mem);
+			callrec_share(50);
+			callrec_area(LO1, HI1, LO2, HI2);
+			polls(12);
+		}
+	}
+	put_call(421, 50, fm, 0, true);			// the numbers go on
+	CHECK(list_all(&nw, &old) && nw == 421);
+	// Locked and deleted in either
+	CHECK(find(421, &r, &i) && callrec_lock(&r, true) && find(420, &r, &i) && callrec_lock(&r, true));
+	CHECK(find(419, &r, &i) && callrec_delete(&r) && !find(419, &r, &i) && find(418, &r, &i));
+	polls(8);
+	for (uint32_t k = 422; k <= 800; k++)
+		put_call(k, 372, k % 2 ? CALLREC_IMBE : fm, 0, true);
+	CHECK(find(421, &r, &i) && (i.flags & CALLREC_F_LOCKED) && find(420, &r, &i) && (i.flags & CALLREC_F_LOCKED));
+	callrec_stats(&st);
+	CHECK(st.locked >= 2);
+	CHECK(find(421, &r, &i) && callrec_lock(&r, false));
+	polls(8);
+	callrec_stats(&st);
+	CHECK(st.locked >= 1 && find(420, &r, &i) && (i.flags & CALLREC_F_LOCKED));	// the other ring's stays
+	// Another share: what is in the part that stays is kept, by either
+	unsigned was = count(1, 9999);
+	set_share(40);
+	unsigned now = count(1, 9999);
+	CHECK(now >= was / 2 && now < was);
+	put_call(801, 372, fm, 0, true);
+	put_call(802, 372, CALLREC_IMBE, 0, true);
+	CHECK(list_all(&nw, &old) > 2 && nw == 802 && find(801, &r, &i));
+	// All of it, and none
+	set_share(100);
+	put_call(803, 372, CALLREC_IMBE, 0, true);
+	put_call(804, 372, fm, 0, true);
+	CHECK(!find(803, &r, &i) && find(804, &r, &i));
+	callrec_stats(&st);
+	CHECK(st.analog == NSEC && st.sectors == NSEC && st.ready);
+	set_share(0);
+	put_call(805, 372, fm, 0, true);
+	put_call(806, 372, CALLREC_IMBE, 0, true);
+	CHECK(!find(805, &r, &i) && find(806, &r, &i) && !find(804, &r, &i));
+	for (unsigned p = 0; p <= 100; p++) {		// every share: both or one of them, and no sector twice or left out
+		format();
+		set_share((uint8_t)p);
+		callrec_stats(&st);
+		CHECK(st.ready && st.sectors == NSEC && (st.analog != 0) == (p != 0) && (st.analog == NSEC) == (p == 100));
+		put_call(1, 372, CALLREC_IMBE, 0, true);
+		put_call(2, 372, fm, 0, true);
+		CHECK(find(1, &r, &i) == (p < 100) && find(2, &r, &i) == (p > 0));
+	}
+}
+
+static void test_share_cut(void)
+{
+	uint32_t nw, old;
+	const uint8_t fm = CALLREC_IMBE | CALLREC_ANALOG;
+	format();
+	set_share(40);
+	for (uint32_t k = 1; k <= 120; k++)
+		put_call(k, 372, k % 2 ? CALLREC_IMBE : fm, 0, true);
+	uint8_t *was = malloc(FLASH);
+	memcpy(was, sim_flash_data, FLASH);
+	unsigned steps = 0;
+	for (uint32_t at = 1; ; at += at < 600 ? 11 : 173) {
+		memcpy(sim_flash_data, was, FLASH);
+		boot();
+		unsigned before = list_all(&nw, &old);
+		sim_flash_cut_after(at);
+		put_call(121, 372, CALLREC_IMBE, 0, true);
+		put_call(122, 372, fm, 0, true);
+		put_call(123, 372, CALLREC_IMBE, 0, true);
+		bool cut = sim_flash_is_cut();
+		boot();
+		unsigned n = list_all(&nw, &old);
+		CHECK(n + 6 >= before && nw >= 120 && nw <= 123);
+		put_call(124, 372, fm, 0, true);
+		put_call(125, 372, CALLREC_IMBE, 0, true);
+		CHECK(list_all(&nw, &old) + 8 >= before && nw == 125);
+		steps++;
+		if (!cut)
+			break;
+	}
+	printf("callrecTest: %u power cuts with two kinds\n", steps);
+	CHECK(steps > 80 && sim_flash_violations() == 0);
+	free(was);
+	set_share(0);
+}
+
+// What a list costs: a store as full as it gets, from the newest to the oldest
+static void test_share_reads(void)
+{
+	callrec_ref_t r = { 0 };
+	callrec_info_t i;
+	const uint8_t fm = CALLREC_IMBE | CALLREC_ANALOG;
+	unsigned n = 0;
+	format();
+	set_share(50);
+	for (uint32_t k = 1; k <= 900; k++)
+		put_call(k, 40, k % 2 ? CALLREC_IMBE : fm, 0, true);
+	uint32_t n0 = sim_flash_reads();
+	while (callrec_prev(&r, &i))
+		n++;
+	uint32_t per = (sim_flash_reads() - n0) / n;
+	printf("callrecTest: %u calls of two kinds, %u flash reads each\n", n, (unsigned)per);
+	CHECK(n > 150 && per < 60);
+	set_share(0);
+}
+#endif
+
 static void test_reads(void)
 {
 	callrec_ref_t r = { 0 };
@@ -352,12 +556,18 @@ int main(void)
 {
 	test_basic();
 	test_round();
+	test_smaller();
 	test_locks();
 	test_priority();
 	test_cut();
 	test_worn();
 	test_queue();
 	test_reads();
+#if CONFIG_FM_RECORD
+	test_share();
+	test_share_cut();
+	test_share_reads();
+#endif
 	printf("callrecTest: %s\n", failures ? "FAILED" : "all passed");
 	return failures != 0;
 }

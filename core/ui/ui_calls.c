@@ -9,6 +9,8 @@
 #include "ui_app.h"
 #include "fmt.h"
 #include "i18n.h"
+#include "ui_weather.h"
+#include "weather/weather.h"
 
 // --- Rows: what the ones on the screen hold, names looked up once ---
 #define ROWS	12u
@@ -17,7 +19,13 @@ typedef struct {
 	callrec_info_t i;
 	char dst[CODEPLUG_NAME_LEN + 1], src[CODEPLUG_NAME_LEN + 1];	// "" not a contact
 } row_t;
+#if CONFIG_ALERTS
+static union { row_t r[ROWS]; alert_t a; } alert_mem;
+#define rows	alert_mem.r
+static bool alert_held;			// alert_mem holds an alert
+#else
 static row_t rows[ROWS];
+#endif
 static uint32_t rows_serial;		// the codeplug the names are of
 static bool rows_hist;			// of the call log, else of the recordings
 static callrec_ref_t refs[ROWS];
@@ -32,6 +40,14 @@ static uint32_t hist_top, hist_n;	// the call log as it was when it was opened
 static uint8_t done_seen;		// ui_svc_rec_done
 static uint8_t op_now;
 static bool sure;			// Delete was pressed once
+static uint32_t sure_ms;		// ... then: SURE_MS later it asks again
+#define SURE_MS		5000u
+static bool still_sure(bool *s)
+{
+	if (*s && ui_st.now_ms - sure_ms > SURE_MS)
+		*s = false;
+	return *s;
+}
 static callrec_ref_t cur;		// the recording the screen below is about
 static callrec_info_t cur_i;
 
@@ -39,11 +55,23 @@ static void rows_drop(void)
 {
 	for (uint8_t k = 0; k < ROWS; k++)
 		rows[k].row = 0;
+#if CONFIG_ALERTS
+	alert_held = false;
+#endif
 }
 
+// An FM or AM call has no IDs: the channel's name, if the channel there still has that frequency
 static void names(row_t *r)
 {
 	r->dst[0] = r->src[0] = '\0';
+#if CONFIG_FM_RECORD
+	if (r->i.flags & CALLREC_F_ANALOG) {
+		static channel_t at;		// not on the UI task's stack
+		if (codeplug_channel(r->i.channel, &at) && at.rx_hz == r->i.src)
+			str_copy(r->dst, sizeof r->dst, at.name);
+		return;
+	}
+#endif
 	if (r->i.dst != 0)
 		(void)ui_contact_name(r->i.dst, !(r->i.flags & CALLREC_F_UNIT), r->dst);
 	if (r->i.src != 0)
@@ -53,6 +81,10 @@ static void names(row_t *r)
 static row_t *row_at(uint32_t i, bool hist)
 {
 	if (rows_hist != hist || rows_serial != codeplug_serial()) {
+#if CONFIG_ALERTS
+	if (alert_held)		// an alert was read into their memory
+		rows_drop();
+#endif
 		rows_drop();
 		rows_hist = hist;
 		rows_serial = codeplug_serial();
@@ -130,6 +162,8 @@ static void sb_name(sbuf_t *b, const row_t *r)
 		sb_str(b, TR(CALL_LOG_EMERG, "EMERG "));
 	if (r->dst[0]) {
 		sb_str(b, r->dst);
+	} else if (r->i.flags & CALLREC_F_ANALOG) {
+		sb_freq(b, r->i.src);
 	} else {
 		sb_str(b, r->i.flags & CALLREC_F_UNIT ? "ID " : "TG ");
 		sb_u32(b, r->i.dst, 1);
@@ -191,7 +225,9 @@ static void sb_when(sbuf_t *b, const callrec_info_t *i, const callrec_info_t *ne
 
 static void sb_from(sbuf_t *b, const row_t *r)
 {
-	if (r->src[0])
+	if (r->i.flags & CALLREC_F_ANALOG)
+		sb_freq(b, r->i.src);
+	else if (r->src[0])
 		sb_str(b, r->src);
 	else if (r->i.src != 0)
 		sb_u32(b, r->i.src, 1);
@@ -292,23 +328,26 @@ const ui_scr_def_t ui_recordings_screen = {
 
 enum { R_PLAY, R_LOCK, R_DELETE, R_TO, R_FROM, R_WHEN, R_LENGTH, R_SITE, R_COUNT };
 
-static uint16_t one_count(void) { return R_COUNT; }
+static row_t one;			// not on the UI task's stack; its names looked up once
+static uint32_t one_of;			// the call it is about, 0 none
+
+static uint16_t one_count(void) { return cur_i.flags & CALLREC_F_ANALOG ? R_SITE : R_COUNT; }	// no site there
 
 static void one_item(uint16_t i, ui_item_t *it)
 {
 	static const tr_id_t labels[] = { TRN(CALLS_ROW_PLAY, "Play"), TRN(CALLS_ROW_LOCK, "Lock"), TRN(CALLS_ROW_DELETE, "Delete"),
-		TRN(CALLS_ROW_TO, "Talk group"), TRN(CALLS_ROW_FROM, "From"), TRN(CALLS_ROW_WHEN, "When"),
+		TRN(CALLS_ROW_TO, TEXT_ALT_OPEN "Talk group" TEXT_ALT_NEXT "TG" TEXT_ALT_CLOSE), TRN(CALLS_ROW_FROM, "From"), TRN(CALLS_ROW_WHEN, "When"),
 		TRN(CALLS_ROW_LENGTH, "Length"), TRN(CALLS_ROW_SITE, "Site") };
-	static row_t r;			// not on the UI task's stack; its names looked up once
-	static uint32_t of;
 	radio_rec_view_t v;
-	if (of != cur.call) {
-		of = cur.call;
-		r.i = cur_i;
-		names(&r);
+	if (one_of != cur.call) {
+		one_of = cur.call;
+		one.i = cur_i;
+		names(&one);
 	}
-	r.i = cur_i;
+	one.i = cur_i;
 	str_copy(it->label, sizeof it->label, tr(labels[i]));
+	if ((cur_i.flags & CALLREC_F_ANALOG) && (i == R_TO || i == R_FROM))
+		str_copy(it->label, sizeof it->label, i == R_TO ? TR(ALERTS_ROW_CHANNEL, "Channel") : TR(APRS_LABEL_FREQUENCY, "Frequency"));
 	sbuf_t b;
 	sb_init(&b, it->value, sizeof it->value);
 	switch (i) {
@@ -323,23 +362,25 @@ static void one_item(uint16_t i, ui_item_t *it)
 		sb_str(&b, cur_i.flags & CALLREC_F_LOCKED ? TR(VALUE_ON, "On") : TR(VALUE_OFF, "Off"));
 		break;
 	case R_DELETE:
-		if (sure) {
+		if (still_sure(&sure)) {
 			str_copy(it->label, sizeof it->label, TR(CALLS_VALUE_SURE, "OK again: delete"));
 			it->flags |= UI_ITEM_WARN;
 		}
 		break;
 	case R_TO:
-		sb_name(&b, &r);
+		sb_name(&b, &one);
 		break;
 	case R_FROM:
-		sb_from(&b, &r);
+		sb_from(&b, &one);
 		break;
 	case R_WHEN:
 		sb_when(&b, &cur_i, NULL);
 		break;
 	case R_LENGTH:
 		sb_len(&b, cur_i.frames);
-		sb_str(&b, cur_i.codec == CALLREC_IMBE ? " P25" : " DMR");
+		// Half rate voice with a P25 site is Phase 2; without one it is DMR
+		sb_str(&b, cur_i.flags & CALLREC_F_AM ? " AM" : cur_i.flags & CALLREC_F_ANALOG ? " FM" : cur_i.codec == CALLREC_IMBE ? " P25 P1" :
+			   cur_i.rfss != 0xFF && cur_i.site != 0xFF ? " P25 P2" : " DMR");
 		if (cur_i.flags & CALLREC_F_GAP)
 			sb_str(&b, TR(CALLS_VALUE_GAP, " (parts missing)"));
 		break;
@@ -358,7 +399,7 @@ static void one_item(uint16_t i, ui_item_t *it)
 static void one_select(uint16_t i, bool hold)
 {
 	(void)hold;
-	bool was_sure = sure;
+	bool was_sure = still_sure(&sure);
 	sure = false;
 	if (i == R_PLAY) {
 		play_or_stop(&cur, &cur_i);
@@ -370,6 +411,7 @@ static void one_select(uint16_t i, bool hold)
 			ui_toast(TR(CALLS_TOAST_BUSY, "Busy: try again"));
 	} else if (i == R_DELETE) {
 		sure = true;
+		sure_ms = ui_st.now_ms;
 	}
 	ui_dirty();
 }
@@ -483,6 +525,277 @@ const ui_scr_def_t ui_call_history_screen = {
 	.count = hist_count, .item = hist_item, .select = hist_select, .context = hist_context, .target = hist_tg,
 	.enter = list_again,
 };
+
+#if CONFIG_ALERTS
+// ======================= The alerts (docs/spec/alerts.md) =======================
+
+static uint32_t alert_top, alert_n;	// the list as it was when it was opened
+static uint32_t alert_no;		// its number, 0 none
+static bool alert_sure;			// # was pressed once
+static uint32_t find_n;			// its recording: how many were looked at, FIND_* when that is over
+// The alert read last is where the lists' first row is: never both at once. Its recording has its own place: an alert can
+// open over the recording screen, which goes on with its own
+#define alert_at	(alert_mem.a)
+static callrec_ref_t find_at;
+static callrec_info_t find_i;
+#define FIND_STEP	8u		// recordings looked at in one draw: each one is some flash reads
+#define FIND_MAX	400u
+#define FIND_NONE	0xFFFFFFFEu
+#define FIND_DONE	0xFFFFFFFFu
+
+static void alerts_again(void)
+{
+	rows_drop();
+	alert_top = ui_svc_alert_last(&alert_n);
+	alert_no = 0;
+	alert_sure = false;
+}
+
+static bool alert_load(uint32_t n)
+{
+	if (n == 0)
+		return false;
+	if (alert_no != n || !alert_held) {
+		alert_no = n;
+		alert_held = true;
+		if (!ui_svc_alert_get(n, &alert_at))
+			memset(&alert_at, 0, sizeof alert_at);	// cut by a power-off, or gone since
+	}
+	return alert_at.kind != 0;
+}
+
+static uint16_t alerts_count(void)
+{
+	uint32_t c, top = ui_svc_alert_last(&c);
+	if (top != alert_top && ui_frame()->focus == 0)
+		alerts_again();
+	return (uint16_t)alert_n;
+}
+
+// When it was, as the calls' times are shown; without the date on the day of the newest
+static void sb_alert_when(sbuf_t *b, const alert_t *a, bool date)
+{
+	static uint32_t day;		// of the newest one
+	callrec_info_t i = { .time = a->time, .tz = a->tz };
+	uint32_t t;
+	if (!local(&i, &t))
+		return;
+	if (alert_no == alert_top)
+		day = t / 86400u;
+	if (date || t / 86400u != day) {
+		sb_date(b, t);
+		sb_chr(b, ' ');
+	}
+	sb_time(b, t);
+}
+
+static void sb_id_name(sbuf_t *b, uint32_t id, bool group)
+{
+	char name[CODEPLUG_NAME_LEN + 1];
+	if (id == 0)
+		return;
+	name[0] = '\0';
+	(void)ui_contact_name(id, group, name);
+	if (name[0]) {
+		sb_str(b, name);
+	} else {
+		sb_str(b, group ? "TG " : "ID ");
+		sb_u32(b, id, 1);
+	}
+}
+
+static void sb_alert_name(sbuf_t *b, const alert_t *a)
+{
+	if (a->kind == ALERT_EMERGENCY) {
+		sb_str(b, TR(CALL_LOG_EMERG, "EMERG "));
+		sb_id_name(b, a->dst != 0 ? a->dst : a->src, a->dst != 0 && (a->flags & ALERT_F_GROUP));
+#if CONFIG_WEATHER
+	} else if (a->kind == ALERT_WEATHER) {
+		sb_str(b, ui_weather_event(a->text));
+#endif
+	} else {
+		sb_str(b, a->text[0] ? a->text : TR(ALERTS_NAME_OTHER, "Alert"));
+	}
+}
+
+static void alerts_item(uint16_t i, ui_item_t *it)
+{
+	if (i >= alert_n || !alert_load(alert_top - i))
+		return;
+	sbuf_t b;
+	sb_init(&b, it->label, sizeof it->label);
+	sb_alert_name(&b, &alert_at);
+	sb_init(&b, it->value, sizeof it->value);
+	if (alert_at.flags & ALERT_F_UNHEARD) {
+		sb_str(&b, TEXT_ALT_OPEN);
+		sb_str(&b, TR(ALERTS_VALUE_UNHEARD, "Not heard "));
+		sb_alert_when(&b, &alert_at, false);
+		sb_str(&b, TEXT_ALT_NEXT);	// the time alone where both don't fit
+		sb_alert_when(&b, &alert_at, false);
+		sb_str(&b, TEXT_ALT_CLOSE);
+	} else {
+		sb_alert_when(&b, &alert_at, false);
+		if (alert_at.kind == ALERT_EMERGENCY)
+			it->flags |= UI_ITEM_WARN;
+	}
+}
+
+static void alert_find_new(void)
+{
+	memset(&find_at, 0, sizeof find_at);
+	find_n = alert_at.time == 0 || (alert_at.flags & ALERT_F_UNHEARD) ? FIND_NONE : 0;
+}
+
+static void alerts_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	alert_sure = false;
+	if (i >= alert_n || !alert_load(alert_top - i))
+		return;
+	alert_find_new();
+	ui_push(SCR_ALERT, 0);
+}
+
+static void alerts_context(uint16_t i)
+{
+	(void)i;
+	if (still_sure(&alert_sure)) {
+		ui_svc_alert_clear();
+		alerts_again();
+		ui_toast(TR(ALERTS_TOAST_CLEARED, "Alerts cleared"));
+	} else {
+		alert_sure = true;
+		sure_ms = ui_st.now_ms;
+		ui_toast(TR(ALERTS_TOAST_SURE, "# again: clear all alerts"));
+	}
+	ui_dirty();
+}
+
+const ui_scr_def_t ui_alerts_screen = {
+	.name = "alerts", .flags = SF_LIST | SF_FIELD, .prefix = TRN(ALERTS_TITLE_LIST, "Alerts"),
+	.hint = TRN(ALERTS_HINT_LIST, "OK open  # clear  Back"),
+	.empty = TRN(ALERTS_EMPTY, "No alerts yet"),
+	.count = alerts_count, .item = alerts_item, .select = alerts_select, .context = alerts_context, .enter = alerts_again,
+};
+
+// The recording of the call the alert came with: on its channel, on the air then. A few at a time, from the newest back
+static void alert_find(void)
+{
+	callrec_info_t *i = &find_i;
+	for (uint32_t k = 0; k < FIND_STEP && find_n < FIND_MAX; k++, find_n++) {
+		if (!ui_svc_rec_prev(&find_at, i) || (i->time != 0 && i->time + 900u < alert_at.time)) {
+			find_n = FIND_NONE;
+			return;
+		}
+		if (i->time != 0 && i->channel == alert_at.channel && i->time <= alert_at.time + 10u &&
+		    i->time + i->frames / 50u + 10u >= alert_at.time && (alert_at.dst == 0 || i->dst == alert_at.dst)) {
+			find_n = FIND_DONE;
+			return;
+		}
+	}
+	if (find_n >= FIND_MAX)
+		find_n = FIND_NONE;
+	ui_dirty();
+}
+
+enum { L_PLAY, L_WHAT, L_FROM, L_CHANNEL, L_WHEN, L_LASTS, L_COUNT };
+static uint16_t alert_count(void)
+{
+	if (!alert_held) {	// a list of calls was opened over it: read again, and its recording looked for again
+		(void)alert_load(alert_no);
+		alert_find_new();
+	}
+	if (find_n < FIND_MAX)
+		alert_find();
+	return alert_at.minutes != 0 ? L_COUNT : L_LASTS;
+}
+
+static void alert_item(uint16_t i, ui_item_t *it)
+{
+	static const tr_id_t labels[] = { TRN(CALLS_ROW_PLAY, "Play"), TRN(ALERTS_ROW_WHAT, "What"), TRN(CALLS_ROW_FROM, "From"),
+		TRN(ALERTS_ROW_CHANNEL, "Channel"), TRN(CALLS_ROW_WHEN, "When"), TRN(ALERTS_ROW_LASTS, "Lasts") };
+	radio_rec_view_t v;
+	sbuf_t b;
+	str_copy(it->label, sizeof it->label, tr(labels[i]));
+	sb_init(&b, it->value, sizeof it->value);
+	switch (i) {
+	case L_PLAY:
+		if (find_n == FIND_DONE && playing(&find_at, &v)) {
+			str_copy(it->label, sizeof it->label, TR(CALLS_ROW_STOP, "Stop"));
+			sb_len(&b, v.at);
+			it->flags |= UI_ITEM_TEMP;
+		} else if (find_n == FIND_DONE) {
+			sb_len(&b, find_i.frames);
+		} else {
+			sb_str(&b, alert_at.flags & ALERT_F_UNHEARD ? TR(ALERTS_VALUE_NOT_HEARD, "Not heard") :
+				   find_n == FIND_NONE ? TR(ALERTS_VALUE_NO_RECORDING, "No recording") : "...");
+			it->flags |= UI_ITEM_INFO;
+		}
+		return;
+	case L_WHAT:
+		sb_alert_name(&b, &alert_at);
+		break;
+	case L_FROM:
+#if CONFIG_WEATHER
+		if (alert_at.kind == ALERT_WEATHER) {
+			char place[WEATHER_NAME_LEN + 1];
+			if (alert_at.text[0]) {
+				str_copy(it->label, sizeof it->label, TR(ALERTS_ROW_PLACE, "Place"));
+				weather_place_name(alert_at.place, place);
+				sb_str(&b, place);
+			}
+			break;
+		}
+#endif
+		// A page's talk group, and who sent it
+		if (alert_at.kind != ALERT_EMERGENCY && alert_at.dst != 0) {
+			sb_id_name(&b, alert_at.dst, (alert_at.flags & ALERT_F_GROUP) != 0);
+			if (alert_at.src != 0)
+				sb_str(&b, ", ");
+		}
+		sb_id_name(&b, alert_at.src, false);
+		break;
+	case L_CHANNEL: {
+		channel_t c;
+		if (alert_at.channel != 0 && codeplug_channel(alert_at.channel, &c))
+			sb_str(&b, c.name);
+		else if (alert_at.channel != 0)
+			sb_u32(&b, alert_at.channel, 1);
+		break;
+	}
+	case L_LASTS:
+		if (alert_at.minutes >= 60u) {
+			sb_u32(&b, alert_at.minutes / 60u, 1);
+			sb_str(&b, " h");
+		}
+		if (alert_at.minutes % 60u != 0) {
+			if (alert_at.minutes >= 60u)
+				sb_chr(&b, ' ');
+			sb_u32(&b, alert_at.minutes % 60u, 1);
+			sb_str(&b, " min");
+		}
+		break;
+	default:
+		sb_alert_when(&b, &alert_at, true);
+		break;
+	}
+	it->flags |= UI_ITEM_INFO;
+}
+
+static void alert_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	if (i == L_PLAY && find_n == FIND_DONE)
+		play_or_stop(&find_at, &find_i);
+	ui_dirty();
+}
+
+const ui_scr_def_t ui_alert_screen = {
+	.name = "alert", .flags = SF_LIST | SF_FIELD, .prefix = TRN(ALERTS_TITLE_ONE, "Alert"),
+	.hint = TRN(CALLS_HINT_RECORDING, "OK select  Back"),
+	.count = alert_count, .item = alert_item, .select = alert_select,
+};
+#endif
 
 // The caller # acts on: the P25 one talking, else the newest in the log. Home asks at every tick for its hint, so names
 // and the log are read only when the caller, the log or the contacts changed
@@ -627,14 +940,16 @@ void ui_calls_poll(void)
 	if (v.state != state || v.at / 50u != sec) {
 		if (v.state == RADIO_REC_PLAYING && state != RADIO_REC_PLAYING && from_key) {
 			// What the key plays, wherever the user is
-			char name[CODEPLUG_NAME_LEN + 1];
 			static char text[40];	// a toast keeps the address
 			sbuf_t b;
 			from_key = false;
 			sb_init(&b, text, sizeof text);
 			sb_str(&b, TR(CALLS_TOAST_REPLAY, "Replay: "));
-			if (ui_contact_name(v.info.dst, !(v.info.flags & CALLREC_F_UNIT), name) && name[0])
-				sb_str(&b, name);
+			one_of = 0;
+			one.i = v.info;
+			names(&one);
+			if (one.dst[0] || (one.i.flags & CALLREC_F_ANALOG))
+				sb_name(&b, &one);
 			else
 				sb_u32(&b, v.info.dst, 1);
 			ui_toast(text);
@@ -643,6 +958,10 @@ void ui_calls_poll(void)
 		sec = (uint16_t)(v.at / 50u);
 		if (ui_frame()->scr == SCR_RECORDINGS || ui_frame()->scr == SCR_RECORDING)
 			ui_dirty();
+#if CONFIG_ALERTS
+		if (ui_frame()->scr == SCR_ALERT)
+			ui_dirty();
+#endif
 	}
 	uint8_t d = ui_svc_rec_done(&ok);
 	if (d == done_seen)

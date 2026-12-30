@@ -36,6 +36,10 @@ Some settings are on the menu before the feature behind them exists, or don't ap
 | Setting | Values | Default | What it does | Status |
 |---|---|---|---|---|
 | Key tones | On, Off | On | A short beep on each key press | Works |
+| Key sound | Click, Soft beep, Beep | Soft beep | What a key press sounds like (a build with `CONFIG_KEY_SOUND`) | Untested |
+| Key pitch | Low, Medium, High | Medium | How high that sound is | Untested |
+| Key volume | 0 to 10 | 5 | How loud it is, apart from Tone volume | Untested |
+| Keys in calls | On, Off | On | Off: key presses are silent while a call or a recording is heard | Untested |
 | Volume | 0 to 16 | 8 | The speaker volume, on radios without a volume knob only (the row is not shown on the others). 0 is mute. The **Volume** key opens a screen that changes it faster ([Radio reference](23-radios.md#key-roles)) | Works |
 | Digital RX level | 0, −6, −12, −18 dB | 0 dB | Lowers received digital voice before the speaker knob. The knob and the tone level work as usual | Works where offered |
 | Tone volume | 0 to 10 | 5 | The loudest the radio's beeps get. Beeps follow the speaker volume up to this level, so turning the volume down makes them quieter too | Works |
@@ -60,7 +64,7 @@ Some settings are on the menu before the feature behind them exists, or don't ap
 |---|---|---|---|---|
 | Brightness | 10 to 100 %, steps of 10 | 100 % | Backlight brightness. Also in quick settings, tile 9 | Works |
 | Backlight Dim/Off | 5s/20s, 10s/40s, 30s/2m, 1m/4m, 2m/8m, 10s/dim, 30s/dim, 1m/dim, 2m/dim, Never | 30s/2m | Without a key press, the backlight dims to a fifth after the first time and goes off after the second. The "dim" choices dim and never go off | Works |
-| Theme | Dark, Light, High contrast | Dark | The screen colors. Not on radios with a monochrome screen | Works |
+| Theme | Dark, Light, High contrast, Red on black | Dark | The screen colors. Red on black keeps your eyes used to the dark: every screen in shades of red, without a highlight color. Not on radios with a monochrome screen | Works |
 | Highlight color | Default, Red, Orange, Yellow, Teal, Light blue, Purple, Pink | Default | The color of the selected row or tile and of the channel number on Home. Not on radios with a monochrome screen | Works |
 | Filled status bar | On, Off | On | Fills the top status line with the highlight color (light gray with Default, white in the high-contrast theme) and draws its text black. Not on radios with a monochrome screen | Works |
 | Visual style | Pink, RadioFoundry, Centered Home | Pink | Available on supported large color screens. Centered Home uses the existing themes and emphasizes the channel and talk target | Works |
@@ -72,6 +76,7 @@ Some settings are on the menu before the feature behind them exists, or don't ap
 | Hide second watch pane | On, Off | Off | Home shows the selected channel and the DUAL or DW indicator. Both channels remain in the watch. | Dual watch builds |
 | Status LEDs | Default, Scan amber, Off | Default | Gives an amber blink while a zone or VFO scan is searching, or turns the indicators off. sm00Z: see Home screen > Status LED for the trunked, Priority 1 and emergency signals | Works |
 | Hint row | On, Off | On | The bottom line with key hints | Works |
+| Units | Metric, Imperial | Metric | How every distance, speed and altitude shows: kilometers, km/h and meters, or miles, mph and feet. Imperial gives distances in tenths of a mile (whole miles from 100), and in feet under about 0.05 mile. It covers the call log, Stations heard and APRS stations, the GPS screen, nearby channels and their search radius, the D-STAR position details, and the weather sonde (feet per second and Fahrenheit). Only the display changes: what the radio sends is the same in both. Only in firmware built with `CONFIG_UNITS`. | Works |
 | Talkgroup name first | On, Off | Off | Home's talk line reads "World TG 91" instead of "TG 91 World": on a small screen the name is what fits. A side key set to **TG name / number** switches it too. On radios with DMR | Works |
 | Language | English, Español, Italiano | English, or the Radio language picked in the web installer | The language of the menus and messages. A factory reset goes back to that default. The list shows every language RadioFoundry has; one that isn't in your firmware is dimmed. Pick it when you install with the web flasher to get it ([Installing](02-installing.md)). Names, callsigns and the standard radio abbreviations (TG, CC, VFO) stay as they are | Works |
 
@@ -107,7 +112,7 @@ Some settings are on the menu before the feature behind them exists, or don't ap
 | Setting | Values | Default | What it does | Status |
 |---|---|---|---|---|
 | GPS | On, Off | On | The GPS receiver, on radios that have one ([Radio reference](23-radios.md)). Off powers the module down and the radio has no fix (APRS and DMR use the computer's or the fixed position); the change takes effect at once. Without GPS the row is dimmed and says "No GPS on this radio" | Dimmed without GPS |
-| Position format | Degrees, Deg min sec, Grid, UTM | Degrees | Coordinate format on Tools > Position > Status. UTM shows WGS 84 zone, hemisphere, easting and northing in meters when included in the build | Dimmed without GPS |
+| Position format | Degrees, Deg min sec, Grid, UTM, MGRS | Degrees | Coordinate format on Tools > Position > Status. UTM shows WGS 84 zone, hemisphere, easting and northing in meters when included in the build. MGRS shows the grid square and the meters in it | Dimmed without GPS |
 | Send position | Off, 1 min, 5 min, 15 min | Off | Send your position at this interval | Dimmed without GPS |
 | Answer GPS requests | On, Off | On | Answer LRRP location requests (Find also finds it as "position"). With no position the answer is "no fix" | Works |
 | Position source | Auto, GPS, Computer, Fixed | Auto | Where your position comes from, for DMR calls, location requests and APRS. See Position below | Works |
@@ -194,6 +199,16 @@ When the keys lock by themselves and what still works while they are locked ([Ke
 | DMR ID and name | The radio model, then your DMR ID, the radio name and the two boot screen lines, as stored in the codeplug. On **DMR ID**, type a new ID with the digit keys (up to 16776415; the IDs above it are reserved for the network) and press **OK**: the radio writes it into the codeplug and uses it at once, and the Codeplug Editor or qdmr shows it on the next read. **Back** takes back the last digit, and with none left leaves the ID unchanged. On **Radio name**, **Boot 1** or **Boot 2**, **OK** opens text entry ([Text entry](07-channels-zones-vfo.md#text-entry)); **OK** there saves it, up to 16 characters |
 | About | The firmware version, its date and the radio model: the same page as **Settings > Advanced > About** (below) |
 
+### Alerts
+
+What an alert that comes in does to the screen. Only the rows your firmware has.
+
+| Setting | Values | Default | What it does |
+|---|---|---|---|
+| Pages, Emergencies, Weather, My pagers | Until closed, 15 s, 30 s, 1 min, 2 min, 5 min, 10 min, Off | Until closed | How long that kind of alert fills the screen. OK or Back closes it earlier. Off: it only sounds and is listed |
+| Page color, Emergency color, Weather color, Pager color | Default, Red, Orange, Yellow, Green, Teal, Blue, Purple, Pink, White, Black | Default | The color of that screen |
+| Repeat sound | Off, 30 s, 1 min, 5 min | Off | An alert still on the screen sounds again this often, until you close it |
+
 ### Advanced (last row)
 
 | Item | What it does |
@@ -220,7 +235,8 @@ undone." The focus starts on "No, keep settings". Focus "Yes, reset" and press *
 <img src="../ux/screens/160x120i5/factory_reset.png" width="200" alt="Factory reset confirmation">
 
 The reset puts every setting back to its default (brightness, radio settings, the privacy key, the channel
-position), erases RadioFoundry's own data area, and restarts the radio. The codeplug and the calibration stay.
+position), also the ones a computer can write into the codeplug (the settings and the button choices), erases RadioFoundry's
+own data area, and restarts the radio. The channels, zones and contacts of the codeplug and the calibration stay.
 
 ## Crash log
 
@@ -278,7 +294,11 @@ pause entry for 20 seconds. There is no default PIN.
 This is a local access lock. It does not encrypt the codeplug or protect memory from access outside the running
 firmware, such as the hardware bootloader. Keep your PIN somewhere you can recover it.
 
-The **CPS read PIN** is a separate, optional six-digit password. Set it under **Settings → My radio → Set CPS read PIN**, even if startup protection is off. The web editor asks for it on each **Read from radio**, over the programming cable. The read password authorizes only codeplug reads. For writing, backups or older software, use **Unlock programming** on the radio, then relock after use. **Remove CPS read PIN** requires the existing read PIN. Both PINs are off on a fresh radio.
+The **codeplug password** (builds with `CONFIG_CODEPLUG_LOCK`) is separate from the startup PIN: six digits that protect the
+codeplug from a computer. Set it under **Settings → My radio → Codeplug password**, then choose what it protects: **Read and
+write**, **Reading only** or **Writing only**. The web editor asks for it, once for each connection. The same row changes or
+removes it, after the current one. **Unlock programming** on the radio opens it for older software. A firmware update never needs
+it. Forgotten: **Settings → Advanced → Factory reset** removes it, and erases the codeplug, the recordings and the logs with it.
 
 After setting a startup PIN, use **Programming lock** in the same menu and confirm with the PIN.
 Reading, writing and backing up the codeplug through the running firmware then require a second local unlock.

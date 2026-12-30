@@ -47,7 +47,7 @@ WEAK bool ui_svc_aprs_station(uint8_t i, aprs_station_t *out) { (void)i; (void)o
 WEAK bool ui_svc_aprs_station_find(const char *call, aprs_station_t *out) { (void)call; (void)out; return false; }
 WEAK bool ui_svc_aprs_range(const aprs_station_t *s, uint32_t *m, uint16_t *deg) { (void)s; (void)m; (void)deg; return false; }
 
-enum { AP_SEND, AP_AUTO, AP_FREQ, AP_POWER, AP_PATH, AP_SSID, AP_INTERVAL, AP_SMART, AP_VIA, AP_KISS, AP_HEARD, AP_COUNT };
+enum { AP_SEND, AP_AUTO, AP_FREQ, AP_POWER, AP_PATH, AP_SSID, AP_INTERVAL, AP_SMART, AP_VIA, AP_KISS, AP_HEARD, AP_MUTE, AP_COUNT };
 
 // The rows this build shows, in order: the packet rows (SSID too) only with the AX.25 backend (CONFIG_APRS_AFSK),
 // "Send via" only when there is a choice (both backends built)
@@ -55,6 +55,9 @@ static const uint8_t rows[] = {
 #if RX_ONLY_MENUS	// sm00Z: what a radio that only listens can use; the rest is about sending
 #if CONFIG_APRS_AFSK
 	AP_HEARD, AP_FREQ,
+#endif
+#if CONFIG_APRS_OWN
+	AP_MUTE,
 #endif
 	AP_KISS,
 #else
@@ -65,6 +68,9 @@ static const uint8_t rows[] = {
 	AP_INTERVAL, AP_SMART,
 #if CONFIG_APRS_AFSK && CONFIG_APRS_DMR
 	AP_VIA,
+#endif
+#if CONFIG_APRS_OWN
+	AP_MUTE,
 #endif
 	AP_KISS,
 #if CONFIG_APRS_AFSK
@@ -117,10 +123,9 @@ static const char *why_text(uint8_t block)
 
 static const char *aprs_body(void)
 {
-	static char t[160];
 	sbuf_t b;
 	aprs_view_t v;
-	sb_init(&b, t, sizeof t);
+	const char *t = ui_page_text(&b);
 	if (!ui_svc_aprs_view(&v)) {
 		sb_str(&b, TR(WHY_APRS_NOT_IN_BUILD, "APRS: not in this build"));
 		return t;
@@ -162,6 +167,66 @@ static const char *aprs_body(void)
 
 static uint16_t aprs_count(void) { return N_ROWS; }
 
+#if CONFIG_APRS_OWN
+// sm00Z (the entry after RadioFoundry 7c79187f): a frequency of one's own, typed on the Frequency row after a long OK, in
+// digits of its own: quick settings type into the VFO's
+static bool freq_typing;
+static char freq_digits[UI_ENTRY_MAX + 1];
+static uint8_t freq_len;
+
+static bool aprs_key(const input_event_t *ev)
+{
+	if (!freq_typing)
+		return false;
+	bool press = ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG;
+	bool digit = ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9;
+	if (digit || ev->action == ACT_SELECT || ev->action == ACT_BACK) {
+		if (digit && press) {
+			(void)ui_freq_entry_digit(freq_digits, &freq_len, (char)('0' + (ev->action - ACT_DIGIT_0)));
+		} else if (ev->action == ACT_SELECT && ev->gesture == GESTURE_PRESS) {
+			aprs_cfg_t c;
+			uint32_t hz = freq_len != 0 ? ui_freq_entry_hz(freq_digits, freq_len) : 0;
+			if (freq_len != 0 && hz == 0)
+				return true;	// the toast says why; still typing
+			freq_typing = false;
+			if (hz != 0) {
+				ui_svc_aprs_cfg(&c);
+				c.freq_hz = hz;
+				c.region = APRS_REGION_CUSTOM;
+				ui_svc_aprs_set_cfg(&c);
+			}
+		} else if (ev->action == ACT_BACK && ev->gesture == GESTURE_PRESS) {
+			if (freq_len != 0)
+				freq_digits[--freq_len] = '\0';	// the last digit back
+			else
+				freq_typing = false;
+		}
+		ui_dirty();
+		return true;	// (a long Back too: it would leave the page half typed)
+	}
+	if (press || ev->gesture == GESTURE_REPEAT || ev->action == ACT_ENC_STEP) {
+		freq_typing = false;	// another key does its own job, the frequency as it was
+		ui_dirty();
+	}
+	return false;
+}
+
+static void aprs_enter(void)
+{
+	freq_typing = false;	// one left open by Home or a call
+}
+
+static const char *aprs_hint(void)
+{
+	const ui_frame_t *f = ui_frame();
+
+	if (freq_typing)
+		return TR(APRS_HINT_TYPING, "0-9 type  OK set  Back");
+	return f->focus < N_ROWS && rows[f->focus] == AP_FREQ ? TR(APRS_HINT_FREQ, "Hold OK: type  Back") :
+		TR(HINT_0_9_PICK_BACK, "0-9 pick  Back");
+}
+#endif
+
 static uint8_t interval_index(uint16_t s)
 {
 	for (uint8_t i = 0; i < N_INTERVALS; i++) {
@@ -179,7 +244,8 @@ static void aprs_item(uint16_t i, ui_item_t *it)
 		TRN(LABEL_POWER, "Power"), TRN(APRS_LABEL_PATH, "Path"), TRX(APRS_LABEL_SSID, "SSID"),
 		TRN(APRS_LABEL_INTERVAL, "Interval"),
 		TRN(APRS_LABEL_SMARTBEACONING, "SmartBeaconing"), TRN(APRS_LABEL_SEND_VIA, "Send via"),
-		TRN(APRS_LABEL_KISS_ON_USB, "KISS on USB"), TRN(APRS_ROW_STATIONS_HEARD, "Stations heard") };
+		TRN(APRS_LABEL_KISS_ON_USB, "KISS on USB"), TRN(APRS_ROW_STATIONS_HEARD, "Stations heard"),
+		TRN(APRS_LABEL_MUTE, "Mute APRS sound") };
 	aprs_view_t v;
 	aprs_cfg_t c;
 	bool built = ui_svc_aprs_view(&v);
@@ -208,6 +274,15 @@ static void aprs_item(uint16_t i, ui_item_t *it)
 	case AP_FREQ:
 		if (board.afsk == NULL && !CONFIG_APRS_RX) {
 			it->flags |= UI_ITEM_DIM;	// no APRS on RF here
+#if CONFIG_APRS_OWN
+		} else if (freq_typing) {	// typed so far: "145.57_"
+			for (uint8_t k = 0; k < freq_len; k++) {
+				if (k == UI_ENTRY_MHZ)
+					sb_chr(&b, '.');
+				sb_chr(&b, freq_digits[k]);
+			}
+			sb_chr(&b, '_');
+#endif
 		} else if (c.region == APRS_REGION_CUSTOM) {
 			sb_freq(&b, c.freq_hz);
 		} else {
@@ -239,6 +314,7 @@ static void aprs_item(uint16_t i, ui_item_t *it)
 	case AP_INTERVAL: sb_str(&b, tr(interval_names[interval_index(c.interval_s)])); break;
 	case AP_SMART: sb_str(&b, c.smart ? TR(VALUE_ON, "On") : TR(VALUE_OFF, "Off")); break;
 	case AP_VIA: sb_str(&b, tr(via_names[c.via < APRS_VIA_COUNT ? c.via : 0])); break;
+	case AP_MUTE: sb_str(&b, c.rx_mute ? TR(VALUE_ON, "On") : TR(VALUE_OFF, "Off")); break;
 	case AP_KISS: sb_str(&b, c.kiss ? TR(VALUE_ON, "On") : TR(VALUE_OFF, "Off")); break;
 	case AP_HEARD:
 		if (!CONFIG_APRS_RX) {
@@ -278,6 +354,15 @@ static void aprs_select(uint16_t i, bool hold)
 		if (board.afsk == NULL && !CONFIG_APRS_RX) {
 			return;
 		}
+#if CONFIG_APRS_OWN
+		if (hold) {
+			freq_typing = true;
+			freq_len = 0;
+			freq_digits[0] = '\0';
+			ui_dirty();
+			return;
+		}
+#endif
 		c.region = (uint8_t)((c.region + 1u) % APRS_REGION_COUNT);
 		if (c.region == APRS_REGION_CUSTOM && c.freq_hz == 0) {
 			c.region = (uint8_t)((c.region + 1u) % APRS_REGION_COUNT);	// skip unset Custom
@@ -305,6 +390,7 @@ static void aprs_select(uint16_t i, bool hold)
 	case AP_SMART: c.smart = !c.smart; break;
 	case AP_VIA: c.via = (uint8_t)((c.via + 1u) % APRS_VIA_COUNT); break;
 	case AP_KISS: c.kiss = !c.kiss; break;
+	case AP_MUTE: c.rx_mute = !c.rx_mute; break;
 	case AP_HEARD:
 #if CONFIG_APRS_RX
 		if (hold) {
@@ -325,8 +411,12 @@ static void aprs_select(uint16_t i, bool hold)
 }
 
 const ui_scr_def_t ui_aprs_screen = {
-	.name = "aprs", .flags = SF_LIST | SF_NUMBERED | SF_FIELD, .prefix = TRX(WORD_APRS, "APRS"),
-	.hint = TRN(HINT_0_9_PICK_BACK, "0-9 pick  Back"),
+	.name = "aprs", .prefix = TRX(WORD_APRS, "APRS"),
+#if CONFIG_APRS_OWN
+	.flags = SF_LIST | SF_NUMBERED | SF_FIELD | SF_HINT_FN, .hint_fn = aprs_hint, .key = aprs_key, .enter = aprs_enter,
+#else
+	.flags = SF_LIST | SF_NUMBERED | SF_FIELD, .hint = TRN(HINT_0_9_PICK_BACK, "0-9 pick  Back"),
+#endif
 	.count = aprs_count, .item = aprs_item, .select = aprs_select, .body = aprs_body,
 };
 
@@ -354,9 +444,8 @@ static uint16_t frame_count(void)
 
 static const char *frame_body(void)
 {
-	static char t[48];
 	sbuf_t b;
-	sb_init(&b, t, sizeof t);
+	const char *t = ui_page_text(&b);
 	sb_u32(&b, frame_len, 1);
 	sb_str(&b, " bytes (no FCS)");
 	return t;
@@ -549,13 +638,12 @@ static uint16_t sonde_count(void) { return 10; }
 
 static const char *sonde_body(void)
 {
-	static char text[100];
 	imet_view_t v;
 	uint32_t hz;
 	bool active;
 	ui_svc_aprs_sonde(&v, &hz, &active);
 	sbuf_t b;
-	sb_init(&b, text, sizeof text);
+	const char *text = ui_page_text(&b);
 	if (!active) {
 		sb_str(&b, TR(SONDE_RX_ONLY, "Select RX-only FM 400.15-406 MHz"));
 		return text;
@@ -592,12 +680,19 @@ static void sonde_item(uint16_t i, ui_item_t *it)
 	switch (i) {
 	case 0: sb_degrees(&b, v.lat_e7); break;
 	case 1: sb_degrees(&b, v.lon_e7); break;
-	case 2: sb_i32(&b, v.altitude_m); sb_str(&b, " m"); break;
-	case 3: sonde_decimal(&b, v.ascent_centi_ms, 100, 2); sb_str(&b, " m/s"); break;
+	case 2: sb_altitude(&b, v.altitude_m); break;
+	case 3:	// imperial: ft/s (0.3048 m a foot)
+		sonde_decimal(&b, fmt_imperial ? (int32_t)((int64_t)v.ascent_centi_ms * 10000 / 3048) : v.ascent_centi_ms,
+			100, 2);
+		sb_str(&b, fmt_imperial ? " ft/s" : " m/s");
+		break;
 	case 4: sb_u32(&b, v.satellites, 1); break;
 	case 5: sb_u32(&b, v.hour, 2); sb_chr(&b, ':'); sb_u32(&b, v.minute, 2);
 		sb_chr(&b, ':'); sb_u32(&b, v.second, 2); break;
-	case 6: sonde_decimal(&b, v.temperature_centi_c, 100, 2); sb_str(&b, " C"); break;
+	case 6:	// imperial: Fahrenheit
+		sonde_decimal(&b, fmt_imperial ? v.temperature_centi_c * 9 / 5 + 3200 : v.temperature_centi_c, 100, 2);
+		sb_str(&b, fmt_imperial ? " F" : " C");
+		break;
 	case 7: sonde_decimal(&b, v.humidity_centi_pct, 100, 2); sb_chr(&b, '%'); break;
 	case 8: sonde_decimal(&b, (int32_t)v.pressure_centi_hpa, 100, 2); sb_str(&b, " hPa"); break;
 	case 9: sonde_decimal(&b, v.battery_deciv, 10, 1); sb_str(&b, " V"); break;
@@ -737,8 +832,7 @@ static void station_item(uint16_t i, ui_item_t *it)
 		break;
 	case ST_SPEED:
 		label = TR(LABEL_SPEED, "Speed");
-		sb_u32(&b, ((uint32_t)s.speed_kn * 1852u + 500u) / 1000u, 1);
-		sb_str(&b, " km/h");
+		sb_speed(&b, ((uint32_t)s.speed_kn * 1852u + 500u) / 1000u);
 		break;
 	case ST_COURSE:
 		label = TR(APRS_LABEL_COURSE, "Course");

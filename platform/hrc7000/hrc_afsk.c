@@ -204,6 +204,13 @@ static bool rx_start(void)
 	return true;
 }
 
+#if CONFIG_PAGERS || CONFIG_HEARD_LISTS
+static bool rx_flat(uint32_t rate_hz)
+{
+	return hooks->flat != NULL && hooks->flat(rate_hz);
+}
+#endif
+
 static void rx_stop(void)
 {
 	hrc_fm_rx_stop();
@@ -223,6 +230,9 @@ const hal_afsk_t hrc_afsk = {
 	.rx_start = rx_start,
 	.rx_read = hrc_fm_rx_read,
 	.rx_stop = rx_stop,
+#if CONFIG_PAGERS || CONFIG_HEARD_LISTS
+	.rx_flat = rx_flat,
+#endif
 #endif
 };
 #endif

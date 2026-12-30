@@ -19,6 +19,7 @@ typedef struct {
 	uint8_t inset_tb;	// top and bottom
 	bool aa;		// anti-aliased fonts: the radio is built with CONFIG_FONT_AA
 	bool big;		// lists and labels one size up: the radio is built with CONFIG_FONT_BIG
+	bool safe;		// the frame buffer holds the safe area only, as the radio builds it (hal_display_t fb_safe_area)
 } sim_geom_t;
 
 // K full keypad, M navigation keys, V a mobile's front panel + hand-mic keypad, F few keys, P that front panel
@@ -36,7 +37,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map);
 bool sim_run(const char *script, char *err, size_t err_len);
 // Color themes (Settings > Display), as ui_theme_set numbers them: "dark", "light", "high_contrast"; theme: in a
 // script. sim_theme_find: the number, or -1
-#define SIM_THEME_COUNT	3
+#define SIM_THEME_COUNT 4
 extern const char *const sim_themes[SIM_THEME_COUNT];
 int sim_theme_find(const char *name);
 // A highlight color by its gallery name (red, light_blue, ...; color: in a script): UI_ACCENT_*, or -1
@@ -70,6 +71,7 @@ void sim_worst(bool on);
 // The layout check: problems on the screen as last drawn. A text outside the safe area, a text its box (clip) cuts,
 // two texts on top of each other, a box drawn over part of a text. Each problem is one line of text
 #define SIM_LAYOUT_MAX	16
+#define SIM_DIAG_LINES	20	// the board's lines after "diaglines"
 int sim_layout_issues(char out[][160], int max);
 int sim_text_height(const char *text);
 
@@ -93,6 +95,7 @@ typedef struct {
 	uint32_t shortened;		// texts gfx_text_fit shortened with an ellipsis
 } sim_record_t;
 extern sim_record_t sim_rec;
+extern uint32_t sim_channel_reads;	// channels read from the codeplug so far
 const radio_view_t *sim_view(void);
 uint32_t sim_now(void);
 

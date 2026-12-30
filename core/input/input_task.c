@@ -19,7 +19,9 @@
 
 // Task layout (see core/app/app.c for the whole picture)
 #define INPUT_TASK_PRIORITY	3
+#ifndef INPUT_TASK_STACK
 #define INPUT_TASK_STACK	256	// words
+#endif
 #define INPUT_QUEUE_LEN		16
 
 static input_engine_t engine;

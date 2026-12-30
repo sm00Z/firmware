@@ -61,6 +61,16 @@ uint32_t crash_build_id(const char *version, bool *dirty)
 	return id;
 }
 
+bool crash_same_build(const crash_record_t *r)
+{
+#ifdef RFOUNDRY_GIT_ID
+	return r->build == RFOUNDRY_GIT_ID;
+#else
+	bool dirty;
+	return r->build == crash_build_id(RFOUNDRY_GIT, &dirty);
+#endif
+}
+
 void crash_seal(crash_record_t *r, const crash_record_t *prev)
 {
 	r->magic = CRASH_MAGIC;
@@ -76,8 +86,9 @@ void crash_seal(crash_record_t *r, const crash_record_t *prev)
 #endif
 	if (dirty)
 		r->flags |= CRASH_F_DIRTY;
-	// In a row: the last crash of this build was never looked at (a crash at every start counts up)
-	if (crash_valid(prev) && prev->build == r->build && !(prev->flags & CRASH_F_SEEN))
+	// In a row: the last crash of this build, with no clean run since (a crash at every start counts up). Looking at
+	// it (CRASH_F_SEEN) doesn't start the count again: opening the Crash Log to report a loop would undo the safe start
+	if (crash_valid(prev) && prev->build == r->build && !(prev->flags & CRASH_F_RAN))
 		r->count = (uint8_t)(prev->count < 0xFFu ? prev->count + 1u : 0xFFu);
 	else
 		r->count = 1;
@@ -144,6 +155,8 @@ void crash_alive(uint32_t now_ms)
 {
 	if (boot != NULL)
 		boot->uptime_ms = now_ms;
+	if (have_last && now_ms >= CRASH_CLEAN_RUN_MS && !(last.flags & CRASH_F_RAN))
+		crash_mark(CRASH_F_RAN);	// this start ran long enough: the crashes before it are no longer in a row
 }
 
 const crash_record_t *crash_last(void)

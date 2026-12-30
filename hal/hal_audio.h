@@ -37,6 +37,9 @@ typedef struct {
 	// radio leaves it 0 unless its amplifier is slow too)
 	void (*speaker_warm)(bool on);
 	uint8_t speaker_hang_s;
+	// The hold starts with a beep alone, not with every key, PTT or reception: a battery radio whose amplifier is slow,
+	// so a run of key presses all sound alike and a radio that makes no beeps powers nothing
+	bool speaker_warm_beeps;
 	// Optional: speaker audio other than silence is still queued or playing (a beep's tail in the driver's buffers).
 	// NULL: none is held past the block callback
 	bool (*spk_pending)(void);

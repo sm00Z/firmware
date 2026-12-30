@@ -16,7 +16,7 @@ Click **Add** for a new channel. The pencil at the start of a row opens its form
 | Field | Modes | What it is |
 |---|---|---|
 | Name | All | Up to 16 characters |
-| Mode | All | FM, AM (receive only), DMR, P25, NXDN, M17, D-STAR, P25 Trunking, DMR Tier III Trunking |
+| Mode | All | FM, AM (receive only), DMR, P25, NXDN, M17, D-STAR, YSF (System Fusion), P25 Trunking, DMR Tier III Trunking |
 | RX MHz | All but trunked | The frequency to listen on |
 | TX MHz | DMR | Only for a repeater: the frequency the repeater listens on. A TX that differs from RX tells the radio that it is a repeater. Nothing is ever sent |
 | Bandwidth | FM | 12.5 kHz for public safety and business, 25 kHz for weather and older systems |
@@ -25,11 +25,14 @@ Click **Add** for a new channel. The pencil at the start of a row opens its form
 | Color Code, Timeslot | DMR | From the repeater's listing |
 | NAC | P25 | Blank is 293, the usual one. F7E hears every NAC |
 | RAN, CAN | NXDN, M17 | The access code of that mode |
+| DG-ID | System Fusion | 0 plays every call, 1 to 99 only calls with that number |
 | Talkgroup | Digital | The talk group to hear |
 | RX Group List | Digital | More talk groups to hear |
 | System | Trunked | Which trunked system it follows |
 | Follow every group of the system | P25 trunked | All talk groups, instead of the list |
-| Fire Tones | FM | The departments this channel listens for |
+| Fire Tones, Speaker | FM, P25, DMR, NXDN | The departments this channel listens for, and whether it is quiet until one is paged ([chapter 9](09-scan-vfo.md#pages)) |
+| Record its calls | FM, AM | Records the channel, once FM and AM have space ([chapter 8](08-recordings.md#fm-and-air-band-recordings)) |
+| Hear everything | DMR | Every talk group, both time slots, any color code |
 | Decode MDC IDs | FM | Shows MDC-1200 unit IDs |
 | Zone Scan Skip, All-Channel Scan Skip | All | Leaves it out of those scans |
 | Channel DMR ID, Force Direct Mode, No Beeps | DMR | Leave them as they are. They matter to a radio that transmits, except that a call to this ID counts as a call to you |
@@ -64,4 +67,4 @@ A list holds up to 80 channels from any zones. On the radio, the list that scans
 
 **Make it priority 1** or **2** has the radio check a channel more often during the scan. **Channel the radio is on** makes the channel you started from the priority. The two must differ.
 
-Trunked P25 channels in a list are left out by the radio.
+Trunked P25 channels in a list are left out by the radio, unless **P25 trunked in scan** is on.

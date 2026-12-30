@@ -20,7 +20,7 @@ Each setting starts as **Radio's own** or **Not set**.
 
 ![Sound](img/cps-sound.webp)
 
-Key tones, Tone volume, Scan stop tone, Emergency tone, Message / alert tones, Digital RX level, Call end tone, Battery tone and **Speaker EQ**. Speaker EQ changes digital voice only. **Clear voice** or **Bright** helps in a noisy truck. **Warm** or **Bass boost** is easier on the ears in a quiet room.
+Key tones with their sound, pitch and volume, Tone volume, Scan stop tone, Message / alert tones, Digital RX level, Call end tone, Battery tone, Quiet until paged, Learn pager tones and **Speaker EQ**. Speaker EQ changes digital voice only. **Clear voice** or **Bright** helps in a noisy truck. **Warm** or **Bass boost** is easier on the ears in a quiet room.
 
 ## Display
 
@@ -35,6 +35,18 @@ Everything of the radio's Display menu, and these, which exist only here:
 | Night mode, Night mode brightness | Red or green, and how bright. Picking a color puts Night mode on SK2's hold if that is free |
 | Mode | **Bright mode** or **Dark mode**. If set, it decides over **Theme** |
 | Home extras | More lines in the Modern and Tactical styles |
+
+## Alerts
+
+![Alerts](img/cps-alerts.webp)
+
+The same rows as **Settings > Alerts** on the radio ([chapter 8](08-recordings.md#alerts)), and three things that exist only here:
+
+| Part | What it does |
+|---|---|
+| Your own sounds | Up to three, each of up to 10 tones and pauses, with a preview. Choose them above as **My sound 1** to **3** |
+| Weather alert places | Up to 10 counties or states. None chosen: every alert of the station counts |
+| Your pagers | Up to 32 numbers with a name, one per line, such as `1234567 = Station 4` |
 
 ## Buttons & keys
 
@@ -55,9 +67,14 @@ A press and a hold for SK1, SK2, P1 and P2, from the list in [chapter 5](05-keys
 | Default squelch, VFO step, FM broadcast step, Dual watch delay | As on the radio |
 | Monitor by default | Digital channels play every talk group, code and NAC they hear |
 | Record calls | [Chapter 8](08-recordings.md#what-is-recorded) |
+| Wait for reply | [Chapter 7](07-trunking.md#priorities) |
+| Weak UHF boost | As on the radio |
 | Show talker alias | Names sent with DMR calls |
 | Receive past the band table | Frequencies outside the radio's bands. How well it hears there isn't rated |
-| APRS region | The frequency APRS is heard on |
+| APRS region, and a frequency of your own | The frequency APRS is heard on. 0 uses the region's |
+| Mute APRS sound | The speaker stays silent there |
+| Your own radio codes | [10-codes](06-menus.md#10-codes) of your area, one per line, or from a spreadsheet. **Code 1, 2, 3** can be response codes, places, or off |
+| Codeplug password | Explains it. You set it on the radio |
 | DMR roaming | How it looks for sites. Beacon times must match the repeaters |
 
 ## Scanning
@@ -68,6 +85,8 @@ A press and a hold for SK1, SK2, P1 and P2, from the list in [chapter 5](05-keys
 | Empty-channel dwell | Time on a quiet channel, 25 to 500 ms |
 | Resume after call | The wait after a call, 0 to 10 s |
 | VFO scan from, to | The limits of a VFO scan. 0 is the whole band |
+| P25 trunked in scan, Frequency scan, Monitor finds DMR sys | [Chapter 9](09-scan-vfo.md#scan-settings) |
+| Zones to scan | 8 sets of up to 32 zones, with names ([chapter 9](09-scan-vfo.md#several-zones-in-one-scan)) |
 
 ## Power
 

@@ -24,7 +24,8 @@ Transmitting and the following 3 seconds delay a reading because the voltage dro
 ## Low and critical battery
 
 At the low battery warning level the radio shows the banner "Battery 15%: charge soon" (with the actual percentage)
-and plays the low battery beep. The warning repeats every 5 minutes while the battery stays at or below that level.
+and plays the low battery beep. It warns once more at each lower step: 25, 15, 10 and 5 %. A level warns again after the
+battery was charged 3 % above it. Off stays silent.
 It stops once the battery is 3 % above the level (charged).
 
 Most radios also have two voltage thresholds. Whichever warning comes first applies.

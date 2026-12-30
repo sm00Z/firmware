@@ -15,6 +15,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "../config.h"
 #include "p25_tsbk.h"
 
 #define P25_FOLLOW_WACN_ANY	0xFFFFFFu	// any value over 20 bits
@@ -38,8 +39,18 @@
 #define P25_FOLLOW_PATCH_P1	3	// sm00Z: only a patch with a member of this level (Priority 1) is followed
 #define P25_FOLLOW_REJOIN_MS	1500	// after a call's terminator, its updates are not followed again for this long
 #define P25_FOLLOW_REPLY_HANG_MS 1500	// W2WFP: a group call's simple terminator: stay this long for the reply on the same channel
+// sm00Z (RadioFoundry 34c479f2): a site keeps a group's channel for the reply and sends terminators meanwhile: the radio
+// stays while they come, HANG after the last voice or the hold if that is longer (every group followed: the hold alone),
+// and leaves HANG_LOST after they stop
+#define P25_FOLLOW_HANG_MS	2500
+#define P25_FOLLOW_REPLY_NEVER	0xFFFFu	// cfg.reply_ms: no wait for a reply
+#define P25_FOLLOW_HANG_LOST_MS	400
+#define P25_FOLLOW_SILENT_MS	5000	// left while the site still held it for nobody: an update this soon gets a look only
 #define P25_FOLLOW_PROBE_MS	400	// W2WFP: an update of a call just left: a look at its channel this long for voice
-#define P25_FOLLOW_PROBE_GAP_MS	300	// ... and after a look that found none, the next no sooner than this
+#define P25_FOLLOW_PROBE_SLOT_MS 600	// sm00Z: ... on a two-slot channel: a superframe (360 ms) and the retune
+#define P25_FOLLOW_PROBE_GAP_MS	300	// ... and after a look that found none, the next no sooner than this (REJOIN once the
+					// last voice is HANG ago and the site still holds the channel)
+#define P25_FOLLOW_STALE_GAP_MS	1000	// sm00Z: a channel left quiet, not announced for this long, then again: a new call
 #define P25_FOLLOW_VOICE_LOST_MS 1000	// defaults for the cfg's 0
 #define P25_FOLLOW_CALL_MAX_MS	120000
 // Scanner fork: roaming. Held on a control channel whose level stays under the threshold, the follower looks at the
@@ -79,6 +90,7 @@
 #define P25_FOLLOW_PRIO_WINDOW_MS 150
 #define P25_FOLLOW_PRIO_CHECK_MS 5000
 #define P25_FOLLOW_PRIO_LOOK_MS	250
+#define P25_FOLLOW_PRIO_REPLY_MS 1250	// sm00Z: waiting for a reply below the top level: the first look back, and the next ones
 #define P25_FOLLOW_PRIO_LOOK_MIN 50	// the shortest look a codeplug may set (a shorter one reads as this)
 #define P25_FOLLOW_PRIO_NEVER	0xFFFFu	// prio_check_ms: never look back
 
@@ -146,7 +158,9 @@ typedef struct {
 	const uint8_t (*sites)[2];
 	uint16_t iden_set;	// bit n: iden[n] is programmed
 	const p25_follow_iden_t *iden;	// P25_FOLLOW_IDENS entries when iden_set
-	uint32_t hold_ms;	// after a followed group call, only its talk group is followed for this long; 0 none
+	uint32_t hold_ms;	// after a followed group call's last voice only its talk group is followed for this long, on its
+	uint16_t reply_ms;	// sm00Z: the wait for a reply in place of P25_FOLLOW_HANG_MS (0: that). May change while running
+				// voice channel while terminators come; 0 none
 	uint32_t voice_lost_ms;	// no voice for this long on a voice channel: back; 0 default
 	uint32_t call_max_ms;	// on a voice channel at most; 0 default
 	uint32_t fallback_ms;	// no control channel for this long: the fallback hook; 0 never
@@ -163,6 +177,8 @@ typedef struct {
 	// Scanner fork: talk groups locked out (never followed, whatever else wants them)
 	const uint16_t *lockout;
 	uint8_t nlockout;
+	bool phase2;		// the caller receives two-slot (Phase 2) voice channels: their grants are followed
+				// (view.slot says which slot), else refused (P25_REFUSE_TDMA)
 } p25_follow_cfg_t;
 
 // Tune: a control channel (id 0), a group call (id = talk group), a unit to unit call (id = the called unit), or the
@@ -182,6 +198,8 @@ typedef struct {
 	// sm00Z: a site's control channel known by its own frequency (docs/spec/p25-sites.md): the one held (here, dbm its
 	// level, 0 not measured yet), or one it names. Often, and the same again and again. NULL: nobody asks
 	void (*site)(uint32_t wacn, uint16_t sysid, uint8_t rfss, uint8_t site, uint32_t hz, int16_t dbm, bool here, void *ctx);
+	// The receiver tunes to hz. No control channel or call elsewhere is asked for (RadioFoundry 053c64b3). NULL: any
+	bool (*tunes)(uint32_t hz);
 } p25_follow_hooks_t;
 
 enum { P25_FOLLOW_OFF, P25_FOLLOW_HUNT, P25_FOLLOW_CONTROL, P25_FOLLOW_VOICE };
@@ -191,6 +209,7 @@ enum {
 	P25_REFUSE_ENC,		// encrypted, and cfg says skip
 	P25_REFUSE_TDMA,	// a two-slot (TDMA) voice channel: not playable here
 	P25_REFUSE_NO_IDEN,	// its channel identifier is not known (yet)
+	P25_REFUSE_NO_TUNE,	// the receiver doesn't tune to its frequency
 };
 // Registration and affiliation (view.reg)
 enum {
@@ -229,6 +248,7 @@ typedef struct {
 	uint32_t cc_hz, voice_hz;
 	// The call followed (now, or last)
 	bool unit_call, enc;
+	bool clear;		// the grant's service options say it isn't encrypted (its first talker; updates carry none)
 	uint16_t tg;
 	uint32_t src, dst;
 	uint16_t idens;		// bit n: identifier n known (programmed or learned)
@@ -259,9 +279,15 @@ typedef struct {
 	// counts emerg_serial up once; the last one's talk group and caller
 	uint16_t emerg_serial, emerg_tg;
 	uint32_t emerg_src;
+#if CONFIG_ALERTS
+	// sm00Z: the same for one the site announced and the radio doesn't follow: another talk group's, or encrypted
+	uint32_t other_src;
+	uint16_t other_serial, other_tg;
+#endif
 	// sm00Z (RadioFoundry d290b8a5): the call followed is a patch's or a simulselect's (supergroup patch_sg) for
 	// patch_tg, its Priority 1 member; 0 none
 	uint16_t patch_sg, patch_tg;
+	uint8_t slot;		// the voice channel's slot on a two-slot carrier; 0xFF a one-slot channel, or none
 } p25_follow_view_t;
 
 typedef struct {
@@ -309,8 +335,8 @@ typedef struct {
 	uint32_t t_good;	// the last block decoded on the control channel, or the last voice unit
 	uint32_t t_nocc;	// no control channel since
 	uint32_t t_call;	// on the voice channel since
-	uint32_t t_hold;	// the talk group hold began
-	uint32_t t_left;	// left a call on its terminator; W2WFP: while tdu_wait, when its simple terminator came
+	uint32_t t_hold;	// the talk group hold began: about the last voice of the group call left last
+	uint32_t t_left;	// left a call on its terminator; W2WFP: while tdu_wait, when the first terminator came
 	uint32_t backoff;	// ms
 	uint16_t hold_tg, left_tg, left_ch;
 	uint16_t learn[P25_FOLLOW_LEARN];
@@ -320,7 +346,24 @@ typedef struct {
 	uint8_t phase;		// in a hunt: dwell, identity wait, backoff
 	bool left_enc;		// left_ch / left_tg is an encrypted call skipped
 	// W2WFP, one byte (the follower's size is budgeted):
-	bool tdu_wait : 1;	// a group call's simple terminator heard: waiting there for the reply or the release
+	bool tdu_wait : 1;	// a group call's terminator heard: waiting there for the reply or the release (sm00Z: t_good
+				// is when the last one came)
+	bool tdu_plain : 1;	// sm00Z: ... and the last one was a simple one, which a site may send once and stop
+	bool new_src : 1;	// sm00Z: an over ended here: the next talker named replaces view.src
+	struct p25_follow_quiet {
+		uint32_t src, t;	// who was heard there last (0 unknown); when it was left
+		uint32_t heard;		// its last announcement, or the way back to the control channel
+		uint16_t ch, tg;	// 0: none
+		uint8_t n;		// looks since that found no voice
+	} quiet[4];			// sm00Z: channels left with nobody talking: a site may go on announcing their calls
+	struct {
+		uint32_t src;
+		uint16_t ch, tg;
+		uint8_t op, svc;
+		bool has_svc;
+	} old;				// sm00Z: a look put off to the end of the message it came in (old_kept)
+	bool in_unit : 1, old_kept : 1, old_go : 1;
+	bool left_silent : 1;	// sm00Z: left_ch was left while the site still held it with terminators, for nobody
 	bool probe : 1;		// on left_ch for a look (an update of the call just left), no voice yet
 	bool probed : 1;	// the last look found none (t_left: when it came back)
 	bool voice_heard : 1;	// sm00Z (XE1POC 0e9d40d, a28024e): a header or voice unit decoded on the channel granted
@@ -365,6 +408,11 @@ void p25_follow_call(p25_follow_t *f, const p25_call_t *c, uint32_t now);
 // sm00Z (RadioFoundry d290b8a5): on a member's call during its simulselect, the supergroup its link control may carry
 // instead (the engine's rx_alias); 0 none
 uint16_t p25_follow_alias(const p25_follow_t *f);
+// What the caller's two-slot receiver heard on the slot followed (cfg.phase2): voice (keeps the call; src, when not 0,
+// the talker), nobody talking (MAC_END_PTT, MAC_HANGTIME: as a terminator, each time the slot says so), the slot free
+// (MAC_IDLE: as a terminator that releases the channel) or an encrypted call (skipped as P25_FOLLOW_SKIP_ENC says)
+enum { P25_FOLLOW_SLOT_VOICE, P25_FOLLOW_SLOT_END, P25_FOLLOW_SLOT_FREE, P25_FOLLOW_SLOT_ENC };
+void p25_follow_slot(p25_follow_t *f, uint8_t ev, uint32_t src, uint32_t now);
 // One block whose CRC held, from a control channel of this NAC (p25_follow_unit calls it for each)
 void p25_follow_tsbk(p25_follow_t *f, const uint8_t blk[P25_TSBK_BYTES], uint16_t nac, uint32_t now);
 // Timers: call at least every 100 ms

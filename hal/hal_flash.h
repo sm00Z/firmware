@@ -53,6 +53,15 @@ typedef struct {
 	uint32_t history_addr;
 	uint32_t history_size;
 	uint32_t record_end;
+	// sm00Z: the alerts (docs/spec/alerts.md), 3 erase units or more, 0 size: none
+	uint32_t alerts_addr;
+	uint32_t alerts_size;
+	// sm00Z: what the listening tools heard (storage/heardlog.h), 2 erase units for each kind, 0 size: none
+	uint32_t heard_addr;
+	uint32_t heard_size;
+	// sm00Z: the debugging log (storage/tracelog.h), 3 erase units or more, 0 size: none
+	uint32_t trace_addr;
+	uint32_t trace_size;
 } hal_flash_map_t;
 
 // The end of the highest area of a map whose flash erases in units of erase_size (an area of size 0 is none): a chip
@@ -76,6 +85,8 @@ static inline uint32_t hal_flash_map_end(const hal_flash_map_t *m, uint32_t eras
 		m->store_size != 0u ? m->store_a + m->store_size : 0u,
 		m->store_size != 0u ? m->store_b + m->store_size : 0u,
 		m->sites_size != 0u ? m->sites_addr + m->sites_size : 0u,
+		m->heard_size != 0u ? m->heard_addr + m->heard_size : 0u,
+		m->trace_size != 0u ? m->trace_addr + m->trace_size : 0u,
 	};
 	uint32_t end = 0;
 	for (unsigned i = 0; i < sizeof(ends) / sizeof(ends[0]); i++) {

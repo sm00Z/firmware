@@ -112,6 +112,14 @@ bool ambeVoicePack(const uint8_t ambe72[DMR_AMBE_FRAME_BYTES], uint8_t frame[7])
 const dmr_voice_source_t *ambeVoiceSource(void);
 // Stop the audio stream (leaving DMR mode); the next begin restarts it
 void ambeVoiceStop(void);
+
+#if CONFIG_DTMF_VOICE
+#include "dtmf/ambe_digits.h"
+// Touch tones in a call received (not in a recording played): true once for each string that ended, in the radio task
+bool ambeVoiceDigits(char out[AMBE_DIGITS_MAX + 1]);
+// Another channel: what was collected, and the rest of the call that is ending, is not its
+void ambeVoiceDigitsDrop(void);
+#endif
 // Start the audio stream now, for a voice path whose frames come from a task that must not start it (NXDN's
 // provider task, radio/radio_nxdn.c): the sink's begin then finds it running. The task that calls ambeVoiceStop
 void ambeVoiceStart(void);

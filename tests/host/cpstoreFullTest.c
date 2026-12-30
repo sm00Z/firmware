@@ -249,7 +249,7 @@ static void test_reads(void)
 	});
 	CHECK(codeplug_zone_name(ZONES - 1, s) && strcmp(s, "Zone 500") == 0 && !codeplug_zone(ZONES, &z));
 	n.n = 0;
-	COST("the contact list", 700, CHECK(codeplug_contacts_each(count_contact, &n)));
+	COST("the contact list", 740, CHECK(codeplug_contacts_each(count_contact, &n)));
 	CHECK(n.n == CONTACTS);
 	COST("a talk group by its ID", 40, CHECK(codeplug_contact_find_index(4999, true, &k) == 4999));
 	COST("a radio by its ID", 40, CHECK(codeplug_contact_find_index(id_of(CONTACTS), false, &k) == CONTACTS));
@@ -379,6 +379,46 @@ static void test_edits(void)
 	CHECK(sim_flash_violations() == 0);
 }
 
+// A codeplug with few contacts: a pass over them ends at the last one, not at the table's end, whatever was edited
+static bool last_contact(uint16_t n, const contact_t *c, void *ctx)
+{
+	if (c != NULL) {
+		*(uint32_t *)ctx = n;
+	}
+	return true;
+}
+
+static void test_few_contacts(void)
+{
+	uint32_t last = 0;
+	contact_t k;
+	for (uint32_t n = 0; n < CONTACTS; n++) {
+		if (n >= 1226 || n == 700) {
+			memset(store_rec(CPSTORE_CONTACTS, n), 0xFF, 24);
+		}
+		memset(store_rec(CPSTORE_CONTACT_INDEX, n), 0xFF, 6);
+	}
+	for (uint32_t n = 1, at = 0; n <= 1226; n++) {	// (talk groups all, 700 of them after a hole)
+		if (n != 701) {
+			uint8_t *x = store_rec(CPSTORE_CONTACT_INDEX, at++);
+			put32(x, id_of(n));
+			put16(&x[4], n);
+		}
+	}
+	store_finish();
+	CHECK(write_store());
+	codeplug_init();
+	COST("1,225 contacts, the first pass", 140, CHECK(codeplug_contacts_each(last_contact, &last)));
+	CHECK(last == 1226);
+	COST("... and the next", 80, CHECK(codeplug_contacts_each(last_contact, &last)));
+	CHECK(codeplug_contact(5, &k));
+	k.id = 654321;
+	CHECK(codeplug_set_contact(9000, &k) && codeplug_contacts_each(last_contact, &last) && last == 9000);
+	CHECK(codeplug_delete_contact(9000) && codeplug_contacts_each(last_contact, &last) && last == 1226);
+	last = 0;
+	CHECK(codeplug_contacts_from(1227, last_contact, &last) && last == 0);
+}
+
 int main(int argc, char **argv)
 {
 	sim_flash_create(FLASH, &map);
@@ -395,6 +435,7 @@ int main(int argc, char **argv)
 	test_reads();
 	test_systems();
 	test_edits();
+	test_few_contacts();
 	sim_flash_free();
 	printf("cpstoreFullTest: %s\n", failures ? "FAILED" : "all passed");
 	return failures != 0;

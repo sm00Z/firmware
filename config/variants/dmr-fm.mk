@@ -4,6 +4,7 @@
 ## summary: DMR, FM and APRS
 
 CONFIG_DSTAR ?= n
+CONFIG_YSF ?= n
 CONFIG_M17 ?= n
 CONFIG_P25 ?= n
 CONFIG_NXDN ?= n

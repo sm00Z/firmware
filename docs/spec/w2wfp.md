@@ -512,8 +512,8 @@ Problems).
   shows the paused scan as scanning (`radio_view_t.scan_resume`). Key 0x8023, seconds, 0-60: 0 PTT ends the scan as
   before, absent 5.
 - **Static scan screen.** Key 0x8024: 0 (or absent) static, 1 each channel. Static: while a zone scan searches
-  (listen or probe), Home shows the channel the scan started from (its name, zone, frequencies and mode, kept by the
-  UI while the radio isn't scanning, `ui_app_scan_view`), with the strip's scan chip; a stop holding a call shows as it
+  (listen or probe), Home shows the channel the scan started from (the whole channel with its number, zone, tone,
+  squelch, NAC, RAN and CAN, so nothing on the screen is another channel's; kept by the UI while the radio isn't scanning, `ui_app_scan_view`), with the strip's scan chip; a stop holding a call shows as it
   is. The radio core's view is never changed: the UI's copy is.
 - **List or zone, on the radio.** The key function "Scan: list / zone" (`KEYFN_SCAN_MODE` 21, `ACT_SCAN_MODE`) picks
   what the next scan covers: the channel's list (the default) or the zone. RAM only. A scan running starts
@@ -701,7 +701,7 @@ talkgroup or tone). The VFO, typed entry, APRS and hotspot keep the standard Hom
 ([build-config.md](../build-config.md)), on in the W2WFP build.
 
 **Bright mode and Dark mode** are the Light and Dark color themes (Settings > Display > Theme): a style brings its own
-colors for each. High contrast and Night (red) keep the standard Home. Night mode (section 15) tints whatever is drawn,
+colors for each. High contrast keeps the standard Home; red on black (sm00Z) shows the style's dark colors in shades of red. Night mode (section 15) tints whatever is drawn,
 so Tactical in Dark mode with green night mode is the NVG look.
 
 | Style | Bright mode | Dark mode |
@@ -798,7 +798,7 @@ Tests: `radioCoreTest.c` test_p25_trunk_scan (the heard group's channel named, t
 ## 33. Display styles: the menus follow
 
 A style (30) drew only Home; the menus kept the standard look. Now every screen takes the style while the theme is
-Bright mode or Dark mode (high contrast and night red keep their own):
+Bright mode or Dark mode (high contrast keeps its own, red on black takes the dark mode's in red):
 
 - **Tactical** (`ui_w2_style_colors`): the style's one ink on its background everywhere. The selection, the status
   strip and the pills are inverted (background on ink), and text is drawn in capitals (`gfx_text_upper`: a-z as A-Z;

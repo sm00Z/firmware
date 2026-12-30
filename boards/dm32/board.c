@@ -28,6 +28,7 @@ enum {
 	LOW_NFM_BAND = 2,
 	BCAST_BAND = LOW_NFM_BAND + CONFIG_FM,
 	BENCH_TX_BAND = BCAST_BAND + CONFIG_BCAST_FM + CONFIG_AM_RX,
+	RX_EXT_BAND = BENCH_TX_BAND + 2,	// from here on only with RX past bands
 	LOW_NFM_HI_HZ = 88000000,
 };
 
@@ -48,12 +49,14 @@ static const band_t bands[] = {
 	{ 240000000, 270000000, false },	// UHF satellite memories are available with RX past bands off
 #if CONFIG_RX_EXT
 	// Receive only past the rated bands, while the user turns it on: the FD6818 band table (hardware-dm32.md 8.3). Keep these last
-	{ 16000000, 65000000, false },
+	[RX_EXT_BAND] = { 16000000, 65000000, false },
 	{ 174000000, 400000000, false },
 	// The synthesizer doesn't lock between the two, and nothing is heard above 880 MHz (measured by RadioFoundry,
 	// 1994193a and 0a3e1353, on the classic RF section)
 	{ 480000000, 628000000, false },
-	{ 761000000, 880000000, false },
+	// ... and the US cellular bands, 824-849 and 869-894 MHz, are left out: a scanner may not receive them there
+	{ 761000000, 824000000, false },
+	{ 849000000, 869000000, false },
 #endif
 };
 
@@ -108,7 +111,7 @@ const board_t board = {
 	.nfm_rx_band = &bands[LOW_NFM_BAND],
 #endif
 #if CONFIG_RX_EXT
-	.rx_ext_count = 4,
+	.rx_ext_count = sizeof(bands) / sizeof(bands[0]) - RX_EXT_BAND,
 	.rx_ext_on = &rx_ext_on,
 #endif
 	.power_count = sizeof(power_names) / sizeof(power_names[0]),
@@ -133,14 +136,14 @@ const board_t board = {
 #endif
 #if CONFIG_DMR
 	.dmr = &hrc_dmr,
-	.audio = &hrc_audio_pcm,
+	.audio = &dm32_audio,
 	.vocoder = &hrc_vocoder,
 #if CONFIG_DMR_REPLAY
 	.dmr_replay = dmr_replay,
 #endif
 #if CONFIG_AIR
 	.air = &hrc_air,		// the physical layer and the receive copy (modem-hrc7000.md 10)
-	.baseband = &hrc_baseband,
+	.baseband = &dm32_copy,
 #endif
 #endif
 #if CONFIG_APRS_AFSK
@@ -265,8 +268,22 @@ static const hal_flash_map_t flash_map = {
 	.sites_size = 0x010000u,
 #if CONFIG_CALL_RECORD
 	.history_addr = 0x6B0000u,	// the call history
-	.history_size = 0x050000u,
-	.record_end = 0xFFF000u,	// the last 4 KB are left as the stock firmware has them
+	.history_size = CONFIG_ALERTS ? 0x04C000u : 0x050000u,
+#if CONFIG_ALERTS
+	.alerts_addr = 0x6FC000u,	// the alerts, 4 sectors at the end of what was the history's
+	.alerts_size = 0x004000u,
+#endif
+#if CONFIG_HEARD_LISTS
+	.record_end = CONFIG_TRACE_LOG ? 0xFDB000u : 0xFFB000u,
+	.heard_addr = 0xFFB000u,	// what the listening tools heard, 4 sectors from the end of what was the recordings'
+	.heard_size = 0x004000u,
+#else
+	.record_end = CONFIG_TRACE_LOG ? 0xFDB000u : 0xFFF000u,	// the last 4 KB are left as the stock firmware has them
+#endif
+#endif
+#if CONFIG_TRACE_LOG
+	.trace_addr = 0xFDB000u,	// the debugging log, 128 KB from the end of what was the recordings'
+	.trace_size = 0x020000u,
 #endif
 	.old_settings_addr = 0x711000u,
 	.old_settings_size = 0x008000u,

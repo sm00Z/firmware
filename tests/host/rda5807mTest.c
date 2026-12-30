@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 lyra XE1POC (changes)
 // The RDA5807M driver (drivers/bcast/rda5807m) against a simulated register file that behaves as the datasheet
 // describes (chip ID, soft reset, TUNE / SEEK cleared by the chip with STC set some polls later, seek wrapping the band
 // once, stations by frequency), first on a register-level bus, then through the bit-banged I2C master
@@ -111,12 +112,12 @@ static uint16_t chip_read(uint8_t r)
 			chip.reg[2] &= (uint16_t)~RDA5807M_SEEK;	// cleared by the chip
 		}
 		int s = station_at(khz_of(chip.readchan));
-		return (uint16_t)((chip.stc ? RDA5807M_STC : 0) | (chip.sf ? RDA5807M_SF : 0) |
+		return (uint16_t)(chip.reg[10] | (chip.stc ? RDA5807M_STC : 0) | (chip.sf ? RDA5807M_SF : 0) |
 			(s >= 0 && chip.st_stereo[s] ? RDA5807M_ST : 0) | chip.readchan);
 	}
 	if (r == 0x0B) {
 		int s = station_at(khz_of(chip.readchan));
-		return (uint16_t)(((s >= 0 ? chip.st_rssi : 10u) << 9) | (s >= 0 ? RDA5807M_FM_TRUE : 0) | RDA5807M_FM_READY);
+		return (uint16_t)(chip.reg[11] | ((s >= 0 ? chip.st_rssi : 10u) << 9) | (s >= 0 ? RDA5807M_FM_TRUE : 0) | RDA5807M_FM_READY);
 	}
 	return r < 0x10 ? chip.reg[r] : 0;
 }
@@ -565,8 +566,101 @@ static void test_hal(void)
 	CHECK(!brd.enabled);
 }
 
+static void test_rds(void)
+{
+	rda5807m_t d;
+	rda5807m_status_t st;
+	chip_reset();
+	rda5807m_attach(&d, &reg_bus, &cfg);
+	CHECK(rda5807m_power(&d, true, 87600) && (d.r02 & RDA5807M_RDS_EN));
+	poll_done(&d, &st);
+	chip.reg[10] = RDA5807M_RDS_READY;
+	chip.reg[12] = 0x1234;
+	CHECK(rda5807m_status(&d, &st) && !d.rds.pi);
+	for (int i = 3; i >= 0; i--) {
+		chip.reg[13] = (uint16_t)i;
+		chip.reg[15] = (uint16_t)(0x4142 + i * 0x202);
+		CHECK(rda5807m_status(&d, &st));
+	}
+	CHECK(d.rds.pi == 0x1234 && d.rds.ps_mask == 15 && !strcmp(d.rds.ps, "ABCDEFGH"));
+	chip.reg[13] = 0x2000;
+	chip.reg[14] = 0x5244;
+	chip.reg[15] = 0x530D;
+	CHECK(rda5807m_status(&d, &st) && !strcmp(d.rds.text, "RDS"));
+	chip.reg[13] = 0x2810;
+	chip.reg[15] = 0x4F4B;
+	CHECK(rda5807m_status(&d, &st) && !strcmp(d.rds.text, "OK"));
+	chip.reg[12] = 0x4321;
+	chip.reg[11] = 3;
+	CHECK(rda5807m_status(&d, &st) && d.rds.pi == 0x1234);
+	chip.reg[11] = 0;
+	CHECK(rda5807m_status(&d, &st) && d.rds.pi == 0x1234 && !strcmp(d.rds.text, "OK"));
+	chip.reg[12] = 0x1234;
+	chip.reg[15] = 0x869a;
+	CHECK(rda5807m_status(&d, &st) && (uint8_t)d.rds.text[0] == 0xf3 && (uint8_t)d.rds.text[1] == 0xf1);
+	chip.reg[12] = 0x4321;
+	CHECK(rda5807m_status(&d, &st) && d.rds.pi == 0x1234 && d.rds.ps_mask == 15);
+	CHECK(rda5807m_status(&d, &st) && d.rds.pi == 0x1234);	// the same group read again isn't a second one
+	chip.reg[15]++;
+	CHECK(rda5807m_status(&d, &st) && d.rds.pi == 0x4321 && !d.rds.ps_mask);
+	CHECK(rda5807m_tune(&d, 99900) && !d.rds.pi && !d.rds.text[0]);
+	// The chip still offers the old station's last group: nothing of it comes back
+	poll_done(&d, &st);
+	chip.reg[10] |= RDA5807M_RDS_READY;
+	for (int i = 0; i < 5; i++)
+		CHECK(rda5807m_status(&d, &st) && !d.rds.pi);
+	chip.reg[12] = 0x1234;
+#define GROUP(b2, b3, b4) do { chip.reg[13] = (uint16_t)(b2); chip.reg[14] = (uint16_t)(b3); chip.reg[15] = (uint16_t)(b4); \
+	CHECK(rda5807m_status(&d, &st)); } while (0)
+	// Traffic news: the traffic program (0x400) in three groups, the announcement (0x10) in two of the kinds that have it
+	GROUP(0x0410, 0, 1);
+	GROUP(0x0410, 0, 2);
+	CHECK(d.rds.pi == 0x1234 && d.rds.notice == BCAST_NOTICE_NONE);
+	GROUP(0x0410, 0, 3);
+	GROUP(0x0410, 0, 4);
+	CHECK(d.rds.notice == BCAST_NOTICE_TRAFFIC);
+	GROUP(0x2400, 0x4142, 0x4344);		// its text has no announcement bit
+	CHECK(d.rds.notice == BCAST_NOTICE_TRAFFIC);
+	GROUP(0x0400, 0, 5);
+	CHECK(d.rds.notice == BCAST_NOTICE_TRAFFIC);
+	GROUP(0x0400, 0, 6);
+	CHECK(d.rds.notice == BCAST_NOTICE_NONE);
+	// An emergency message (type 31), three in a row; its test (30) isn't one; a repaired block doesn't count
+	GROUP(0x03E0, 0, 7);
+	GROUP(0x03E0, 0, 8);
+	GROUP(0x0400, 0, 9);
+	GROUP(0x03E0, 0, 10);
+	GROUP(0x03E0, 0, 11);
+	chip.reg[11] = 2;
+	GROUP(0x03E0, 0, 12);
+	chip.reg[11] = 0;
+	CHECK(d.rds.notice == BCAST_NOTICE_NONE);
+	GROUP(0x03E0, 0, 13);
+	CHECK(d.rds.notice == BCAST_NOTICE_ALARM);
+	for (int i = 0; i < 4; i++)
+		GROUP(0x03C0, 0, 14 + i);
+	CHECK(d.rds.notice == BCAST_NOTICE_NONE);
+	// Other frequencies: a count (224 + n), 98.3 (108) and 101.5 (140) MHz, each at its second time; never a damaged one, a
+	// filler (205) or one on medium wave (after 250)
+	GROUP(0x0000, 0xE200 | 108, 20);
+	CHECK(!(d.rds.af[108 / 8] & 1u << 108 % 8));
+	GROUP(0x0001, 140 << 8 | 205, 21);
+	GROUP(0x0002, 99 << 8 | 205, 22);
+	GROUP(0x0003, 250 << 8 | 50, 23);
+	GROUP(0x0000, 250 << 8 | 50, 24);
+	GROUP(0x0001, 0xE200 | 108, 25);
+	GROUP(0x0002, 140 << 8 | 205, 26);
+	uint8_t want[BCAST_AF_BYTES] = { 0 };
+	want[108 / 8] |= 1u << 108 % 8;
+	want[140 / 8] |= 1u << 140 % 8;
+	CHECK(memcmp(d.rds.af, want, sizeof want) == 0);
+	CHECK(bcast_af_khz(108) == 98300 && bcast_af_khz(140) == 101500);
+	CHECK(rda5807m_tune(&d, 88100) && d.rds.notice == BCAST_NOTICE_NONE && !d.rds.af[108 / 8]);
+}
+
 int main(void)
 {
+	test_rds();
 	test_helpers();
 	test_power_and_tune();
 	test_seek();

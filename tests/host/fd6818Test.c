@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 lyra XE1POC (changes)
 // FD6818 driver: band words, CTCSS word, and the bit-banged frames against a fake chip that samples the data line on
 // rising clock edges while CS is low (docs/spec/hardware-dm32.md 8.1-8.4)
 #include <stdio.h>
@@ -329,8 +330,43 @@ static void test_rx_sleep(void)
 }
 
 // AM receive: its own demodulator output and AF gain, not FM's hotter AF word; FM gives every saved word back
+static void test_am_unmute(void)
+{
+	const fd6818_variant_t *variants[] = { &fd6818_variant_default, &fd6818_variant_b_dmr6943 };
+	for (unsigned k = 0; k < 2; k++) {
+		fd6818_t dev;
+		reset_chip();
+		fd6818_attach_variant(&dev, bus(), variants[k]);
+		fd6818_set_state(&dev, FD6818_STATE_RX);
+		chip.n = 0;
+		fd6818_am_unmute(&dev);
+		CHECK(chip.n == 0);
+		fd6818_set_am(&dev, true);
+		int16_t rssi = -60;
+		uint8_t noise;
+		CHECK(fd6818_am_status(&dev, 46, 222, &rssi, &noise));
+		int atten = fd6818_agc_atten_db(&dev.agc);
+		CHECK(atten > 0);
+		chip.regs[FD6818_REG_AF] = FD6818_AF_FM;
+		chip.n = 0;
+		fd6818_am_unmute(&dev);
+		CHECK(chip.n == 1 && chip.log[0].reg == FD6818_REG_AF && chip.log[0].val == FD6818_AF_AM);
+		CHECK(fd6818_agc_atten_db(&dev.agc) == atten);
+		fd6818_set_state(&dev, FD6818_STATE_IDLE);
+		chip.n = 0;
+		fd6818_am_unmute(&dev);
+		CHECK(chip.n == 0);
+		fd6818_set_am(&dev, false);
+		fd6818_set_state(&dev, FD6818_STATE_RX);
+		chip.n = 0;
+		fd6818_am_unmute(&dev);
+		CHECK(chip.n == 0);
+	}
+}
+
 static void test_am(void)
 {
+	test_am_unmute();
 	fd6818_t dev;
 	reset_chip();
 	fd6818_attach(&dev, bus());
@@ -518,15 +554,16 @@ static void test_rx_tones(void)
 
 	chip.n = 0;
 	fd6818_set_rx_tone(&dev, FD6818_TONE_DCS, 023);	// the datasheet's example: word 0x763813
-	CHECK(chip.n == 4);
+	CHECK(chip.n == 5);
 	CHECK(chip.log[0].reg == 0x07 && chip.log[0].val == 0x0AD7);
-	CHECK(chip.log[1].reg == 0x08 && chip.log[1].val == 0x0813);
-	CHECK(chip.log[2].reg == 0x08 && chip.log[2].val == 0x8763);
-	CHECK(chip.log[3].reg == 0x51 && chip.log[3].val == 0x8045);
+	CHECK(chip.log[1].reg == 0x07 && chip.log[1].val == 0x2AD7);
+	CHECK(chip.log[2].reg == 0x08 && chip.log[2].val == 0x0813);
+	CHECK(chip.log[3].reg == 0x08 && chip.log[3].val == 0x8763);
+	CHECK(chip.log[4].reg == 0x51 && chip.log[4].val == 0x8045);
 
 	chip.n = 0;
 	fd6818_set_rx_tone(&dev, FD6818_TONE_DCS_INV, 023);
-	CHECK(chip.n == 4 && chip.log[3].reg == 0x51 && chip.log[3].val == 0xA045);
+	CHECK(chip.n == 5 && chip.log[4].reg == 0x51 && chip.log[4].val == 0xA045);
 
 	chip.n = 0;
 	fd6818_set_rx_tone(&dev, FD6818_TONE_NONE, 0);
@@ -543,6 +580,38 @@ static void test_rx_tones(void)
 	chip.regs[0x0C] = 0x4000;
 	CHECK(fd6818_rx_tone_ok(&dev, FD6818_TONE_DCS) && !fd6818_rx_tone_ok(&dev, FD6818_TONE_CTCSS));
 	CHECK(fd6818_rx_tone_ok(&dev, FD6818_TONE_NONE));
+
+	for (int inv = 0; inv < 2; inv++) {
+		fd6818_tone_t type = inv ? FD6818_TONE_DCS_INV : FD6818_TONE_DCS;
+		uint16_t match = inv ? 0x0800 : 0x0400;
+		fd6818_set_rx_tone(&dev, type, 023);
+		chip.regs[0x0C] = inv ? 0x8000 : 0x4000;
+		chip.regs[0x60] = match | 2u;
+		CHECK(fd6818_rx_tone_ok(&dev, type)); // already high at acquisition
+		chip.regs[0x60] = match ^ 0x0C00u;
+		CHECK(fd6818_rx_tone_ok(&dev, type)); // wrong polarity does not arm
+		chip.regs[0x60] = 2;
+		CHECK(fd6818_rx_tone_ok(&dev, type));
+		chip.regs[0x60] = match;
+		CHECK(fd6818_rx_tone_ok(&dev, type));
+		chip.regs[0x60] = 0xFFFF;
+		CHECK(fd6818_rx_tone_ok(&dev, type)); // ignore a floating bus
+		chip.regs[0x60] = match | 2u;
+		CHECK(!fd6818_rx_tone_ok(&dev, type) && dev.dcs_tail_armed); // code persists during tail
+		chip.regs[0x60] = 2;
+		CHECK(!fd6818_rx_tone_ok(&dev, type));
+		fd6818_set_rx_tone(&dev, type, 023);
+		CHECK(fd6818_rx_tone_ok(&dev, type)); // retune resets the latch
+		chip.regs[0x60] = match;
+		CHECK(fd6818_rx_tone_ok(&dev, type));
+		chip.regs[0x0C] = 0;
+		CHECK(!fd6818_rx_tone_ok(&dev, type) && !dev.dcs_tail_armed); // ordinary loss
+		chip.regs[0x0C] = inv ? 0x8000 : 0x4000;
+		chip.regs[0x60] = 2;
+		CHECK(fd6818_rx_tone_ok(&dev, type)); // new call
+	}
+	chip.regs[0x0C] = 0x0400;
+	CHECK(fd6818_rx_tone_ok(&dev, FD6818_TONE_CTCSS));
 }
 
 // A digital channel's TX after an FM channel with a receive tone (gotchas 3.18): power on on digital channel A, key a
@@ -854,8 +923,74 @@ static void test_air_words(void)
 	CHECK(chip.n == 0 && fd6818_dmr_bw(&dev) == 0x3048);
 }
 
+static void check_weak_rx(const fd6818_variant_t *v, uint16_t normal, uint16_t raised, uint32_t hz)
+{
+	fd6818_t dev;
+	reset_chip();
+	fd6818_attach_variant(&dev, bus(), v);
+	fd6818_init(&dev);
+	fd6818_set_mode(&dev, FD6818_MODE_DMR);
+	fd6818_set_freq(&dev, hz);
+	fd6818_set_state(&dev, FD6818_STATE_RX);
+	CHECK(chip.regs[FD6818_REG_GAIN] == normal);
+	chip.regs[FD6818_REG_CSS_STATUS] = 0;
+	int before = chip.n;
+	fd6818_weak_rx(&dev, hz, -120);
+	chip.regs[FD6818_REG_CSS_STATUS] = FD6818_CSS_PLL_LOCK;
+	fd6818_weak_rx(&dev, 599999990u, -115);
+	fd6818_weak_rx(&dev, 900000010u, -115);
+	fd6818_weak_rx(&dev, hz, -160);
+	fd6818_weak_rx(&dev, hz, -99);
+	CHECK(chip.n == before);
+	fd6818_weak_rx(&dev, hz, -100);
+	CHECK(chip.n == before + 1 && chip.regs[FD6818_REG_GAIN] == raised);
+	fd6818_weak_rx(&dev, hz, -120);
+	fd6818_weak_rx(&dev, hz, -81);
+	CHECK(chip.n == before + 1);
+	fd6818_weak_rx(&dev, hz, -80);
+	CHECK(chip.n == before + 2 && chip.regs[FD6818_REG_GAIN] == normal);
+	fd6818_weak_rx(&dev, 900000000u, -110);
+	CHECK(chip.regs[FD6818_REG_GAIN] == raised);
+	fd6818_set_freq(&dev, 445000000u);
+	CHECK(chip.regs[FD6818_REG_GAIN] == normal);
+	fd6818_set_mode(&dev, FD6818_MODE_FM);
+	fd6818_set_freq(&dev, 600000000u);
+	fd6818_set_state(&dev, FD6818_STATE_RX);
+	fd6818_weak_rx(&dev, 600000000u, -115);
+	CHECK(chip.regs[FD6818_REG_GAIN] == raised);
+	fd6818_rx_sleep(&dev, true, FD6818_MODE_FM);
+	CHECK(chip.regs[FD6818_REG_GAIN] == normal);
+	fd6818_rx_sleep(&dev, false, FD6818_MODE_FM);
+	fd6818_set_state(&dev, FD6818_STATE_RX);
+	fd6818_weak_rx(&dev, 600000000u, -115);
+	fd6818_set_am(&dev, true);
+	before = chip.n;
+	fd6818_weak_rx(&dev, 600000000u, -60);
+	CHECK(chip.n == before && chip.regs[FD6818_REG_GAIN] == FD6818_GAIN_AM_FULL);
+	fd6818_set_am(&dev, false);
+	CHECK(chip.regs[FD6818_REG_GAIN] == normal);
+	fd6818_weak_rx(&dev, 600000000u, -110);
+	fd6818_set_mode(&dev, FD6818_MODE_DMR);
+	CHECK(chip.regs[FD6818_REG_GAIN] == normal);
+	fd6818_set_state(&dev, FD6818_STATE_RX);
+	fd6818_write(&dev, FD6818_REG_GAIN, 0x035Eu);
+	fd6818_weak_rx(&dev, 600000000u, -115);
+	CHECK(chip.regs[FD6818_REG_GAIN] == 0x035Eu);
+	fd6818_write(&dev, FD6818_REG_GAIN, normal);
+	fd6818_weak_rx(&dev, 600000000u, -115);
+	CHECK(chip.regs[FD6818_REG_GAIN] == raised);
+	fd6818_dmr_burst(&dev, true, v->bw_dmr);
+	before = chip.n;
+	fd6818_weak_rx(&dev, 600000000u, -115);
+	CHECK(chip.n == before && chip.regs[FD6818_REG_GAIN] == normal);
+	CHECK(chip.n < 256 && !chip.protocol_errors);
+}
+
 int main(void)
 {
+	// (from 761 MHz the default set-up has its full gain anyway: gain_hi)
+	check_weak_rx(&fd6818_variant_default, 0x037E, 0x03BF, 700000000u);
+	check_weak_rx(&fd6818_variant_b_dmr6943, 0x03DF, 0x03FF, 850000000u);
 	test_receive_words();
 	test_air_words();
 	test_setup_b();

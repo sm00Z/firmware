@@ -44,6 +44,8 @@ static struct {
 	uint32_t khz, sig_khz;
 	uint32_t settle_ms, tuned_ms;
 	uint8_t rssi, volume;
+	uint16_t pi;
+	uint8_t notice, af[BCAST_AF_BYTES];
 	int power_calls, tune_calls;
 } bc;
 
@@ -77,6 +79,11 @@ static bool b_status(bcast_status_t *st)
 	st->khz = bc.khz;
 	st->tuning = now - bc.tuned_ms < bc.settle_ms;
 	st->rssi = bc.sig_khz != 0 && bc.sig_khz == bc.khz ? bc.rssi : 5;
+	st->pi = bc.pi;
+	st->ps = "VALLEY";
+	st->text = "Evening news";
+	st->notice = bc.notice;
+	st->af = bc.af;
 	return true;
 }
 static void b_audio(bool on) { bc.audio = on; }
@@ -712,6 +719,91 @@ static void test_bcast_channel(void)
 	CHECK(!radio_sm_hotspot_freq_ok(438500000, 101100000));
 }
 
+static void fmr(uint32_t hz)
+{
+	req(RREQ_FMR, (int32_t)hz);
+	run(50);
+}
+
+// The FM radio's station (airband-and-broadcast.md 4.6): it replaces the channel or VFO, is never saved, and gives it
+// back when it ends or when anything else moves the radio. Channels and the VFO tune the band as before
+static void test_fm_radio(void)
+{
+	start();
+	req(RREQ_ZONE_POS, 2);
+	run(50);
+	fmr(101100000);
+	CHECK(sm.view.fmr && sm.view.bcast && bc.on && bc.audio && bc.khz == 101100 && sm.view.ch.rx_only && !hw.audio);
+	CHECK(sm.view.state == RS_RX);
+	fmr(99900000);
+	CHECK(sm.view.fmr && bc.khz == 99900);
+	settings_t st;
+	settings_read(&st);
+	CHECK(st.zone_pos == 2 && !st.vfo);
+	fmr(0);
+	CHECK(!sm.view.fmr && !sm.view.bcast && !bc.on && !bc.audio && hw.rx_hz == 146520000 && sm.view.zone_pos == 2);
+
+	// A DMR channel comes back DMR; a channel step ends the station and starts from the channel
+	req(RREQ_ZONE_POS, 4);
+	run(100);
+	uint8_t mode = sm.view.ch.mode;
+	bool temp = sm.view.temp;
+	fmr(99900000);
+	CHECK(sm.view.fmr && sm.view.ch.mode == RADIO_MODE_FM);
+	fmr(0);
+	CHECK(!sm.view.fmr && sm.view.ch.mode == mode && sm.view.temp == temp);
+	fmr(99900000);
+	req(RREQ_CH_STEP, 1);
+	run(100);
+	CHECK(!sm.view.fmr && sm.view.zone_pos == 5);
+
+	// The VFO comes back on its frequency; a codeplug read again ends the station
+	req(RREQ_VFO_SET, 146940000);
+	run(50);
+	fmr(101100000);
+	CHECK(sm.view.fmr && !sm.view.vfo);
+	fmr(0);
+	CHECK(sm.view.vfo && sm.view.ch.rx_hz == 146940000 && hw.rx_hz == 146940000);
+	fmr(101100000);
+	req(RREQ_RELOAD, 0);
+	run(100);
+	CHECK(!sm.view.fmr && sm.view.ch.rx_hz == 146940000);
+	fmr(146520000);		// not a broadcast frequency
+	CHECK(!sm.view.fmr);
+
+	// A channel there still plays
+	req(RREQ_VFO, 0);
+	req(RREQ_ZONE_POS, 6);
+	run(50);
+	CHECK(sm.view.bcast && !sm.view.fmr && bc.khz == 101100 && bc.audio);
+}
+
+// RDS: the station's name and text follow the receiver and go with the station
+static void test_rds(void)
+{
+	start();
+	fmr(101100000);
+	CHECK(sm.view.rds_pi == 0);
+	bc.pi = 0x1234;
+	run(300);
+	CHECK(sm.view.rds_pi == 0x1234 && !strcmp(sm.view.rds_ps, "VALLEY") && !strcmp(sm.view.rds_text, "Evening news"));
+	// Its announcements and other frequencies, gone with the station (RDS_EXTRA)
+	CHECK(sm.view.rds_notice == BCAST_NOTICE_NONE);
+	bc.notice = BCAST_NOTICE_TRAFFIC;
+	bc.af[108 / 8] = 1u << 108 % 8;
+	run(300);
+	CHECK(sm.view.rds_notice == BCAST_NOTICE_TRAFFIC && sm.view.rds_af[108 / 8] == 1u << 108 % 8);
+	bc.notice = BCAST_NOTICE_NONE;
+	run(300);
+	CHECK(sm.view.rds_notice == BCAST_NOTICE_NONE && sm.view.rds_af[108 / 8] != 0);
+	bc.pi = 0;
+	bc.af[108 / 8] = 0;
+	fmr(99900000);
+	CHECK(sm.view.rds_af[108 / 8] == 0);
+	CHECK(sm.view.rds_pi == 0 && sm.view.rds_ps[0] == 0 && sm.view.rds_text[0] == 0);
+	fmr(0);
+}
+
 static void test_bcast_dead(void)
 {
 	start();
@@ -1024,6 +1116,8 @@ int main(void)
 	test_manual_am();
 	test_vfo_steps();
 	test_bcast_channel();
+	test_fm_radio();
+	test_rds();
 	test_bcast_dead();
 	test_bcast_step();
 	test_bcast_vfo();

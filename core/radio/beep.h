@@ -15,6 +15,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include "config.h"
 #include "hal_audio.h"
 
 typedef enum {
@@ -42,6 +43,7 @@ typedef enum {
 // A signaling tone (sigtone.h): steps handed to beep_play_custom, not a fixed pattern. Not in the enum: it has no entry
 // in the pattern table, and the beep reel and the debug link go through that
 #define BEEP_CUSTOM	((beep_t)BEEP_COUNT)
+#define BEEP_STEPS	(CONFIG_SIG_TONES || CONFIG_KEY_SOUND || CONFIG_FIRE_TONES)	// patterns given as steps are built in
 
 typedef struct {
 	uint16_t hz;		// 0 = silence, BEEP_HZ_SWEEP = the sweep
@@ -89,7 +91,7 @@ void beep_init(const hal_audio_t *audio);
 void beep_play(beep_t b, uint8_t level, bool shared);
 // Play a pattern given as steps (n up to BEEP_CUSTOM_MAX; 0 or a step list with no tone: nothing). The steps are copied,
 // so the caller's array may go. Two copies alternate: a pattern still playing is not rewritten under the audio side.
-// Built with CONFIG_SIG_TONES only
+// Built with BEEP_STEPS only (CONFIG_SIG_TONES, CONFIG_KEY_SOUND or CONFIG_FIRE_TONES)
 void beep_play_custom(const beep_seg_t *segs, uint8_t n, uint8_t level, bool shared);
 #if CONFIG_CW
 // Only local PCM. A zero-length message is a straight key with a two-second watchdog.
@@ -104,6 +106,8 @@ void beep_service(bool shared, uint32_t now_ms);
 // The user or the radio did something a sound may follow (a key, PTT, a reception, a beep): on a board with
 // speaker_hang_s, power the amplifier now and hold it for that long
 void beep_warm(uint32_t now_ms);
+// The amplifier is on already, for the channel's sound: the next beep needs no lead-in for it
+void beep_awake(void);
 // The amplifier is held powered (beep_warm)
 bool beep_warm_on(void);
 // From an audio block callback: add the beep to the block (saturating). True while the beep sounds

@@ -41,18 +41,23 @@ uint16_t ui_svc_msg_unread(void)
 	return (uint16_t)(n < 0 ? 0 : n);
 }
 
+static dmrDataMessage_t inbox_m;	// too big for the UI task's stack
+uint32_t ui_svc_msg_id(uint16_t i)
+{
+	return sms_inbox_get(i, &inbox_m) ? (inbox_m.receivedAt ^ inbox_m.src << 8) | 1u : 0;
+}
+
 bool ui_svc_msg_get(uint16_t i, ui_msg_t *out)
 {
-	static dmrDataMessage_t m;	// too big for the UI task's stack
-	if (!sms_inbox_get(i, &m))
+	if (!sms_inbox_get(i, &inbox_m))
 		return false;
 	memset(out, 0, sizeof *out);
-	out->src = m.src;
-	out->group = m.group;
-	out->unread = m.unread;
-	out->age_ms = hal_millis() - m.receivedAt;
-	contact_name(m.src, false, out->name, sizeof out->name);
-	strncpy(out->text, m.text, UI_MSG_TEXT_MAX);
+	out->src = inbox_m.src;
+	out->group = inbox_m.group;
+	out->unread = inbox_m.unread;
+	out->age_ms = hal_millis() - inbox_m.receivedAt;
+	contact_name(inbox_m.src, false, out->name, sizeof out->name);
+	strncpy(out->text, inbox_m.text, UI_MSG_TEXT_MAX);
 	out->text[UI_MSG_TEXT_MAX] = 0;
 	return true;
 }

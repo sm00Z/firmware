@@ -483,8 +483,6 @@ uint32_t p25_chan_hz(uint16_t ch, uint32_t base_hz, uint16_t spacing5, uint8_t s
 	return base_hz + step;
 }
 
-#endif
-
 // ── Scanner fork: alternate-format trunking packets ──
 int p25_block_raw(const uint8_t *unit, uint8_t k, uint8_t blk[P25_TSBK_BYTES])
 {
@@ -600,3 +598,5 @@ void p25_mbt_status_make(const p25_tsbk_t *m, uint8_t hdr[P25_TSBK_BYTES], uint8
 	d[10] = (uint8_t)(crc >> 8);
 	d[11] = (uint8_t)crc;
 }
+
+#endif

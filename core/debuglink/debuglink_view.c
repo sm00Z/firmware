@@ -62,7 +62,7 @@ static const char *state_key(uint8_t s)
 // The channel's mode (radio_mode_t) as the view names it
 static const char *mode_key(uint8_t m)
 {
-	static const char *const names[] = { "fm", "dmr", "p25", "nxdn", "?", "m17" };
+	static const char *const names[] = { "fm", "dmr", "p25", "nxdn", "ysf", "m17" };
 	return m < sizeof(names) / sizeof(names[0]) ? names[m] : "?";
 }
 
@@ -99,7 +99,7 @@ static void core_section(const radio_view_t *v, dl_text_t *t)
 	dl_text(t, "mode=%s\n", mode_key(v->ch.mode));
 	dl_text(t, "am=%u\nbcast=%u\nbcast_fault=%u\nbcast_khz=%u\n", v->am, v->bcast, v->bcast_fault, (unsigned)v->bcast_khz);
 	dl_text(t, "vfo=%u\nvfo_index=%u\n", v->vfo, v->vfo_index);
-	dl_text(t, "zone_index=%u\nzone_pos=%u\nzone_size=%u\nzone_count=%u\n", v->zone_index, v->zone_pos, v->zone_size,
+	dl_text(t, "zone_\1index=%u\npos=%u\nsize=%u\ncount=%u\n", v->zone_index, v->zone_pos, v->zone_size,
 		(unsigned)codeplug_zone_count());
 	dl_text_kv_str(t, "zone_name", v->zone_name);
 	dl_text(t, "channel_number=%u\n", v->channel_number);
@@ -201,7 +201,7 @@ __attribute__((noinline)) static void mtu_lines(dl_text_t *t)
 	ipGatewayStats_t gs;
 
 	ipGatewayGetStats(&gs);
-	dl_text(t, "net.mtu=%u\nnet.air_mtu=%u\nnet.air_too_big=%u\nnet.frag_needed=%u\nnet.up_too_big=%u\n",
+	dl_text(t, "net.\1mtu=%u\nair_mtu=%u\nair_too_big=%u\nfrag_needed=%u\nup_too_big=%u\n",
 		(unsigned)IPGW_LINK_MTU, (unsigned)IPGW_AIR_MTU, (unsigned)gs.airTooBig, (unsigned)gs.fragNeeded,
 		(unsigned)gs.upTooBig);
 }
@@ -215,8 +215,8 @@ __attribute__((noinline)) static void ppp_lines(dl_text_t *t)
 	ppp_stats_t ps;
 
 	ppp_stats(&ps);
-	dl_text(t, "ppp.running=%u\nppp.ip_up=%u\nppp.lcp=%u\nppp.ipcp=%u\n", ppp_running(), ppp_ip_up(), ps.lcp, ps.ipcp);
-	dl_text(t, "ppp.rx_frames=%u\nppp.tx_frames=%u\nppp.rx_errors=%u\n", (unsigned)ps.rx_frames,
+	dl_text(t, "ppp.\1running=%u\nip_up=%u\nlcp=%u\nipcp=%u\n", ppp_running(), ppp_ip_up(), ps.lcp, ps.ipcp);
+	dl_text(t, "ppp.\1rx_frames=%u\ntx_frames=%u\nrx_errors=%u\n", (unsigned)ps.rx_frames,
 		(unsigned)ps.tx_frames, (unsigned)ps.rx_errors);
 	dl_text(t, "ppp.mru=%u\nppp.peer_mru=%u\n", ps.mru, ps.peer_mru);
 }
@@ -263,22 +263,22 @@ static void hotspot_section(dl_text_t *t)
 	dl_text(t, "usb.boot_network=%u\nnet.passthrough=%u\nnet.passthrough_active=%u\nnet.fixed_link=%u\n",
 		usb_mode == 1, (net_flags & SETTINGS_NET_PASSTHROUGH) != 0, hostlink_net_passthrough_active(),
 		(net_flags & SETTINGS_NET_FIXED_LINK) != 0);
-	dl_text(t, "net.link_ip=%08x\nnet.link_in_force=%08x\n", (unsigned)link_ip, (unsigned)ipGatewayFixedLink());
+	dl_text(t, "net.link_\1ip=%08x\nin_force=%08x\n", (unsigned)link_ip, (unsigned)ipGatewayFixedLink());
 
 	hostlink_net_stats(&ns);
 	dl_text(t, "net.host_ip=%08x\nnet.radio_ip=%08x\n", (unsigned)ipGatewayHostIP(), (unsigned)ipGatewayRadioIP());
 	// The board's host netif: without one the gateway's answers have nowhere to go (a link can still negotiate)
 	dl_text(t, "net.netif=%u\n", board.netif != NULL);
-	dl_text(t, "net.frames_in=%u\nnet.to_air=%u\nnet.to_air_refused=%u\n", (unsigned)ns.frames_in,
+	dl_text(t, "net.\1frames_in=%u\nto_air=%u\nto_air_refused=%u\n", (unsigned)ns.frames_in,
 		(unsigned)ns.to_air, (unsigned)ns.to_air_refused);
-	dl_text(t, "net.packets_air=%u\nnet.packets_up=%u\nnet.packets_dropped=%u\n", (unsigned)ns.packets_air,
+	dl_text(t, "net.packets_\1air=%u\nup=%u\ndropped=%u\n", (unsigned)ns.packets_air,
 		(unsigned)ns.packets_up, (unsigned)ns.packets_dropped);
 	hostlink_net_air_stats_t as;
 
 	hostlink_net_air_stats(&as);
 	// air_busy: dropped after waiting for a busy service or for too long in the queue (view 3; view 2 counted
 	// packets refused because the service was busy); air_full: refused because the air queue was full
-	dl_text(t, "net.air_sent=%u\nnet.air_busy=%u\nnet.air_dropped=%u\nnet.air_failed=%u\nnet.air_full=%u\n",
+	dl_text(t, "net.air_\1sent=%u\nbusy=%u\ndropped=%u\nfailed=%u\nfull=%u\n",
 		(unsigned)as.sent, (unsigned)as.dropped, (unsigned)(as.dropped + as.too_long),
 		(unsigned)as.failed, (unsigned)as.refused_full);
 #endif
@@ -290,11 +290,11 @@ static void hotspot_section(dl_text_t *t)
 	hotspot_get_stats(&s);
 	dl_text(t, "hs.running=%u\nhs.transmitting=%u\nhs.receiving=%u\n", h.running, h.transmitting, h.receiving);
 	dl_text(t, "hs.rx_hz=%u\nhs.tx_hz=%u\nhs.cc=%u\n", (unsigned)h.rx_hz, (unsigned)h.tx_hz, h.cc);
-	dl_text(t, "hs.src=%u\nhs.dst=%u\nhs.group=%u\nhs.from_net=%u\n", (unsigned)h.src, (unsigned)h.dst, h.group,
+	dl_text(t, "hs.\1src=%u\ndst=%u\ngroup=%u\nfrom_net=%u\n", (unsigned)h.src, (unsigned)h.dst, h.group,
 		h.from_net);
-	dl_text(t, "hs.net_frames=%u\nhs.net_dropped=%u\nhs.net_calls=%u\n", (unsigned)s.net_frames,
+	dl_text(t, "hs.net_\1frames=%u\ndropped=%u\ncalls=%u\n", (unsigned)s.net_frames,
 		(unsigned)s.net_dropped, (unsigned)s.net_calls);
-	dl_text(t, "hs.rf_bursts=%u\nhs.rf_frames_up=%u\nhs.rf_lost=%u\n", (unsigned)s.rf_bursts,
+	dl_text(t, "hs.rf_\1bursts=%u\nframes_up=%u\nlost=%u\n", (unsigned)s.rf_bursts,
 		(unsigned)s.rf_frames_up, (unsigned)s.rf_lost);
 	dl_text(t, "hs.events_dropped=%u\nhs.tx_rejected=%u\n", (unsigned)s.events_dropped, (unsigned)s.tx_rejected);
 	dl_text(t, "hs.cwid_requests=%u\nhs.cwid_unsent=%u\nhs.enter_attempts=%u\n", (unsigned)s.cwid_requests,
@@ -336,18 +336,18 @@ static void sfr_section(dl_text_t *t)
 		mode = f.on ? "hotspot" : "off";
 	}
 #endif
-	dl_text(t, "sfr.on=%u\nsfr.mode=%s\nsfr.keyed=%u\nsfr.busy=%u\nsfr.slots=%u>%u\n", on, mode, keyed, busy,
+	dl_text(t, "sfr.\1on=%u\nmode=%s\nkeyed=%u\nbusy=%u\nslots=%u>%u\n", on, mode, keyed, busy,
 		slot + 1u, 2u - slot);
-	dl_text(t, "sfr.rx=%u\nsfr.repeated=%u\nsfr.ignored=%u\nsfr.echo=%u\nsfr.bad_crc=%u\n",
+	dl_text(t, "sfr.\1rx=%u\nrepeated=%u\nignored=%u\necho=%u\nbad_crc=%u\n",
 		(unsigned)st->rx_bursts, (unsigned)st->rx_repeated, (unsigned)st->rx_ignored,
 		(unsigned)st->rx_echo, (unsigned)st->rx_bad_crc);
-	dl_text(t, "sfr.tx_bursts=%u\nsfr.tx_idle=%u\nsfr.tx_starts=%u\nsfr.up=%u\nsfr.up_lost=%u\n",
+	dl_text(t, "sfr.\1tx_bursts=%u\ntx_idle=%u\ntx_starts=%u\nup=%u\nup_lost=%u\n",
 		(unsigned)st->tx_bursts, (unsigned)st->tx_idle, (unsigned)st->tx_starts,
 		(unsigned)st->up_bursts, (unsigned)st->up_lost);
-	dl_text(t, "sfr.tx_beacons=%u\nsfr.tx_gaps=%u\nsfr.evq_drops=%u\n", (unsigned)st->tx_beacons,
+	dl_text(t, "sfr.\1tx_beacons=%u\ntx_gaps=%u\nevq_drops=%u\n", (unsigned)st->tx_beacons,
 		(unsigned)st->tx_gaps, (unsigned)c.evq_drops);
 	// Why bursts were ignored: on the outbound slot, another color code; the last one's CC and type (sfrRunner.h)
-	dl_text(t, "sfr.ignored_slot=%u\nsfr.ignored_cc=%u\nsfr.last_ignored=%02x\n", (unsigned)st->rx_ignored_slot,
+	dl_text(t, "sfr.\1ignored_slot=%u\nignored_cc=%u\nlast_ignored=%02x\n", (unsigned)st->rx_ignored_slot,
 		(unsigned)st->rx_ignored_cc, st->last_ignored);
 	// The repeated voice's AMBE FEC as heard (frames, Golay bits corrected, frames lost)
 	dl_text(t, "sfr.rx_fec=%u/%u/%u\n", (unsigned)st->rx_fec_frames, (unsigned)st->rx_fec_bits,
@@ -368,9 +368,9 @@ static void link_section(dl_text_t *t)
 	dl_text(t, "ui.screen=%s\n", ui_screen_name());
 	ui_app_status_t u;
 	ui_get_status(&u);
-	dl_text(t, "ui.depth=%u\nui.focus=%u\nui.count=%u\nui.locked=%u\nui.unlock_key=%s\n", (unsigned)u.depth,
+	dl_text(t, "ui.\1depth=%u\nfocus=%u\ncount=%u\nlocked=%u\nunlock_key=%s\n", (unsigned)u.depth,
 		(unsigned)u.focus, (unsigned)u.count, (unsigned)u.locked, u.unlock_key);
-	dl_text(t, "ui.banner=%s\nui.toast=%s\nui.query=%s\nui.draws=%u\nui.dual=%u\n", u.banner, u.toast, u.query,
+	dl_text(t, "ui.\1banner=%s\ntoast=%s\nquery=%s\ndraws=%u\ndual=%u\n", u.banner, u.toast, u.query,
 		(unsigned)u.draws, u.dual);
 	dl_text(t, "input.idle_ms=%u\nui.backlight=%u\n", (unsigned)input_idle_ms(), ui_backlight());
 	if (board.display != NULL && board.display->panel != NULL) {
@@ -389,7 +389,7 @@ static void link_section(dl_text_t *t)
 			dl_text(t, "display.panel_source=%s\n", pi.source);
 		}
 		if (pi.id_read) {
-			dl_text(t, "display.panel_id=%02x%02x%02x\ndisplay.panel_id_reg=%02x%02x%02x\n", pi.id[0], pi.id[1],
+			dl_text(t, "display.panel_\1id=%02x%02x%02x\nid_reg=%02x%02x%02x\n", pi.id[0], pi.id[1],
 				pi.id[2], pi.id_reg[0], pi.id_reg[1], pi.id_reg[2]);
 		}
 	}
@@ -404,13 +404,13 @@ static void link_section(dl_text_t *t)
 	bool stats = input_encoder_stats(&es, &deferred);
 	if (stats) {
 		// The decoder's view, before the UI: transitions / detents should be enc_steps; illegal stays near 0
-		dl_text(t, "input.enc_detents=%d\ninput.enc_transitions=%u\ninput.enc_illegal=%u\n", (int)es.detents,
+		dl_text(t, "input.enc_\1detents=%d\ntransitions=%u\nillegal=%u\n", (int)es.detents,
 			(unsigned)es.transitions, (unsigned)es.illegal);
-		dl_text(t, "input.enc_reversals=%u\ninput.enc_steps=%u\n", (unsigned)es.reversals,
+		dl_text(t, "input.enc_\1reversals=%u\nsteps=%u\n", (unsigned)es.reversals,
 			(unsigned)es.steps_per_detent);
 		if (es.irq_watch) {
 			// Lost encoder interrupts the scan found and served; the state is the first stall's (0 until one)
-			dl_text(t, "input.enc_irqs=%u\ninput.enc_stalls=%u\n", (unsigned)es.irqs, (unsigned)es.stalls);
+			dl_text(t, "input.enc_\1irqs=%u\nstalls=%u\n", (unsigned)es.irqs, (unsigned)es.stalls);
 		}
 	}
 	dl_text(t, "input.enc_deferred=%u\n", (unsigned)deferred);
@@ -424,13 +424,13 @@ static void link_section(dl_text_t *t)
 			dl_text(t, "irq.unhandled_src=%u\n", (unsigned)src);
 		}
 	}
-	dl_text(t, "dl.frames=%u\ndl.bad_crc=%u\ndl.too_long=%u\ndl.timeouts=%u\n", (unsigned)c[0], (unsigned)c[1],
+	dl_text(t, "dl.\1frames=%u\nbad_crc=%u\ntoo_long=%u\ntimeouts=%u\n", (unsigned)c[0], (unsigned)c[1],
 		(unsigned)c[2], (unsigned)c[3]);
 	if (stats && es.stalls != 0) {
 		// Last, as the section is near the reply size: a full reply drops this detail, never the counters above.
 		// Three words each, hex: the interrupt controller's two mask words and request record, the GPIO bank's
 		// pending, enabled and masked bits
-		dl_text(t, "input.enc_stall_ms=%u\ninput.enc_stall_handler=%u\n", (unsigned)es.stall_ms,
+		dl_text(t, "input.enc_stall_\1ms=%u\nhandler=%u\n", (unsigned)es.stall_ms,
 			(unsigned)es.stall_handler_ok);
 		dl_text(t, "input.enc_stall_pic=%08x,%08x,%08x\n", (unsigned)es.stall_irq_mask[0],
 			(unsigned)es.stall_irq_mask[1], (unsigned)es.stall_irq_pending);
@@ -448,7 +448,7 @@ static void __attribute__((noinline)) cpkv_section(dl_text_t *t)
 		[CODEPLUG_KV_BAD] = "bad", [CODEPLUG_KV_NEWER] = "newer" };
 	uint16_t len, keys;
 	codeplug_kv_state_t s = codeplug_kv_info(&len, &keys);
-	dl_text(t, "cpkv.state=%s\ncpkv.length=%u\ncpkv.keys=%u\n", states[s], len, keys);
+	dl_text(t, "cpkv.\1state=%s\nlength=%u\nkeys=%u\n", states[s], len, keys);
 }
 #endif
 
@@ -463,11 +463,11 @@ static void storage_section(dl_text_t *t)
 
 	settings_get_stats(&ss);
 	storage_get_stats(&st);
-	dl_text(t, "settings.load=%s\nsettings.dirty=%u\nsettings.seq=%u\n", ss.load < 5 ? loads[ss.load] : "?", ss.dirty,
+	dl_text(t, "settings.\1load=%s\ndirty=%u\nseq=%u\n", ss.load < 5 ? loads[ss.load] : "?", ss.dirty,
 		(unsigned)ss.seq);
-	dl_text(t, "settings.saves=%u\nsettings.erases=%u\nsettings.failures=%u\n", (unsigned)ss.saves,
+	dl_text(t, "settings.\1saves=%u\nerases=%u\nfailures=%u\n", (unsigned)ss.saves,
 		(unsigned)ss.erases, (unsigned)ss.failures);
-	dl_text(t, "settings.sector=%u\nsettings.slot=%u\nsettings.skipped=%u\n", ss.sector, ss.slot, ss.skipped);
+	dl_text(t, "settings.\1sector=%u\nslot=%u\nskipped=%u\n", ss.sector, ss.slot, ss.skipped);
 	// The fields shown, read in place: no copy of the whole settings on the host task's stack (its deepest path
 	// comes through here, stack-check.md), and the lock not held while formatting
 	const settings_t *sv = settings_begin();
@@ -483,14 +483,14 @@ static void storage_section(dl_text_t *t)
 	char lang[3] = { sv->lang[0], sv->lang[1], 0 };
 
 	settings_end(hal_millis());	// nothing changed: nothing to save
-	dl_text(t, "settings.auto_lock_s=%u\nsettings.long_press_ms=%u\nsettings.repeat_ms=%u\nsettings.mic_gain=%u\n",
+	dl_text(t, "settings.\1auto_lock_s=%u\nlong_press_ms=%u\nrepeat_ms=%u\nmic_gain=%u\n",
 		auto_lock_s, long_press_ms, repeat_ms, mic_gain);
-	dl_text(t, "settings.theme=%u\nsettings.ui_flags=%u\nsettings.updown_home=%u\nsettings.low_batt_pct=%u\n",
+	dl_text(t, "settings.\1theme=%u\nui_flags=%u\nupdown_home=%u\nlow_batt_pct=%u\n",
 		theme, ui_flags, updown_home, low_batt_pct);
-	dl_text(t, "settings.auto_off_min=%u\nsettings.privacy_type=%u\nsettings.privacy_active=%u\n", auto_off_min,
+	dl_text(t, "settings.\1auto_off_min=%u\nprivacy_type=%u\nprivacy_active=%u\n", auto_off_min,
 		privacy_type, privacy_active);
 	// the stored language, or for an empty one (never picked) the build's default
-	dl_text(t, "settings.audio_flags=%u\nsettings.lang=%s\n", audio_flags,
+	dl_text(t, "settings.\1audio_flags=%u\nlang=%s\n", audio_flags,
 		lang[0] ? lang : lang_code(lang_find(0)));
 	// The reference trim: stored, and in effect (the SETTING op's, or - on a radio without one)
 	dl_text(t, "settings.ref_trim=%d\n", ref_trim);
@@ -501,19 +501,19 @@ static void storage_section(dl_text_t *t)
 		dl_text(t, "ref_trim=-\n");
 	}
 	dl_text(t, "storage.job_busy=%u\n", storage_job_busy());
-	dl_text(t, "storage.sector_writes=%u\nstorage.sector_skips=%u\n", (unsigned)st.sector_writes,
+	dl_text(t, "storage.sector_\1writes=%u\nskips=%u\n", (unsigned)st.sector_writes,
 		(unsigned)st.sector_skips);
-	dl_text(t, "storage.replays=%u\nstorage.errors=%u\n", (unsigned)st.replays, (unsigned)st.errors);
+	dl_text(t, "storage.\1replays=%u\nerrors=%u\n", (unsigned)st.replays, (unsigned)st.errors);
 	storage_region_t rg = storage_region();
-	dl_text(t, "storage.region=%s\nstorage.journal=%s\n", (unsigned)rg < 3 ? regions[rg] : "?",
+	dl_text(t, "storage.\1region=%s\njournal=%s\n", (unsigned)rg < 3 ? regions[rg] : "?",
 		rg == STORAGE_REGION_FOREIGN ? "foreign" : (rg == STORAGE_REGION_OURS ? "ok" : "none"));
-	dl_text(t, "storage.foreign_slots=%u\nstorage.foreign_refusals=%u\nstorage.claim_pending=%u\n",
+	dl_text(t, "storage.\1foreign_slots=%u\nforeign_refusals=%u\nclaim_pending=%u\n",
 		st.foreign_slots, (unsigned)st.foreign_refusals, st.claim_pending);
-	dl_text(t, "codeplug.source=%s\ncodeplug.serial=%u\n", (unsigned)src < 3 ? sources[src] : "?",
+	dl_text(t, "codeplug.\1source=%s\nserial=%u\n", (unsigned)src < 3 ? sources[src] : "?",
 		(unsigned)codeplug_serial());
 	uint16_t ev_good, ev_bad;
 	codeplug_evidence(&ev_good, &ev_bad);
-	dl_text(t, "codeplug.foreign=%u\ncodeplug.accepted=%u\ncodeplug.evidence=%u,%u\n", codeplug_foreign(),
+	dl_text(t, "codeplug.\1foreign=%u\naccepted=%u\nevidence=%u,%u\n", codeplug_foreign(),
 		codeplug_acceptance() == CODEPLUG_ACCEPT_YES, ev_good, ev_bad);
 	uint32_t zone_edits;
 	uint8_t zone_last;
@@ -532,11 +532,11 @@ static void cps_section(dl_text_t *t)
 	// Where the image starts in the flash: what a CPS client adds to its addresses (0 on the STM32 radios)
 	const hal_flash_map_t *fm = storage_map();
 	dl_text(t, "cps.built=1\ncps.openfw_eeprom=0x%x\n", fm != NULL ? (unsigned)fm->openfw_eeprom : 0u);
-	dl_text(t, "cps.requests=%u\ncps.reads=%u\ncps.commits=%u\n", (unsigned)c.requests, (unsigned)c.reads,
+	dl_text(t, "cps.\1requests=%u\nreads=%u\ncommits=%u\n", (unsigned)c.requests, (unsigned)c.reads,
 		(unsigned)c.commits);
-	dl_text(t, "cps.refused=%u\ncps.overflows=%u\ncps.last=0x%02x\n", (unsigned)c.refused, (unsigned)c.overflows,
+	dl_text(t, "cps.\1refused=%u\noverflows=%u\nlast=0x%02x\n", (unsigned)c.refused, (unsigned)c.overflows,
 		c.last);
-	dl_text(t, "cps.session=%u\ncps.pending=%u\ncps.junk=%u\n", c.session, c.pending, (unsigned)c.junk);
+	dl_text(t, "cps.\1session=%u\npending=%u\njunk=%u\n", c.session, c.pending, (unsigned)c.junk);
 	dl_text(t, "cps.reboots_ignored=%u\n", (unsigned)c.reboots_ignored);
 #else
 	dl_text(t, "cps.built=0\n");
@@ -545,7 +545,7 @@ static void cps_section(dl_text_t *t)
 	cps_fast_stats_t f;
 
 	cps_fast_get_stats(&f);
-	dl_text(t, "cpsf.state=%u\ncpsf.read=%u\ncpsf.written=%u\ncpsf.commits=%u\ncpsf.refused=%u\n", f.state,
+	dl_text(t, "cpsf.\1state=%u\nread=%u\nwritten=%u\ncommits=%u\nrefused=%u\n", f.state,
 		(unsigned)f.blocks_read, (unsigned)f.blocks_written, (unsigned)f.commits, (unsigned)f.refused);
 #endif
 }
@@ -572,7 +572,7 @@ static void voice_cap_section(dl_text_t *t)
 	const ambe_cap_entry_t *e;
 	uint8_t want;
 	uint8_t n = ambeVoiceCapture(&e, &want);
-	dl_text(t, "vcap.built=1\nvcap.want=%u\nvcap.count=%u\nvcap.frames=", want, n);
+	dl_text(t, "vcap.\1built=1\nwant=%u\ncount=%u\nframes=", want, n);
 	for (uint8_t i = 0; i < n; i++) {
 		if (i != 0) {
 			dl_text(t, ",");

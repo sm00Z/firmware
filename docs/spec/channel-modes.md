@@ -152,7 +152,7 @@ Ids are only appended and never reused. A kind and a system type that belong tog
 | 3 | P25 trunked | P25T | `CONFIG_P25_TRUNK` and a board whose air interface receives P25; receive, and transmit where the system allows it ([p25-trunking.md](p25-trunking.md) 5, 7) | [p25-codeplug.md](p25-codeplug.md) |
 | 4 | NXDN conventional | NXDN | `CONFIG_NXDN` and a board whose air interface carries NXDN (`radio_nxdn_fits`) | [nxdn-codeplug.md](nxdn-codeplug.md) |
 | 5 | AM, receive only, on any frequency the receiver tunes | AM | `CONFIG_AM_RX`; a board whose receiver does not do AM parks the channel | [airband-and-broadcast.md](airband-and-broadcast.md) 3.1 |
-| 6 | reserved | YSF | none | System Fusion, which this fork removed: the number is never reused. A channel of it is shown and kept, never received |
+| 6 | System Fusion (YSF), DN and VW, receive only | YSF | `CONFIG_YSF` and a board whose air interface carries YSF (`radio_ysf_fits`) | [ysf-codeplug.md](ysf-codeplug.md) |
 | 7 | M17 stream mode voice | M17 | `CONFIG_M17` and a board whose air interface carries M17 (`radio_m17_fits`) | [m17.md](m17.md) 5 |
 | 8 | NXDN conventional voice scrambler | NXDN-S | `CONFIG_NXDN_SCRAMBLER` and a board whose air interface carries NXDN | [nxdn-codeplug.md](nxdn-codeplug.md) |
 | 9 | D-STAR DV | D-STAR | `CONFIG_DSTAR` and a board whose air interface and audio support DV | Optional 24-byte block with URCALL, RPT1 and RPT2, eight space-padded ASCII bytes each. The radio name is the source. An empty block gives CQCQCQ and direct routing. Blank repeater fields select direct routing. |
@@ -243,6 +243,11 @@ tunes its receive frequency with the DMR modem off, the squelch never opens, PTT
 build, scan and dual watch skip it, roaming doesn't take it as a repeater and it can't be copied to the VFO (the VFO
 holds plain FM and DMR only). Its mode word is the kind's short name (`?` for an unknown id), and Home says the mode
 is not in this build. A built kind's mode module takes the channel instead.
+
+A channel whose receive frequency is outside the board's bands is parked the same way: `board.radio->rx()` refuses the
+frequency and the receiver stays on the last channel, so nothing it hears is played or shown as this channel's
+(`view.rx_off_band`), and Home says "Out of tuning range". The trunking engines never hunt, move or follow a call
+to a frequency outside the bands: DMR Tier III counts the grant as unmapped, P25 refuses it (NO_TUNE).
 
 The firmware applies tags when it reads a channel (`codeplug_channel`), so every caller sees the kind. A codeplug with
 no tag pays one walk of the tag range per change of the area.

@@ -16,6 +16,9 @@
 #include "config.h"
 #include "codeplug/codeplug.h"
 #include "hal_audio.h"
+#if CONFIG_P25_ALIAS
+#include "p25/p25_lsd.h"
+#endif
 
 // The P25 settings (RAM only, reset at start-up). On a stored P25 channel only unit_id counts (a session override)
 #define RADIO_P25_TA_AUTO	0	// talkaround: on a simplex channel (TX = RX), else off (a repeater)
@@ -80,9 +83,27 @@ typedef struct {
 	bool surveying;		// scanner fork: roaming, looking at other sites
 	bool no_site;		// sm00Z: kept to its own sites (radio_p25_own_sites), and none of them is received
 	bool all;		// sm00Z: the trunked channel follows every talk group (its own setting, or radio_p25_trunk_all)
+	// (one byte, where the fields around it left a gap: the view is copied several times over)
+	uint8_t phase : 2;	// sm00Z: the P25 phase received, 1 or 2; 0 on a trunked channel between calls
+	uint8_t p2 : 3;		// sm00Z: RADIO_P25_P2_FOLLOWING and up on a Phase 2 voice channel, else 0
+	uint8_t refused : 3;	// sm00Z: P25_REFUSE_* of a call passed over a moment ago, on the control channel; 0 none
 	uint16_t patch;		// sm00Z: the call is this patch's (supergroup ID); dst is then its Priority 1 talk group
 	uint32_t hz;		// sm00Z: a trunked channel's frequency in use: the voice channel's in a call (trunk
 				// RADIO_P25_TRUNK_VOICE), else the control channel's; 0 not known. The channel's rx_hz stays
+#if CONFIG_P25_ALIAS
+	// The caller's name as its low speed data said it (docs/spec/p25.md 4.2), "" none: the name of src, so empty
+	// until src is known. Kept with the last call heard and cleared by the next, as src is
+	char alias[P25_LSD_NAME_MAX + 1];
+#endif
+#if CONFIG_P25_GPS
+	// Where the caller is, when its link control said (p25_lc_position, docs/spec/p25.md 4.1) and the call named its
+	// caller (src), in 1e-7 degree. With our own position known, how far and which way (the radio core fills them,
+	// as the DMR call's gps_*). The word has no speed, course or altitude
+	bool pos_valid, pos_range;
+	int32_t pos_lat, pos_lon;
+	uint32_t pos_dist_m;
+	uint16_t pos_bearing;	// degrees from north, from us to the caller
+#endif
 } radio_p25_view_t;
 
 // Counters for the debug link (any task reads them; the radio task writes them while P25 runs)
@@ -116,12 +137,32 @@ typedef struct {
 void radio_p25_trunk_view(radio_p25_trunk_view_t *out);
 // sm00Z: on a voice channel now
 bool radio_p25_trunk_in_call(void);
+// Phase 2 (TDMA) voice channels on a trunked channel (radio_p25_view_t.p2, docs/spec/p25-phase2.md 7.2). On the
+// control channel, a wanted call skipped lately and why (SKIPPED); on a Phase 2 voice channel, following its slot and
+// what keeps it silent, if anything (FOLLOW)
+enum {
+	RADIO_P25_P2_NONE,
+	RADIO_P25_P2_NOT_BUILT,		// skipped: the build has no Phase 2 receiver (CONFIG_P25_PHASE2)
+	RADIO_P25_P2_MODEL,		// skipped: this radio model can't receive Phase 2
+	RADIO_P25_P2_NO_CODEC,		// skipped: nothing plays its voice (no DMR codec)
+	RADIO_P25_P2_FOLLOWING,		// on the slot
+	RADIO_P25_P2_ENCRYPTED,		// ... an encrypted call (not played)
+	RADIO_P25_P2_WEAK,		// ... too garbled to decode
+	RADIO_P25_P2_NO_SEED,		// ... scrambled, the system's identity not known yet
+};
+uint8_t radio_p25_p2_able(void);
+uint8_t radio_p25_p2_why(void);
 // sm00Z: the receiver is on another site's control channel for a moment (P25_FOLLOW_LOOK_MS): its level isn't the held
 // one's
 bool radio_p25_trunk_looking(void);
 // sm00Z: any task: trunked channels use the sites their system lists and no others (a system without a list, or with
 // more than P25_CP_SITES_MAX, isn't limited), from now on
 void radio_p25_own_sites(bool on);
+// sm00Z: how long a trunked call's channel is kept for a reply (Settings > Listening > Wait for reply). Any task
+// Off, the default, is about a channel with its own groups: one that follows every group never waits but after a simple terminator
+// 2 was Off in v3.7.0's first test builds (and 0 2.5 s): it is still Off, so 2.5 s has a value none of them stored
+enum { RADIO_P25_REPLY_OFF, RADIO_P25_REPLY_1_S, RADIO_P25_REPLY_OLD_OFF, RADIO_P25_REPLY_2_5_S, RADIO_P25_REPLY_COUNT };
+void radio_p25_reply_wait(uint8_t wait);
 
 // Transmitting on a trunked channel (radio task; docs/spec/p25-trunking.md 7). The follower's transmit side is on
 bool radio_p25_trunk_tx(void);
@@ -176,7 +217,8 @@ bool radio_p25_running(void);
 #define RADIO_P25_SCAN_GROUPS	128u	// ... the scan's
 #define RADIO_P25_PRIO_MAX	256u	// sm00Z: talk groups with a priority, in all three lists
 #define RADIO_P25_LOCKOUT_MAX	128u	// scanner fork: talk groups locked out at once
-void radio_p25_trunk_scan(const uint16_t *ids, uint8_t n);
+// tags (NULL: every id): only the ids whose tag has mask's bits equal to tag
+void radio_p25_trunk_scan(const uint16_t *ids, uint8_t n, const uint16_t *tags, uint16_t mask, uint16_t tag);
 // Scanner fork: on a listen-only trunked channel, hear talk group tg alone (0: the channel's own following again);
 // false when no listen-only trunked channel runs. Radio task. solo_tg: the one heard alone now, 0 none
 bool radio_p25_trunk_solo(uint16_t tg);
@@ -217,6 +259,20 @@ extern const radio_air_ops_t radio_p25_air;
 // sm00Z: the voice path's memory while P25 doesn't run, for a recording played on another channel. NULL while it does
 #include "p25/p25Voice.h"
 p25_voice_mem_t *radio_p25_voice_mem(void);
+#endif
+#if CONFIG_YSF
+// sm00Z: what YSF runs in while P25 doesn't (one air mode at a time): the decoders' work and the modem's options, in the
+// engine's and the follower's place. False while P25 runs
+#include "air/air_softmodem.h"
+#include "p25/p25Voice.h"
+#include "ysf/ysf.h"
+typedef struct {
+	ysf_fec_work_t *work;
+	air_softmodem_adapt_t *adapt;
+} radio_p25_ysf_mem_t;
+bool radio_p25_ysf_mem(radio_p25_ysf_mem_t *out);
+// The voice path's memory for a VW call. The DMR vocoder may lend it: its voice path is stopped first. NULL while P25 runs
+p25_voice_mem_t *radio_p25_vw_mem(void);
 #endif
 #ifndef HAL_VOCODER_LEND_BYTES
 // The memory P25 runs in while it doesn't (another air mode runs in it, one at a time): NULL while P25 runs

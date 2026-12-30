@@ -5,7 +5,7 @@
 
 sm00Z turns the Baofeng DM-32UV into a **scanner that only listens**. It follows P25 trunked radio systems, the kind many states and counties use for public safety, and it receives a good deal more.
 
-This manual covers version **3.6.10** of the firmware, of the computer programs **sm00Z CPS** and **sm00Z Rescue** and of the **Android app**. The programs and the app show their version themselves: the CPS and Rescue in the title of the window.
+This manual covers version **3.7.0** of the firmware, of the computer programs **sm00Z CPS** and **sm00Z Rescue** and of the **Android app**. The programs and the app show their version themselves: the CPS and Rescue in the title of the window.
 
 ![Home on a trunked channel, waiting for a call](img/radio-home-idle.webp)
 ![A Priority 1 call](img/radio-home-call.webp)
@@ -13,10 +13,13 @@ This manual covers version **3.6.10** of the firmware, of the computer programs 
 
 ## What it does
 
-- **Follows P25 trunked systems.** It finds the strongest site, follows the calls and plays the talk groups you care about first.
+- **Follows P25 trunked systems,** Phase 1 and Phase 2. It finds the strongest site, follows the calls and plays the talk groups you care about first.
 - **Records calls.** The P25 and DMR calls you hear are kept on the radio, about 3½ hours of talk, with the time, the talk group and the caller.
 - **Goes to the right zone by itself.** It can change to the zone of the county whose site it hears.
-- **Receives other modes:** DMR, NXDN, M17, D-STAR, FM, the AM air band, broadcast FM and APRS.
+- **Receives other modes:** DMR, NXDN, M17, D-STAR, System Fusion, FM, the AM air band, broadcast FM and APRS.
+- **Tells you when it matters:** fire pages, P25 emergencies and US weather alerts, each with its own sound and a list to look back at.
+- **Shows more than voice:** boats, messages of aircraft, pagers and a picture of the signals around a frequency.
+- **Can be put together to your taste.** The Windows program makes a firmware with only the features you check.
 - **Is set up from a computer or an Android phone,** and in part on its own keys.
 
 ## What it doesn't do
@@ -26,8 +29,9 @@ This manual covers version **3.6.10** of the firmware, of the computer programs 
 | Transmit | Every way to transmit is left out of the firmware. PTT does nothing |
 | Play encrypted calls | There is no decryption in it. Encrypted calls are shown and skipped |
 | Receive 700 and 800 MHz systems | The radio can't receive a useful signal there |
-| Follow P25 Phase II voice | The radio can't decode its TDMA voice |
-| Follow Motorola SmartZone or EDACS systems | They aren't P25 Phase I |
+| Follow Motorola SmartZone or EDACS systems | They aren't P25 |
+
+Some features are marked **experimental**. They work in tests with made-up signals and are still waiting for proof on real ones: P25 Phase 2, System Fusion, M17, D-STAR, Capacity Plus, weather alerts, pagers, boats, aircraft and the recording of FM and AM. [Chapter 23](23-limits.md#not-yet-confirmed-on-a-real-radio) has the list.
 
 The names on the radio's pictures in this manual are samples.
 
@@ -37,7 +41,7 @@ The names on the radio's pictures in this manual are samples.
 |---|---|
 | **Firmware** | The program inside the radio |
 | **Codeplug** | The radio's channels, zones, talk groups, systems and most settings. One file |
-| **sm00Z CPS** | The Windows program, in the Start menu as **sm00Z CPS - Scanner Version**. CPS means customer programming software: it isn't a scanner itself. Edits codeplugs, installs firmware, plays recordings, backs up and restores |
+| **sm00Z CPS** | The Windows program, in the Start menu as **sm00Z CPS - Scanner Version**. CPS means customer programming software: it isn't a scanner itself. Edits codeplugs, installs and builds firmware, plays recordings, backs up and restores |
 | **sm00Z Rescue** | Only the backup and restore part, as a program of its own |
 | **sm00Z for Android** | The same jobs from a phone or tablet |
 

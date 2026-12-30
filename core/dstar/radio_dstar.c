@@ -9,12 +9,14 @@
 #include "radio/mic_gain_pcm.h"
 #include "dsp/fxp.h"
 #include "radio/digital_rx_trim.h"
+#include "radio/beep.h"
 #include "radio_dstar.h"
 #include "dstar_codeplug.h"
 #include "ambe_wire.h"
 #include "dv_engine.h"
 
 #define QUEUE 16u // retain mic frames during simplex acquisition and the protected header
+#define RX_PREROLL 2u // cushion PCM playback against modem delivery jitter
 #define SIMPLEX_ACQUIRE_MS 120u
 #define PCM_PERIOD_US (AUDIO_BLOCK_MS * 1000u)
 #define MAX_CODEC_DEBT_US (2u * PCM_PERIOD_US)
@@ -38,7 +40,8 @@ typedef struct {
 	uint8_t call, ended, tx_gen, codec_gen;
 	uint8_t lead;
 	bool speaker, tx_slow, keyed;
-	bool streaming, sending, codec_slow;
+	bool streaming, sending, codec_slow, rx_recovering, rx_buffering;
+	bool mixing, routed;	// sm00Z: a beep is in the stream; the speaker is on it, for the voice or the beep
 	uint8_t source[8];
 	dstar_header_t header;
 	bool route_ok;
@@ -79,13 +82,18 @@ static bool get(voice_queue_t *q, uint8_t gen, uint8_t *frame)
 	return false;
 }
 
-static void start(const dstar_header_t *header, void *ctx)
+static void take_source(dstar_radio_t *r, const dstar_header_t *header)
 {
-	dstar_radio_t *r = ctx;
 	for (unsigned i = 0; i < 8; i++) {
 		uint8_t ch = header ? header->my[i] : ' ';
 		STORE(r->source[i], ch >= ' ' && ch <= '~' ? ch : ' ');
 	}
+}
+
+static void start(const dstar_header_t *header, void *ctx)
+{
+	dstar_radio_t *r = ctx;
+	take_source(r, header);
 	STORE(r->call, (uint8_t)(LOAD(r->call) + 1u));
 }
 
@@ -101,19 +109,42 @@ static void end(void *ctx)
 	STORE(r->ended, LOAD(r->call));
 }
 
+// sm00Z: who calls, read from the slow data of a call entered late
+static void late_header(const dstar_header_t *header, void *ctx) { take_source(ctx, header); }
+
 static bool tx_voice(uint8_t frame[DSTAR_VOICE_BYTES], void *ctx)
 {
 	dstar_radio_t *r = ctx;
 	return get(&r->tx, LOAD(r->tx_gen), frame);
 }
 
+// The speaker on the stream while there is a voice or a beep in it. A switch empties its queue: only when it changes
+static void route(dstar_radio_t *r)
+{
+	bool on = r->speaker || r->mixing;
+	if (r->routed == on)
+		return;
+	r->routed = on;
+	if (audio->speaker_pcm)
+		audio->speaker_pcm(on);
+}
+
 static void speaker(dstar_radio_t *r, bool on)
 {
 	if (LOAD(r->speaker) == on)
 		return;
-	if (audio->speaker_pcm)
-		audio->speaker_pcm(on);
 	STORE(r->speaker, on);
+	route(r);
+}
+
+static bool rx_preroll_ready(const voice_queue_t *q, uint8_t gen)
+{
+	uint8_t t = LOAD(q->tail), h = LOAD(q->head);
+	unsigned ready = 0;
+	while (t != h)
+		if (q->generation[t++ % QUEUE] == gen && ++ready == RX_PREROLL)
+			return true;
+	return false;
 }
 
 typedef struct {
@@ -150,14 +181,18 @@ static void codec_block(void *arg)
 		r->sending = sending;
 		r->codec_gen = gen;
 		r->codec_debt_us = 0;
-		r->codec_slow = false;
+		r->codec_slow = r->rx_recovering = false;
+		r->rx_buffering = !sending;
 		dstar_ambe_reset(&r->codec);
 		r->lead = (audio->speaker_lead_ms + AUDIO_BLOCK_MS - 1u) / AUDIO_BLOCK_MS;
 	}
 	uint8_t raw[DSTAR_AMBE_BITS], frame[DSTAR_VOICE_BYTES];
-	if (r->codec_slow) {
-		if (!sending)
-			get(&r->rx, gen, frame);
+	if (r->codec_slow)
+		return;
+	if (!sending && r->rx_recovering && r->codec_debt_us) {
+		// Drop expired RX blocks while catching up, then retry during this call.
+		get(&r->rx, gen, frame);
+		r->codec_debt_us = r->codec_debt_us > PCM_PERIOD_US ? r->codec_debt_us - PCM_PERIOD_US : 0;
 		return;
 	}
 	uint32_t now = board.air->now_us();
@@ -168,9 +203,16 @@ static void codec_block(void *arg)
 		dstar_ambe_wire_encode(raw, frame);
 		put(&r->tx, gen, frame);
 	} else {
-		if (LOAD(r->rx.head) == LOAD(r->rx.tail) && LOAD(r->ended) == gen)
+		bool ended = LOAD(r->ended) == gen;
+		if (ended && LOAD(r->rx.head) == LOAD(r->rx.tail))
 			return;
-		speaker(r, true);
+		if (r->rx_buffering) {
+			if (!ended && !rx_preroll_ready(&r->rx, gen))
+				return;
+			r->rx_buffering = false;
+		}
+		if (!r->rx_recovering)
+			speaker(r, true);
 		if (r->lead != 0) {
 			r->lead--;
 			return;
@@ -185,14 +227,21 @@ static void codec_block(void *arg)
 	if (elapsed <= PCM_PERIOD_US) {
 		uint32_t spare = PCM_PERIOD_US - elapsed;
 		r->codec_debt_us = spare < r->codec_debt_us ? r->codec_debt_us - spare : 0;
+		if (r->rx_recovering) {
+			r->rx_recovering = false;
+			speaker(r, true);
+		}
 	} else if (elapsed - PCM_PERIOD_US < MAX_CODEC_DEBT_US - r->codec_debt_us) {
 		r->codec_debt_us += elapsed - PCM_PERIOD_US;
 	} else {
-		r->codec_slow = true;
-		if (sending)
+		if (sending) {
+			r->codec_slow = true;
 			STORE(r->tx_slow, true);
-		else
+		} else {
+			r->codec_debt_us = MAX_CODEC_DEBT_US;
+			r->rx_recovering = true;
 			speaker(r, false);
+		}
 	}
 }
 
@@ -207,6 +256,10 @@ static void pcm(const int16_t *mic, int16_t *spk, void *ctx)
 	codec_block(&b);
 #endif
 	digital_rx_trim_apply(spk);
+#if CONFIG_BEEP
+	STORE(r->mixing, beep_mix(spk));
+	route(r);
+#endif
 }
 
 static void pause(dstar_radio_t *r)
@@ -215,7 +268,9 @@ static void pause(dstar_radio_t *r)
 		audio->stop();
 		r->streaming = false;
 	}
-	speaker(r, false);
+	STORE(r->mixing, false);
+	STORE(r->speaker, false);
+	route(r);
 }
 
 static bool callsign(uint8_t dst[8], const char *name)
@@ -254,9 +309,14 @@ bool radio_dstar_running(void)
 	return radio != NULL;
 }
 
+bool radio_dstar_streaming(void)
+{
+	return radio != NULL && radio->streaming;
+}
+
 void radio_dstar_begin(const channel_t *channel, uint16_t number)
 {
-	static const dstar_engine_hooks_t hooks = { .rx = { start, voice, end }, .tx_voice = tx_voice };
+	static const dstar_engine_hooks_t hooks = { .rx = { start, voice, end, late_header }, .tx_voice = tx_voice };
 	radio_dstar_end();
 	if (!radio_dstar_fits())
 		return;
@@ -302,7 +362,7 @@ bool radio_dstar_poll(radio_dstar_view_t *view)
 		bool queued = LOAD(r->rx.head) != LOAD(r->rx.tail);
 		if (!r->streaming && (v.rx || queued))
 			r->streaming = audio->start(pcm, r);
-		if (r->streaming && !v.rx && !queued && (!audio->spk_pending || !audio->spk_pending()))
+		if (r->streaming && !v.rx && !queued && !LOAD(r->mixing) && (!audio->spk_pending || !audio->spk_pending()))
 			pause(r);
 		v.played = LOAD(r->speaker);
 		for (unsigned i = 0; i < 8; i++)

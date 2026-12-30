@@ -40,6 +40,7 @@ uint8_t crash_reset_cause(uint8_t chip, bool kept, bool soft);
 const char *crash_reset_name(uint8_t cause);
 // From the tick: the uptime, kept for the next start
 void crash_alive(uint32_t now_ms);
+#define CRASH_CLEAN_RUN_MS	120000u	// a start that ran this long ends a run of crashes (CRASH_F_RAN)
 
 // --- Capture (firmware only: crash_capture.c) ---
 
@@ -66,6 +67,8 @@ void crash_seal(crash_record_t *r, const crash_record_t *prev);
 void crash_reseal(crash_record_t *r);
 // The commit hash's first 8 hex digits as a number; *dirty when the build had local changes. 0 when unknown
 uint32_t crash_build_id(const char *version, bool *dirty);
+// The record is of the firmware that runs now, not of one before an update
+bool crash_same_build(const crash_record_t *r);
 
 // The report: a compact binary form for the air (docs/spec/crash-log.md 4). Returns its length, 0 if max is too small
 // for the fixed part. Stack words that point into code follow, as many as fit (at most CRASH_PACK_RET_MAX)

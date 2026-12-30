@@ -78,3 +78,30 @@ uint8_t batt_backlight_pct(uint8_t brightness, uint16_t dim_s, uint16_t off_s, u
 	}
 	return pct;
 }
+
+uint8_t batt_pct_alert(uint8_t *last, uint8_t pct, uint8_t warn)
+{
+	static const uint8_t lower[] = { 25, 15, 10, 5 };
+	if (warn == 0) {
+		*last = 0;
+		return 0;
+	}
+	if (pct == 0 || pct > 100) {
+		return 0;
+	}
+	uint8_t level = pct <= warn ? warn : 0;	// the lowest level the battery is at or below
+	for (uint8_t i = 0; level != 0 && i < sizeof lower; i++) {
+		if (lower[i] < level && pct <= lower[i]) {
+			level = lower[i];
+		}
+	}
+	if (*last != 0 && pct >= *last + BATT_ALERT_HYST_PCT) {
+		*last = level;	// charging: the levels it is clear of warn again
+		return 0;
+	}
+	if (level == 0 || (*last != 0 && level >= *last)) {
+		return 0;
+	}
+	*last = level;
+	return level;
+}

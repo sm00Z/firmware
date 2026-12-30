@@ -67,6 +67,7 @@ typedef struct {
 	bool kiss;		// KISS TNC on the host port
 	bool to_is;		// our beacons to APRS-IS through the host helper
 	bool rx_on;		// receive on the APRS frequency (boards with a receive path)
+	bool rx_mute;		// sm00Z: the speaker silent on the APRS frequency, decoding goes on (CONFIG_APRS_OWN)
 	bool igate;		// RF -> APRS-IS
 	bool igate_tx;		// APRS-IS -> RF
 	uint8_t digi;		// aprs_digi_mode_t
@@ -75,6 +76,8 @@ typedef struct {
 void aprs_cfg_default(aprs_cfg_t *c);
 // The APRS frequency c selects (0 = none)
 uint32_t aprs_cfg_freq(const aprs_cfg_t *c);
+// sm00Z (CONFIG_APRS_OWN): this is the APRS frequency and its sound is off
+bool aprs_rx_mutes(uint32_t rx_hz);
 // Frequency of a region (0 for APRS_REGION_CUSTOM)
 uint32_t aprs_region_hz(uint8_t region);
 const char *aprs_region_name(uint8_t region);

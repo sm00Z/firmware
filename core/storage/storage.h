@@ -105,6 +105,13 @@ typedef enum {
 // erase per sector that isn't blank (a 1 MB area: up to 256)
 storage_native_t storage_native_erase(void);
 
+#if CONFIG_CODEPLUG_LOCK
+// sm00Z: everything of the owner's off the flash: the codeplug (each place one can be), the ID database and the map, the
+// recordings, the call log, the alerts and the site memory. The settings, the journal and the calibration stay. step is
+// called with the sectors looked at and how many there are. false: a sector couldn't be erased (the rest are)
+bool storage_wipe(void (*step)(uint32_t done, uint32_t total));
+#endif
+
 // --- Deferred flash work: a task that must not wait for the flash (the UI) hands a job to the housekeeping task,
 // which runs it from its loop (storage_job_poll, every 100 ms). One job at a time, posted from one task ---
 typedef void (*storage_job_fn)(void *ctx);

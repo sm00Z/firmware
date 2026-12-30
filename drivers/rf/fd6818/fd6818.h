@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 lyra XE1POC (changes)
 // FD6818 single-chip VHF/UHF transceiver: chip driver, independent of the board
 // (docs/spec/hardware-dm32.md 8). No datasheet exists; register values are the ones the working firmware uses.
 //
@@ -82,6 +83,7 @@ typedef struct {
 	uint32_t freq_10hz;	// last frequency written, 10 Hz units (0 = none)
 	uint16_t bw_reg;	// last 0x43 value
 	uint16_t state;		// last 0x30 value
+	bool dcs_tail_armed;	// the auxiliary detector has confirmed this DCS code with the tail absent
 #if CONFIG_AM_RX
 	bool am : 1;		// the AM set-up is on (fd6818_set_am)
 	uint8_t air : 2;	// fd6818_air_t: the air words are written
@@ -93,6 +95,7 @@ typedef struct {
 	uint8_t air : 2;
 	uint8_t air_open : 2;
 #endif
+	uint16_t weak_rx_saved;	// original 0x13 during the high-band receive trial, zero otherwise
 } fd6818_t;
 
 // Registers with a known meaning
@@ -108,12 +111,14 @@ typedef struct {
 #define FD6818_REG_FREQ_HI	0x39
 #define FD6818_REG_BAND_B	0x40
 #define FD6818_REG_BANDWIDTH	0x43
+#define FD6818_REG_AF_PATH	0x2B	// the AF output's filters: 0xC000 for FM, 0x0700 (none) for DMR
 #define FD6818_REG_AF		0x47	// AF output: 0x6042 = muted in FM, FD6818_AF_FM / FD6818_AF_AM below
 #define FD6818_REG_VOLUME	0x48
 #define FD6818_REG_AM_4A	0x4A	// FD6818_AM_4A in AM, else the variant's init word (if any); meaning not known
 #define FD6818_REG_SQ_NOISE	0x4F	// squelch noise thresholds: noise_sq_th_out 14:8, noise_sq_th_in 6:0 (guide, squelch)
 #define FD6818_REG_SUBAUDIO	0x51
 #define FD6818_REG_CSS_THRESH	0x52
+#define FD6818_REG_SUBAUDIO_STATUS	0x60	// b11:10 inverted/normal DCS, b1 CTCSS1
 #define FD6818_REG_NOISE	0x65
 #define FD6818_REG_RSSI		0x67
 #define FD6818_REG_TONE1	0x71
@@ -214,6 +219,8 @@ void fd6818_init(fd6818_t *dev);
 void fd6818_set_mode(fd6818_t *dev, fd6818_mode_t mode);
 // Mute (0x30 = idle), band select, frequency (8.3 order). The state stays idle: set_state next
 void fd6818_set_freq(fd6818_t *dev, uint32_t hz);
+// Called on ordinary RX polls with the channel frequency before reference trim and the unmodified RSSI.
+void fd6818_weak_rx(fd6818_t *dev, uint32_t hz, int16_t dbm);
 void fd6818_set_bandwidth(fd6818_t *dev, uint16_t bw_reg);
 // A P25 or NXDN session on the DMR set-up: the variant's air words for its time, the DMR words back after it, and the
 // filter to write to 0x43 for either. fd6818_set_mode ends it first
@@ -247,6 +254,15 @@ bool fd6818_rx_tone_ok(fd6818_t *dev, fd6818_tone_t type);
 // air band), and fd6818_am_status on each status reading. Off (from AM): 0x47 to the FM word, 0x13, the AM-specific
 // 0x48 and 0x4A to what they were before AM; outside AM it writes nothing. fd6818_set_mode ends AM first
 void fd6818_set_am(fd6818_t *dev, bool am);
+
+// DM-32 air band (hardware-dm32.md 8.7): repeat the AF selection on unmute.
+// A full AM retune here would discard the gain already learned during squelch.
+static inline void fd6818_am_unmute(fd6818_t *dev)
+{
+	if (dev->am && dev->state == FD6818_STATE_RX)
+		fd6818_write(dev, FD6818_REG_AF, FD6818_AF_AM);
+}
+
 // In AM, one status reading (0x65, 0x67): rssi_dbm gets the gain the loop took off added back, noise the AM squelch
 // value (fd6818_am_noise), and the gain loop takes its step (writing 0x13 when the gain changes). Outside AM it changes
 // nothing and returns false

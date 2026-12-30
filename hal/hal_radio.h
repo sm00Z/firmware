@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 lyra XE1POC (changes)
 // Radio: what the core asks of the RF side, whatever chips the board has.
 // The board composes its RF chip, modem / audio chip, band and PA switching and calibration behind this.
 #ifndef HAL_RADIO_H
@@ -11,7 +12,7 @@
 // RADIO_MODE_P25 and RADIO_MODE_NXDN are a channel's modes only (the radio core runs them with the board in
 // RADIO_MODE_DMR, its modem chip's digital mode, docs/spec/p25.md 7, docs/spec/nxdn.md 6): set_mode never gets them.
 // The numbers are stored (the VFO's settings): 4 stays unused, older versions gave it to a mode since removed
-typedef enum { RADIO_MODE_FM, RADIO_MODE_DMR, RADIO_MODE_P25, RADIO_MODE_NXDN, RADIO_MODE_RETIRED_4, RADIO_MODE_M17,
+typedef enum { RADIO_MODE_FM, RADIO_MODE_DMR, RADIO_MODE_P25, RADIO_MODE_NXDN, RADIO_MODE_YSF, RADIO_MODE_M17,
 	RADIO_MODE_DSTAR } radio_mode_t;
 typedef enum { RADIO_BW_12K5, RADIO_BW_25K } radio_bw_t;
 
@@ -25,6 +26,7 @@ typedef struct {
 	int16_t rssi_dbm;
 	uint8_t noise;		// chip noise reading, larger = more noise (1 dB units where the chip allows); UINT8_MAX when it can't hear
 	bool carrier;		// the chip's own squelch says carrier (if it has one)
+	bool dcs_turnoff;	// confirmed 134.4 Hz DCS tail, separate from ordinary code loss
 	bool tone_ok;		// the RX sub-audio tone or code matches (true when none is set)
 } radio_status_t;
 
@@ -52,6 +54,12 @@ typedef struct {
 	bool volume_pcm;
 	// Extra noise units allowed to open FM at squelch 1. Must be less than the core's close hysteresis.
 	uint8_t fm_squelch_l1_margin;
+	// Minimum consecutive failed FM hold samples, including fast close. Zero keeps the core's timing.
+	// Applies to ordinary FM only, not AM or broadcast FM.
+	uint8_t fm_squelch_min_close_polls;
+	// Optional, any task: allow the board's extra receive gain on weak signals (CONFIG_WEAK_UHF); off until called
+	void (*weak_rx)(bool on);
+	bool (*weak_rx_useful)(void);	// with weak_rx: false where this radio has the full gain anyway
 	// Optional: during FM TX, send a single audio tone of hz instead of the microphone (1750 Hz burst, roger beep);
 	// 0 = the microphone again. False when the board can't (not in FM TX)
 	bool (*tx_tone)(uint16_t hz);

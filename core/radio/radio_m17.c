@@ -205,6 +205,8 @@ bool radio_m17_poll(radio_m17_view_t *v)
 			n.flags |= RADIO_M17_PLAYED;
 		if (ev.rx.late)
 			n.flags |= RADIO_M17_LATE;
+		if (ev.rx_active && ev.rx.have_lsf && M17_TYPE_ENC(ev.rx.type) != 0)
+			n.flags |= RADIO_M17_ENC;
 		n.tx = ev.tx;
 		n.can = (uint8_t)M17_TYPE_CAN(ev.rx.type);
 		n.tx_can = eng->cfg.tx_can;

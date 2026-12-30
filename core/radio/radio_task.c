@@ -9,6 +9,8 @@
 #include "radio/radio_deadline.h"
 #include "radio/radio_sm.h"
 #include "radio/radio_trunk.h"
+#include "board.h"
+#include "crash/crash.h"	// board.input: the safe start key
 #include "hal_time.h"
 #include "config.h"
 #if CONFIG_MONITOR_SCAN
@@ -90,6 +92,9 @@ static const debuglink_air_core_t bench_core;	// below
 #if CONFIG_DMR_TRUNK
 static radio_t3_view_t shared_t3;	// ... and the whole trunking view (radio_get_t3_view)
 #endif
+#if CONFIG_DMR_ROAMING
+static radio_roam_detail_t shared_roamd;	// ... and roaming's detail (radio_with_roam_detail)
+#endif
 static volatile bool dtmf_ready;	// shared_view.dtmf_ready, read without the lock (radio_dtmf_ready)
 #if CONFIG_DUAL_WATCH
 static channel_t shared_vfo[2];		// the VFOs' settings (radio_get_vfo), under view_lock
@@ -160,6 +165,9 @@ static void publish(void)
 #if CONFIG_DMR_TRUNK
 	radio_sm_t3_brief(&sm);
 	shared_t3 = radio_t3v;
+#endif
+#if CONFIG_DMR_ROAMING
+	shared_roamd = radio_roamd;
 #endif
 	shared_view = sm.view;
 	dtmf_ready = sm.view.dtmf_ready;
@@ -342,6 +350,21 @@ void radio_core_start(void)
 	// them. Here, not in radio_sm_init: its frame isn't live under the settings save down to the flash driver
 	zone_edit_settle();
 #endif
+	bool safe = false;
+#if CONFIG_CRASH_LOG
+	const crash_record_t *rec = crash_last();
+	safe = rec != NULL && !(rec->flags & CRASH_F_RAN) && rec->count >= RADIO_SAFE_AFTER_CRASHES && crash_same_build(rec);
+#endif
+	// Read here, before the input task runs. A key counts once two scans agree
+	if (board.input != NULL && board.input->scan != NULL) {
+		uint32_t keys = 0;
+		for (uint8_t i = 0; i < 3; i++) {
+			keys = board.input->scan();
+			vTaskDelay(pdMS_TO_TICKS(10));
+		}
+		safe = safe || radio_boot_key_safe(keys);
+	}
+	radio_sm_boot_safe(safe);
 	radio_sm_init(&sm, hal_millis());
 #if CONFIG_DMR
 	dmr_call_set_wake(wake);
@@ -349,6 +372,9 @@ void radio_core_start(void)
 #if CONFIG_DMR_TRUNK
 	radio_sm_t3_brief(&sm);
 	shared_t3 = radio_t3v;
+#endif
+#if CONFIG_DMR_ROAMING
+	shared_roamd = radio_roamd;
 #endif
 	shared_view = sm.view;
 	shared_serial = sm.serial;
@@ -375,6 +401,19 @@ void radio_get_view(radio_view_t *v)
 	*v = shared_view;
 	xSemaphoreGive(view_lock);
 }
+
+#if CONFIG_DMR_ROAMING
+void radio_with_roam_detail(void (*fn)(const radio_roam_detail_t *d, void *ctx), void *ctx)
+{
+	if (view_lock == NULL) {
+		fn(&shared_roamd, ctx);	// all zero: the radio task hasn't started
+		return;
+	}
+	xSemaphoreTake(view_lock, portMAX_DELAY);
+	fn(&shared_roamd, ctx);
+	xSemaphoreGive(view_lock);
+}
+#endif
 
 #if CONFIG_DMR_TRUNK
 void radio_with_t3_view(void (*fn)(const radio_t3_view_t *x, void *ctx), void *ctx)
@@ -458,7 +497,19 @@ radio_vfo_copy_t radio_req_vfo_copy_checked(void)
 	}
 	return r;
 }
+#if CONFIG_FIRE_TONES
+void radio_req_fire_reset(void) { post(RREQ_FIRE_RESET, 0, 0); }
+#endif
+#if CONFIG_BCAST_FM
+void radio_req_fmr(uint32_t hz) { post(RREQ_FMR, (int32_t)hz, pdMS_TO_TICKS(50)); }	// an end must not be lost
+#endif
 void radio_req_vfo_set(uint32_t hz) { post(RREQ_VFO_SET, (int32_t)hz, 0); }
+#if CONFIG_PAGERS
+void radio_req_pagers(uint8_t mode) { post(RREQ_PAGERS, mode, pdMS_TO_TICKS(50)); }
+#endif
+#if CONFIG_HEARD_LISTS
+void radio_req_heard(uint8_t kind, uint8_t what) { post(RREQ_HEARD, kind << 8 | what, pdMS_TO_TICKS(50)); }
+#endif
 #if CONFIG_CW
 static int32_t cw_control(uint8_t action, uint8_t wpm, uint16_t pitch_hz)
 {
@@ -523,6 +574,27 @@ bool radio_req_monitor_scan_start(uint32_t lo_hz, uint32_t hi_hz, uint32_t step_
 	return sent;
 }
 
+#if CONFIG_SPECTRUM
+bool radio_req_spectrum(uint32_t center_hz, uint32_t step_hz, uint8_t bins)
+{
+	uint32_t half = bins / 2u * step_hz;
+
+	if (requests == NULL || view_lock == NULL || step_hz < 6250u || bins < 3u || bins > SPECTRUM_BINS || (bins & 1u) == 0 ||
+	    center_hz <= half)
+		return false;
+	xSemaphoreTake(view_lock, portMAX_DELAY);
+	bool sent = false;
+	if (!monitor_start_pending) {
+		static const radio_req_t req = { .type = RREQ_MONITOR_SCAN_START };
+		pending_monitor = (struct mc_cfg){ .lo = center_hz - half, .hi = center_hz + half, .step = step_hz,
+			.threshold = -150, .filter = MC_BOTH, .sweep = true };
+		sent = monitor_start_pending = send(&req, 0);
+	}
+	xSemaphoreGive(view_lock);
+	return sent;
+}
+#endif
+
 bool radio_req_monitor_scan_list(const uint32_t *hz, uint8_t count, uint16_t mask)
 {
 	if (!requests || !view_lock || !hz || !count || count > MC_LIST_MAX)
@@ -553,6 +625,7 @@ bool radio_req_monitor_scan_list(const uint32_t *hz, uint8_t count, uint16_t mas
 void radio_req_monitor_scan(uint8_t cmd) { post(RREQ_MONITOR_SCAN, cmd, pdMS_TO_TICKS(50)); }
 #endif
 void radio_req_monitor_held_up(void) { post(RREQ_MONITOR, 2, pdMS_TO_TICKS(50)); }
+void radio_req_monitor_latch(bool on) { post(RREQ_MONITOR, on ? 3 : 0, pdMS_TO_TICKS(50)); }
 void radio_req_power(int8_t dir) { post(RREQ_POWER, dir, 0); }
 void radio_req_squelch(int8_t dir) { post(RREQ_SQUELCH, dir, 0); }
 // The level must not be lost: the user looks at the bar, and the setting is already saved

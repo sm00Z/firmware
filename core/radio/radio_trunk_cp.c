@@ -16,7 +16,8 @@ _Static_assert(RADIO_T3_SYSTEMS == CODEPLUG_SYSTEMS_RUN, "an imported system lan
 // system code takes effect only while the system runs listen only (t3_channel): a radio never registers on a system
 // it only heard
 #define CP_OPTS		(T3_OPT_ALLCALL | T3_OPT_EMERGENCY_ANY | T3_OPT_MONITOR | T3_OPT_LEARN_SYSCODE | T3_OPT_PRIVATE | \
-			 T3_OPT_REG_TG | T3_OPT_ALS | T3_OPT_KILL | T3_OPT_NO_ROAM | T3_OPT_STUN | T3_OPT_CONNECT_PLUS)
+			 T3_OPT_REG_TG | T3_OPT_ALS | T3_OPT_KILL | T3_OPT_NO_ROAM | T3_OPT_STUN | T3_OPT_CONNECT_PLUS | \
+			 (CONFIG_DMR_CAPPLUS ? T3_OPT_CAPACITY_PLUS : 0))
 #define OPT_IP_GW	0x1000u		// off-net IP through the system's IP gateway (the radio core's, not the engine's)
 
 // The type's block (1): the fields up to the site count, then the sites
@@ -89,6 +90,12 @@ bool radio_t3_load(uint8_t n, radio_t3_setup_t *s)
 		// A Connect Plus site is followed listen only: the engine has no Connect Plus access side
 		c->opts |= T3_OPT_LISTEN_ONLY;
 		c->opts &= (uint16_t)~T3_OPT_LEARN_SYSCODE;
+	}
+	if (c->opts & T3_OPT_CAPACITY_PLUS) {
+		// Capacity Plus: listen only too, and only the options that choose what is heard
+		c->opts = (uint16_t)((c->opts & (T3_OPT_CAPACITY_PLUS | T3_OPT_MONITOR | T3_OPT_EMERGENCY_ANY)) |
+				     T3_OPT_LISTEN_ONLY | T3_OPT_NO_ROAM);
+		opts = 0;
 	}
 	s->ip_gw = (opts & OPT_IP_GW) != 0;
 	s->allcall = (opts & T3_OPT_ALLCALL) != 0;

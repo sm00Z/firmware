@@ -20,8 +20,10 @@ REGISTRY_JSON := tools/rfoundry/rfoundry/registry.json
 REGISTRY_SRC := $(wildcard boards/*/board.toml boards/*/board.mk boards/*/config.mk boards/*/*.ld boards/*/*.c \
 	boards/*/pins.h platform/*/platform.toml platform/*/platform.mk platform/*/config.mk) tools/boards.py
 RFOUNDRY_PYTHON = $(shell tools/rfoundry_python.sh 2>/dev/null)
+# The switches given to make are for the radio being built: the registry reads every radio's own
+OWN_SWITCHES = $(filter CONFIG_%,$(foreach o,$(MAKEOVERRIDES),$(firstword $(subst =, ,$(o)))))
 $(REGISTRY_JSON): $(REGISTRY_SRC)
-	@py="$(RFOUNDRY_PYTHON)"; if [ -n "$$py" ]; then "$$py" tools/boards.py json --for rfoundry --out $@ && touch $@; \
+	@py="$(RFOUNDRY_PYTHON)"; if [ -n "$$py" ]; then env -u MAKEFLAGS -u VARIANT $(OWN_SWITCHES:%=-u %) "$$py" tools/boards.py json --for rfoundry --out $@ && touch $@; \
 	else echo "note: $@ is older than the board registry; no Python 3.11 to regenerate it (tools/rfoundry_python.sh)"; fi
 registry: $(REGISTRY_JSON)
 .PHONY: registry
@@ -117,11 +119,29 @@ endif
 ifeq ($(CONFIG_MDC1200),y)
 CORE_DIRS += core/mdc
 endif
+ifeq ($(CONFIG_DTMF_PAGES),y)
+CORE_DIRS += core/dtmf
+endif
+ifeq ($(CONFIG_WEATHER),y)
+CORE_DIRS += core/weather
+endif
+ifeq ($(CONFIG_PAGERS),y)
+CORE_DIRS += core/pager
+endif
+ifeq ($(CONFIG_AIS),y)
+CORE_DIRS += core/ais
+endif
+ifeq ($(CONFIG_ACARS),y)
+CORE_DIRS += core/acars
+endif
 ifeq ($(CONFIG_M17),y)
 CORE_DIRS += core/m17
 endif
 ifeq ($(CONFIG_DSTAR),y)
 CORE_DIRS += core/dstar
+endif
+ifeq ($(CONFIG_YSF),y)
+CORE_DIRS += core/ysf
 endif
 ifeq ($(CONFIG_MBE),y)
 CORE_DIRS += core/mbe
@@ -149,6 +169,8 @@ endif
 ifeq ($(filter y,$(CONFIG_HOTSPOT) $(CONFIG_SFR_CWID) $(CONFIG_CW)),)
 APP_SRC := $(filter-out core/radio/morse.c,$(APP_SRC))
 endif
+# 64-bit division in place of the compiler library's, on every radio
+APP_SRC += $(filter-out $(APP_SRC),core/support/div64.c)
 # The stub entry without the debug link: its listener uses the debug link's framing (dl_frame.c, no RTOS or board)
 ifeq ($(CONFIG_STUB_ENTRY)$(CONFIG_DEBUGLINK),yn)
 APP_SRC += core/debuglink/dl_frame.c
@@ -285,7 +307,9 @@ $(if $(RFOUNDRY_RELEASE),,$(error RELEASE=$(RELEASE) is not a release name: vYY.
 endif
 # RFOUNDRY_BOARD_ID: the board's id (boards/<id>), for platform code that names things after the board (the HR_C7000 codec
 # host's profile ids, "<id>-<stock tag>"); core/ never uses it
-DEFS := $(MCU_DEFS) $(FEATURE_DEFS) -DRFOUNDRY_BOARD_ID=\"$(BOARD)\"
+# STACK_DEFS: larger task stacks for a set of features that needs them (tools/picker.py build measures them)
+STACK_DEFS ?=
+DEFS := $(MCU_DEFS) $(FEATURE_DEFS) $(STACK_DEFS) -DRFOUNDRY_BOARD_ID=\"$(BOARD)\"
 
 OPT ?= -Os
 # Every function's frame size and calls, next to each object (or each LTO partition, next to the .elf), for the stack
@@ -306,7 +330,8 @@ LDFLAGS := $(CPUFLAGS) -T$(LDSCRIPT) -Lplatform/$(PLATFORM) -Wl,--defsym=__app_b
 # it (some STM32 radios do: without it their images don't hold their features). LTO_3P=1 takes the
 # third-party code (HAL, CMSIS, FreeRTOS, TinyUSB) along: FreeRTOS marks what its port's inline assembly reaches portDONT_DISCARD, and the
 # vectors and SystemInit are referenced from the assembly start-up, which the linker sees. Files with file-scope
-# assembly are never in it (LTO_EXCLUDE). The optimization flags go to the link too, where the code is generated
+# assembly are never in it (LTO_EXCLUDE), nor is the 64-bit division, whose calls the compiler makes after it has read
+# the code. The optimization flags go to the link too, where the code is generated
 LTO ?= 0
 LTO_3P ?= 0
 LTO_EXCLUDE ?= platform/stm32f4/codec_call.c
@@ -324,12 +349,13 @@ APP_OBJ := $(APP_SRC:%.c=$(BUILD)/%.o) $(APP_ASM:%.S=$(BUILD)/%.o)
 TP_OBJ := $(patsubst %.c,$(BUILD)/%.o,$(filter %.c,$(PLATFORM_3P_SRC))) $(patsubst %.s,$(BUILD)/%.o,$(filter %.s,$(PLATFORM_3P_SRC)))
 OBJ := $(APP_OBJ) $(TP_OBJ)
 # Codec 2 for M17 voice (core/codec2, vendored LGPL code; its README.md): the third-party flags, only its 3200 bit/s
-# mode, and its allocations sent to the arena of core/m17/m17_voice.c
+# mode, and its allocations sent to the arena of core/m17/m17_voice.c. Its unsuffixed constants (1.0, PI) are float, as
+# its float variables are (-fsingle-precision-constant): no double arithmetic on a CPU without an FPU (gotchas 13.12)
 ifeq ($(CONFIG_M17),y)
 C2_OBJ := $(patsubst %.c,$(BUILD)/%.o,$(sort $(wildcard core/codec2/*.c)))
 OBJ += $(C2_OBJ)
 $(C2_OBJ): CFLAGS_3P += -Icore/codec2 -D__EMBEDDED__ -DNDEBUG -DCODEC2_FIXED_3200=1 -DCODEC2_MODE_EN_DEFAULT=0 \
-	-DCODEC2_MODE_3200_EN=1 -Dmalloc=codec2_malloc -Dcalloc=codec2_calloc -Dfree=codec2_free
+	-DCODEC2_MODE_3200_EN=1 -Dmalloc=codec2_malloc -Dcalloc=codec2_calloc -Dfree=codec2_free -fsingle-precision-constant
 endif
 
 # No built-in suffix rules (the .S -> .s rule deletes sources on case-insensitive file systems, gotchas 13.3)
@@ -415,7 +441,7 @@ $(VERSION_OBJ): CFLAGS_APP += -DRFOUNDRY_GIT=\"$(RFOUNDRY_VERSION)\" -DRFOUNDRY_
 	-DRFOUNDRY_RELEASE=\"$(RFOUNDRY_RELEASE)\" -DRFOUNDRY_GIT_TIME=$(or $(RFOUNDRY_GIT_TIME),0)u \
 	-DRFOUNDRY_GIT_DATE=\"$(RFOUNDRY_GIT_DATE)\"
 ifeq ($(LTO),1)
-$(patsubst %.c,$(BUILD)/%.o,$(filter $(LTO_EXCLUDE),$(APP_SRC))): CFLAGS_APP += -fno-lto
+$(patsubst %.c,$(BUILD)/%.o,$(filter $(LTO_EXCLUDE) core/support/div64.c,$(APP_SRC))): CFLAGS_APP += -fno-lto
 endif
 
 $(TARGET).elf: $(OBJ) $(LDSCRIPT) $(wildcard platform/$(PLATFORM)/*.ld)
@@ -428,6 +454,11 @@ $(TARGET).bin: $(TARGET).elf
 # A first stage in front of the application (boot/), for a board that sets BOOT_STAGE
 ifneq ($(BOOT_STAGE),)
 include boot/boot.mk
+endif
+
+# Hot code at -O2 where the rest is -Os (RadioFoundry 1951b688): LTO keeps each function's level
+ifeq ($(CONFIG_P25_PHASE2),y)
+$(BUILD)/core/air/air_softmodem.o: CFLAGS_APP += -O2
 endif
 
 $(filter %.o,$(APP_SRC:%.c=$(BUILD)/%.o)): $(BUILD)/%.o: %.c

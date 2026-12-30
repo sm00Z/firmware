@@ -25,6 +25,7 @@
 #define SYS_SOFT_RSTN		REG32(SYS_BASE + 0x000)
 #define CLK_MGR_CTRL		REG32(SYS_BASE + 0x004)	// b0/b1 PLL resets, b2/b3 clock source, b30 switch done, b31 lock
 #define CLK_MGR_PLL		REG32(SYS_BASE + 0x010)
+#define CLK_MGR_FM_AUDIO	REG32(SYS_BASE + 0x01C)	// b26:16 divides the clock of the modem's FM audio: 1536 for 8 kHz
 #define CLK_MGR_DIV		REG32(SYS_BASE + 0x024)
 #define CLK_MGR_USB_SDIO	REG32(SYS_BASE + 0x028)
 #define CLK_MGR_GATES		REG32(SYS_BASE + 0x02C)

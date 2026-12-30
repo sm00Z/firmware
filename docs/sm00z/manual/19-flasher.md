@@ -11,6 +11,7 @@
 |---|---|
 | **Update** | A radio that already runs sm00Z and starts. Puts a newer version on it in about 2 minutes. Channels, settings and calibration stay |
 | **Install** | The first time: a radio with Baofeng's firmware or another project's. It finds out which radio it is and makes a backup before it writes. Also repairs a radio that no longer starts |
+| **Build your own firmware** | Only the features you want, [below](#build-your-own-firmware) |
 | **Back Up** | Parts of a radio, to a file |
 | **Restore** | Puts such a file back |
 | **Troubleshooting** | Asks what you see, checks the radio without changing it, and recommends a repair ([chapter 22](22-troubleshooting.md#let-the-flasher-find-out)) |
@@ -20,6 +21,30 @@
 For a whole radio, use [Recovery](20-recovery.md) instead of Back Up and Restore: it saves both chips and checks every part.
 
 **Not sure which?** Turn the radio on. If it shows sm00Z, use **Update**. If it shows anything else, or nothing, use **Install**. If you pick Update for a radio with Baofeng's firmware, nothing happens to it: the page sends you to Install.
+
+## Build your own firmware
+
+The ready-made sm00Z has every feature that fits a listen-only radio. Here you make one with only what you want: a shorter menu, or more room for later versions. **Most people don't need this.**
+
+![Build your own firmware](img/cps-builder.webp)
+
+1. Click **Build your own firmware**.
+2. Choose a start: **All-round**, **Public safety and business**, **Ham radio**, **Small and simple**, or **Nothing**.
+3. Check what you want. Each feature has an explanation. **Show the parts of each feature** opens the smaller choices.
+4. Watch the two bars. What no longer fits says so and offers **Make room**.
+5. Click **Get this firmware**. The Windows program builds it on your computer, usually in 15 to 60 seconds. Nothing is sent anywhere.
+6. **Put it on the radio** goes on to the flasher, **Save as a file** keeps it.
+
+| Good to know | |
+|---|---|
+| What's always included | FM with its tones, zones, the VFO, scanning, editing on the radio, settings, and the care for battery and crashes. The box at the top lists it |
+| Channels for a feature you left out | They stay in the codeplug and do nothing. They work again with a firmware that has it |
+| Little room left | Under 16 KB of free program space the page tells you: a later version with the same choices may not fit |
+| Too big | Nothing is sent to the radio. The page says how much too big, and what to turn off |
+| The build code | Your choices in one line. Keep it, or give it to someone |
+| Transmitting | No firmware made here can transmit |
+
+**In a browser, or if your computer can't build it:** GitHub builds it for you, free of charge. You need an account there. The page **Build it on GitHub instead** has the steps. The Android app has no builder.
 
 ## The blocks on the screen
 
@@ -75,7 +100,7 @@ This also counts for **Update** on a radio that runs another project's firmware.
 
 ## If it stops half way
 
-Nothing is lost. Leave the cable in and click **Try Again**. If that doesn't help, use **Troubleshooting** on the flasher's first page. More in [chapter 22](22-troubleshooting.md#installing-and-updating).
+Nothing is lost. An installation goes on by itself when the cable comes back. Otherwise leave the cable in and click **Try Again**. If that doesn't help, use **Troubleshooting** on the flasher's first page. More in [chapter 22](22-troubleshooting.md#installing-and-updating).
 
 ## Practice
 

@@ -164,6 +164,12 @@
 #ifndef CONFIG_STARTUP_PIN
 #define CONFIG_STARTUP_PIN		0
 #endif
+#ifndef CONFIG_CHANNEL_HEAR_ALL	// a DMR channel that hears everything on its frequency
+#define CONFIG_CHANNEL_HEAR_ALL		0
+#endif
+#ifndef CONFIG_CODEPLUG_LOCK	// a password for reading or writing the codeplug from a computer
+#define CONFIG_CODEPLUG_LOCK		0
+#endif
 #ifndef CONFIG_CPS_OPENFW
 #define CONFIG_CPS_OPENFW		CONFIG_HOSTLINK
 #endif
@@ -242,9 +248,6 @@
 #ifndef CONFIG_UI_COLOR
 #define CONFIG_UI_COLOR			1
 #endif
-#ifndef CONFIG_UI_KAWAII
-#define CONFIG_UI_KAWAII			0
-#endif
 #ifndef CONFIG_UI_SETTINGS
 #define CONFIG_UI_SETTINGS		1
 #endif
@@ -293,6 +296,75 @@
 #ifndef CONFIG_W2_AUDIO
 #define CONFIG_W2_AUDIO		0
 #endif
+// The caller's position in a P25 call's link control (docs/spec/p25.md 4.1). Receive only
+#ifndef CONFIG_P25_GPS
+#define CONFIG_P25_GPS			0
+#endif
+// The caller's name in a P25 call's low speed data (docs/spec/p25.md 4.2). Receive only
+#ifndef CONFIG_P25_ALIAS
+#define CONFIG_P25_ALIAS		0
+#endif
+#ifndef CONFIG_DMR_CAPPLUS
+#define CONFIG_DMR_CAPPLUS		0
+#endif
+#ifndef CONFIG_CALLER_FULL
+#define CONFIG_CALLER_FULL	0	// sm00Z: the whole text of a caller in the DMR ID database (callsign, name, town) on the screens, in place of its first 16 characters (docs/spec/open-firmware-cps.md 7.5)
+#endif
+#ifndef CONFIG_GPS_MGRS
+#define CONFIG_GPS_MGRS	0	// sm00Z: mGRS beside UTM as a Position format on the GPS Status page (docs/spec/ui.md)
+#endif
+#ifndef CONFIG_THEME_RED
+#define CONFIG_THEME_RED	0	// sm00Z: red on black, a fourth color theme for eyes used to the dark: every screen in shades of red (docs/spec/ui.md)
+#endif
+#ifndef CONFIG_APRS_OWN
+#define CONFIG_APRS_OWN	0	// sm00Z: an APRS frequency typed on the radio or in the CPS beside the regions', and the speaker silent on it while it is decoded (docs/spec/aprs.md)
+#endif
+#ifndef CONFIG_TRACE_LOG
+#define CONFIG_TRACE_LOG	0	// sm00Z: the debugging log on the data flash (docs/spec/debug-log.md)
+#endif
+#ifndef CONFIG_SPECTRUM
+#define CONFIG_SPECTRUM	0	// sm00Z: tools > Spectrum: the signals around a frequency as a moving picture, swept one frequency at a time (docs/spec/spectrum.md)
+#endif
+#ifndef CONFIG_DTMF_VOICE
+#define CONFIG_DTMF_VOICE	0	// sm00Z: pages sent as touch tones in DMR, NXDN and P25 Phase 2 voice (docs/spec/paging.md)
+#endif
+#ifndef CONFIG_RDS_EXTRA
+#define CONFIG_RDS_EXTRA	0	// sm00Z: an FM station's other frequencies and announcements (docs/spec/airband-and-broadcast.md 4.7)
+#endif
+#ifndef CONFIG_TONE_LEARN
+#define CONFIG_TONE_LEARN	0	// sm00Z: pager tones learned from what a channel carries (docs/spec/paging.md 4)
+#endif
+#ifndef CONFIG_DTMF_PAGES
+#define CONFIG_DTMF_PAGES	0	// sm00Z: pages sent as touch tones (docs/spec/paging.md)
+#endif
+#ifndef CONFIG_AIS
+#define CONFIG_AIS		0	// sm00Z: the boats on the marine data channels, in Tools (docs/spec/ais.md)
+#endif
+#ifndef CONFIG_ACARS
+#define CONFIG_ACARS		0	// sm00Z: aircraft's messages, in Tools (docs/spec/acars.md)
+#endif
+#ifndef CONFIG_FM_RECORD
+#define CONFIG_FM_RECORD	0	// sm00Z: FM and AM channels recorded, through P25's voice encoder (docs/spec/call-recording.md)
+#endif
+#define CONFIG_HEARD_LISTS	(CONFIG_AIS || CONFIG_ACARS)	// tools that leave the channel to listen, and keep a list
+#ifndef CONFIG_PAGERS
+#define CONFIG_PAGERS		0	// sm00Z: pager messages (POCSAG), in Tools (docs/spec/pagers.md)
+#endif
+#ifndef CONFIG_TEN_CODES
+#define CONFIG_TEN_CODES		0	// sm00Z: what the 10-codes mean, in Tools (docs/spec/ten-codes.md)
+#endif
+#ifndef CONFIG_WEATHER
+#define CONFIG_WEATHER			0	// sm00Z: weather radio's alerts (docs/spec/weather-alerts.md)
+#endif
+#ifndef CONFIG_ALERTS
+#define CONFIG_ALERTS			0	// sm00Z: the alerts kept in a list, their sounds chosen (docs/spec/alerts.md)
+#endif
+#ifndef CONFIG_FIRE_VOICE
+#define CONFIG_FIRE_VOICE		0
+#endif
+#ifndef CONFIG_UNITS
+#define CONFIG_UNITS			0
+#endif
 #ifndef CONFIG_ZONE_EDIT
 #define CONFIG_ZONE_EDIT		CONFIG_CHANNEL_EDIT
 #endif
@@ -308,8 +380,41 @@
 #ifndef CONFIG_DIGITAL_RX_TRIM
 #define CONFIG_DIGITAL_RX_TRIM		0
 #endif
+#ifndef CONFIG_DIGITAL_RX_AUTO		// sm00Z: the digital RX level's Auto up and Auto level
+#define CONFIG_DIGITAL_RX_AUTO		0
+#endif
+#if CONFIG_DIGITAL_RX_AUTO && !CONFIG_DIGITAL_RX_TRIM
+#error CONFIG_DIGITAL_RX_AUTO needs CONFIG_DIGITAL_RX_TRIM
+#endif
+#ifndef CONFIG_LATCH_KEYS		// the key functions Scan skip and Monitor toggle
+#define CONFIG_LATCH_KEYS		0
+#endif
+#ifndef CONFIG_WEAK_UHF			// sm00Z, each a setting: more gain for weak 600-900 MHz signals (the board's weak_rx)
+#define CONFIG_WEAK_UHF			0
+#endif
+#ifndef CONFIG_NXDN_RX_FILTER		// NXDN through the standard's receive filter (sets AIR_SOFTMODEM_NXDN_RX)
+#define CONFIG_NXDN_RX_FILTER		0
+#endif
+#ifndef CONFIG_SCAN_P25T		// P25 trunked channels take part in a zone scan
+#define CONFIG_SCAN_P25T		0
+#endif
+#ifndef CONFIG_MONITOR_DMR		// Monitor Scan stops on a DMR control channel
+#define CONFIG_MONITOR_DMR		0
+#endif
+#ifndef CONFIG_SCAN_THOROUGH		// a slower, surer VFO scan
+#define CONFIG_SCAN_THOROUGH		0
+#endif
+#ifndef CONFIG_SCAN_ZONES		// a scan of several zones, named sets of them
+#define CONFIG_SCAN_ZONES		0
+#endif
 #ifndef CONFIG_SIG_TONES
 #define CONFIG_SIG_TONES		CONFIG_BEEP
+#endif
+#ifndef CONFIG_KEY_SOUND		// sm00Z: a key press's own sound, pitch and volume
+#define CONFIG_KEY_SOUND		0
+#endif
+#if CONFIG_KEY_SOUND && !CONFIG_BEEP
+#error "CONFIG_KEY_SOUND needs CONFIG_BEEP"
 #endif
 #if CONFIG_SIG_TONES && !CONFIG_BEEP
 #error "CONFIG_SIG_TONES needs CONFIG_BEEP"
@@ -395,6 +500,63 @@
 #ifndef CONFIG_P25
 #define CONFIG_P25			0
 #endif
+#if CONFIG_P25_GPS && !(CONFIG_P25 && CONFIG_DMR_GPS)
+#error "CONFIG_P25_GPS needs CONFIG_P25 and CONFIG_DMR_GPS"
+#endif
+#if CONFIG_DMR_CAPPLUS && !CONFIG_DMR_TRUNK
+#error "CONFIG_DMR_CAPPLUS needs CONFIG_DMR_TRUNK"
+#endif
+#if CONFIG_WEATHER && !(CONFIG_ALERTS && CONFIG_MDC1200 && CONFIG_APRS_RX)
+#error "CONFIG_WEATHER needs CONFIG_ALERTS, CONFIG_MDC1200 and CONFIG_APRS_RX"
+#endif
+#if CONFIG_CALL_RECORD && !(CONFIG_DMR || CONFIG_P25)
+#error "CONFIG_CALL_RECORD needs CONFIG_DMR or CONFIG_P25 (the calls it records)"
+#endif
+#if CONFIG_ALERTS && !(CONFIG_CALL_RECORD && CONFIG_SIG_TONES)
+#error "CONFIG_ALERTS needs CONFIG_CALL_RECORD and CONFIG_SIG_TONES"
+#endif
+#if CONFIG_RDS_EXTRA && !CONFIG_BCAST_FM
+#error "CONFIG_RDS_EXTRA needs CONFIG_BCAST_FM"
+#endif
+#if CONFIG_TONE_LEARN && !CONFIG_FIRE_TONES
+#error "CONFIG_TONE_LEARN needs CONFIG_FIRE_TONES"
+#endif
+#if CONFIG_DTMF_PAGES && !CONFIG_FIRE_TONES
+#error "CONFIG_DTMF_PAGES needs CONFIG_FIRE_TONES"
+#endif
+#if CONFIG_FIRE_VOICE && !(CONFIG_FIRE_TONES && CONFIG_P25 && CONFIG_W2_AUDIO)
+#error "CONFIG_FIRE_VOICE needs CONFIG_FIRE_TONES, CONFIG_P25 and CONFIG_W2_AUDIO"
+#endif
+#if CONFIG_P25_SITES && !CONFIG_P25_TRUNK
+#error "CONFIG_P25_SITES needs CONFIG_P25_TRUNK"
+#endif
+#if CONFIG_P25_ZONE_FOLLOW && !CONFIG_P25_TRUNK
+#error "CONFIG_P25_ZONE_FOLLOW needs CONFIG_P25_TRUNK"
+#endif
+#if CONFIG_P25_PHASE2 && !CONFIG_CALL_RECORD
+#error "CONFIG_P25_PHASE2 needs CONFIG_CALL_RECORD (P25's own memory)"
+#endif
+#if CONFIG_VFO_AUTO && !(CONFIG_VFO && (CONFIG_VFO_DMR || CONFIG_P25 || CONFIG_NXDN || CONFIG_M17 || CONFIG_DSTAR || CONFIG_YSF))
+#error "CONFIG_VFO_AUTO needs CONFIG_VFO and a digital mode to find"
+#endif
+#if CONFIG_AIS && !(CONFIG_MDC1200 && CONFIG_APRS_RX)
+#error "CONFIG_AIS needs CONFIG_MDC1200 and CONFIG_APRS_RX"
+#endif
+#if CONFIG_ACARS && !(CONFIG_MDC1200 && CONFIG_APRS_RX && CONFIG_AM_RX)
+#error "CONFIG_ACARS needs CONFIG_MDC1200, CONFIG_APRS_RX and CONFIG_AM_RX"
+#endif
+#if CONFIG_FM_RECORD && !(CONFIG_MDC1200 && CONFIG_APRS_RX && CONFIG_CALL_RECORD && CONFIG_P25)
+#error "CONFIG_FM_RECORD needs CONFIG_MDC1200, CONFIG_APRS_RX, CONFIG_CALL_RECORD and CONFIG_P25"
+#endif
+#if CONFIG_PAGERS && !(CONFIG_MDC1200 && CONFIG_APRS_RX && CONFIG_VFO)
+#error "CONFIG_PAGERS needs CONFIG_MDC1200, CONFIG_APRS_RX and CONFIG_VFO"
+#endif
+#if CONFIG_APRS_MAP && !CONFIG_APRS_RX
+#error "CONFIG_APRS_MAP needs CONFIG_APRS_RX"
+#endif
+#if CONFIG_P25_ALIAS && !CONFIG_P25
+#error "CONFIG_P25_ALIAS needs CONFIG_P25"
+#endif
 // NXDN conventional voice (core/nxdn, docs/spec/nxdn.md). AIR is on with any air-framed mode
 #ifndef CONFIG_NXDN
 #define CONFIG_NXDN			0
@@ -408,6 +570,14 @@
 #endif
 #ifndef CONFIG_DSTAR
 #define CONFIG_DSTAR			0
+#endif
+// System Fusion received (core/ysf, docs/spec/ysf.md), and what its receiver asks of the soft modem: the equalizer and the
+// CTCSS and DCS removal
+#ifndef CONFIG_YSF
+#define CONFIG_YSF			0
+#endif
+#ifndef CONFIG_AIR_RX_ADAPT
+#define CONFIG_AIR_RX_ADAPT		CONFIG_YSF
 #endif
 #ifndef CONFIG_AIR
 #define CONFIG_AIR			(CONFIG_P25 || CONFIG_NXDN)
@@ -423,6 +593,30 @@
 // channel grants followed and, where the system allows it, registration and transmit on a grant (core/p25/p25_follow.c)
 #ifndef CONFIG_P25_TRUNK
 #define CONFIG_P25_TRUNK		0
+#endif
+// sm00Z: any of the receive options set in Settings (radio_rx_options)
+#define CONFIG_RX_OPTIONS		(CONFIG_WEAK_UHF || CONFIG_SCAN_P25T || CONFIG_MONITOR_DMR || CONFIG_SCAN_THOROUGH)
+#if CONFIG_SCAN_P25T && (!CONFIG_SCAN || !CONFIG_P25_TRUNK)
+#error CONFIG_SCAN_P25T needs CONFIG_SCAN and CONFIG_P25_TRUNK
+#endif
+#if CONFIG_MONITOR_DMR && !(CONFIG_MONITOR_SCAN && CONFIG_DMR)
+#error CONFIG_MONITOR_DMR needs CONFIG_MONITOR_SCAN and CONFIG_DMR
+#endif
+#if CONFIG_CHANNEL_HEAR_ALL && !CONFIG_DMR
+#error CONFIG_CHANNEL_HEAR_ALL needs CONFIG_DMR
+#endif
+#if CONFIG_CODEPLUG_LOCK && !CONFIG_STARTUP_PIN
+#error CONFIG_CODEPLUG_LOCK needs CONFIG_STARTUP_PIN
+#endif
+#if CONFIG_SCAN_ZONES && !CONFIG_SCAN
+#error CONFIG_SCAN_ZONES needs CONFIG_SCAN
+#endif
+#if CONFIG_SCAN_THOROUGH && !CONFIG_SCAN
+#error CONFIG_SCAN_THOROUGH needs CONFIG_SCAN
+#endif
+// P25 Phase 2 (TDMA) receive: one slot of a two-slot voice channel (core/p25/p25p2*.c)
+#ifndef CONFIG_P25_PHASE2
+#define CONFIG_P25_PHASE2	0
 #endif
 #ifndef CONFIG_AIR_RAW
 #define CONFIG_AIR_RAW			0
@@ -460,6 +654,14 @@
 #endif
 #ifndef CONFIG_FIRE_TONES
 #define CONFIG_FIRE_TONES 0
+#endif
+
+// N2UGS: hot code a board runs faster from RAM (a platform whose program flash is slower to execute from names its
+// RAM code section in RFOUNDRY_RAMFUNC_SECTION; elsewhere nothing changes)
+#ifdef RFOUNDRY_RAMFUNC_SECTION
+#define RFOUNDRY_FAST_CODE		__attribute__((section(RFOUNDRY_RAMFUNC_SECTION), noinline))
+#else
+#define RFOUNDRY_FAST_CODE
 #endif
 
 // Large state that only the CPU touches (never a DMA buffer) can go in RAM the board keeps for that, the STM32F4's
@@ -642,6 +844,24 @@
 #if CONFIG_GPS_SKY && !CONFIG_GPS
 #error "CONFIG_GPS_SKY needs CONFIG_GPS"
 #endif
+#if CONFIG_CALLER_FULL && !(CONFIG_DMR)
+#error "CONFIG_CALLER_FULL needs CONFIG_DMR"
+#endif
+#if CONFIG_GPS_MGRS && !(CONFIG_GPS_UTM)
+#error "CONFIG_GPS_MGRS needs CONFIG_GPS_UTM"
+#endif
+#if CONFIG_THEME_RED && !(CONFIG_UI_COLOR)
+#error "CONFIG_THEME_RED needs CONFIG_UI_COLOR"
+#endif
+#if CONFIG_APRS_OWN && !(CONFIG_APRS_RX)
+#error "CONFIG_APRS_OWN needs CONFIG_APRS_RX"
+#endif
+#if CONFIG_SPECTRUM && !(CONFIG_MONITOR_SCAN)
+#error "CONFIG_SPECTRUM needs CONFIG_MONITOR_SCAN"
+#endif
+#if CONFIG_DTMF_VOICE && !(CONFIG_DTMF_PAGES && CONFIG_DMR && CONFIG_W2_AUDIO)
+#error "CONFIG_DTMF_VOICE needs CONFIG_DTMF_PAGES, CONFIG_DMR and CONFIG_W2_AUDIO"
+#endif
 #if CONFIG_GPS_UTM && !CONFIG_GPS_SKY
 #error "CONFIG_GPS_UTM needs CONFIG_GPS_SKY"
 #endif
@@ -654,11 +874,20 @@
 #if CONFIG_M17 && !CONFIG_AIR
 #error "CONFIG_M17 needs CONFIG_P25 or CONFIG_NXDN (the air interface it runs on)"
 #endif
+#if CONFIG_YSF && !(CONFIG_P25 && CONFIG_DMR && CONFIG_SUBTONE)
+#error "CONFIG_YSF needs CONFIG_P25 and CONFIG_DMR (its two voices are theirs) and CONFIG_SUBTONE (the tone tables)"
+#endif
+#if CONFIG_AIR_RX_ADAPT && !(CONFIG_AIR && CONFIG_SUBTONE)
+#error "CONFIG_AIR_RX_ADAPT needs an air-framed mode and CONFIG_SUBTONE (the tone tables)"
+#endif
 #if (CONFIG_APRS_RX && !CONFIG_APRS_AFSK) || (CONFIG_APRS_IGATE && !(CONFIG_APRS_RX && CONFIG_HOSTLINK))
 #error "an APRS sub-feature is on without its parent (APRS_RX needs APRS_AFSK; APRS_IGATE needs APRS_RX and HOSTLINK)"
 #endif
 #if !CONFIG_FM && !CONFIG_DMR
 #error "at least one of CONFIG_FM and CONFIG_DMR"
 #endif
+
+// sm00Z: the screens of alerts (docs/spec/alerts.md 5), with any feature that has some
+#define UI_ALERT_SCREENS	(CONFIG_FIRE_TONES || CONFIG_DMR_EMERGENCY || CONFIG_WEATHER || CONFIG_PAGERS)
 
 #endif

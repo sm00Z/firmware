@@ -29,6 +29,7 @@ typedef struct {
 #define RADIO_M17_PLAYED	0x04u	// ... and passes the squelch (its voice plays)
 #define RADIO_M17_LATE		0x08u	// ... was entered without its LSF
 #define RADIO_M17_SLOW		0x10u	// Codec 2 can't keep up on this core: voice off, PTT refused (m17VoiceSlow)
+#define RADIO_M17_ENC		0x20u	// ... is encrypted: never played
 
 // The radio view's part (radio_view_t.m17): the call heard now, or the last one
 typedef struct {

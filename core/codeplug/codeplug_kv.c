@@ -219,7 +219,8 @@ void codeplug_kv_begin_all(codeplug_kv_cursor_t *c, uint16_t lo, uint16_t hi)
 	c->all = 1;
 }
 
-void codeplug_kv_begin(codeplug_kv_cursor_t *c, uint16_t lo, uint16_t hi)
+// noinline: LTO would copy it into its callers, which costs flash
+__attribute__((noinline)) void codeplug_kv_begin(codeplug_kv_cursor_t *c, uint16_t lo, uint16_t hi)
 {
 	memset(c, 0, sizeof(*c));
 	c->lo = lo != 0 ? lo : 1u;		// 0x0000 and 0xFFFF are no keys
@@ -571,14 +572,16 @@ bool codeplug_kv_write(const codeplug_kv_op_t *ops, uint8_t n)
 	}
 	storage_lock();
 	uint8_t *b = storage_buffer_acquire();
-	bool changed = false;
+	bool changed = false, wrote = false;	// wrote: a sector write was tried
 	bool ok = b != NULL && board.flash->read(a, b, STORAGE_SECTOR) && edit(b, ops, n, &changed) &&
-		  (!changed || storage_sector_write(a, b));
+		  (!changed || (wrote = true, storage_sector_write(a, b)));
 	if (b != NULL) {
 		storage_buffer_release();
 	}
-	if (ok && changed) {
-		kv_serial++;	// the radio core takes the new values when it sees it move: no codeplug reload
+	if (wrote) {
+		// the radio core takes the new values when it sees it move: no codeplug reload. Also after a write that
+		// failed: what was read before may be gone (W2WFP 646d83e)
+		kv_serial++;
 	}
 	storage_unlock();
 	return ok;

@@ -30,9 +30,9 @@ volatile uint32_t hrc_fault_info[3];	// vector, EPC, EPSR of the last CPU except
 
 // The fault path's own stack (portasm.S hrc_fault_entry): the faulting one may be the problem, and the interrupt
 // stack holds the frame when the fault was in a handler. The crash capture needs the room for its record
-#define FAULT_STACK_WORDS	(CONFIG_CRASH_LOG ? 256u : CONFIG_FAULT_TRACE ? 64u : 32u)
-static uint32_t fault_stack[FAULT_STACK_WORDS] __attribute__((aligned(8)));
-uint32_t *hrc_fault_sp = &fault_stack[FAULT_STACK_WORDS];	// in RAM (.data): the entry reads it without the flash
+// (256 words): 1 KB of its own (common.ld .fault_stack), since the start-up stack's place becomes the tasks'
+extern uint32_t __fault_stack_top[];
+uint32_t *hrc_fault_sp = __fault_stack_top;	// in RAM (.data): the entry reads it without the flash
 
 void hrc_irq_enable(uint8_t source, bool on)
 {
@@ -171,8 +171,8 @@ void hal_crash_hang(uint8_t kind, uint32_t ms)
 void hrc_irq_stack_check(void)
 {
 	if (!irq_stack_canary_ok(__irq_stack_bottom)) {
-		// From the tick hook: the tick interrupt alone on this stack, or a task catching up on ticks. Either way
-		// the capture has the room the overflowing handler didn't
+		// From the tick interrupt (port.c): the tick alone on this stack, so the capture has the room the
+		// overflowing handler didn't
 		vApplicationStackOverflowHook(NULL, (char *)"irq");
 	}
 }

@@ -50,6 +50,10 @@
 #define M17_C2_SILENCE		{ 0x01, 0x00, 0x09, 0x43, 0x9C, 0xE4, 0x21, 0x08, 0x01, 0x00, 0x09, 0x43, 0x9C, 0xE4, 0x21, 0x08 }
 #define M17_TYPE_VOICE(can)	((uint16_t)(M17_TYPE_STREAM | (M17_DT_VOICE << 1) | (((can) & 15u) << 7)))
 #define M17_CAN_MAX		15u
+// Packet Mode: the packet/stream bit clear, data type 01 (data), no encryption
+#define M17_TYPE_PACKET(can)	((uint16_t)((M17_DT_DATA << 1) | (((can) & 15u) << 7)))
+// N2UGS: a version 3 TYPE (top nibble the payload, nonzero) in the layout above; an older TYPE unchanged
+uint16_t m17_type_from_v3(uint16_t t);
 
 typedef struct {
 	uint64_t dst, src;		// 48-bit addresses

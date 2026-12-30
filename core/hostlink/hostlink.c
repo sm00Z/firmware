@@ -465,12 +465,26 @@ static void ppp_switch_now(uint32_t now)
 void hostlink_settings_changed(void)
 {
 #if CONFIG_DMR_IP_GATEWAY
-	settings_t st;
+	// Two fields, not a settings_t: this runs under the UI task's setting writes, a 236 byte copy under them is too much
+	const uint8_t net_flags = SETTINGS_FIELD(net_flags);
+	const uint32_t link_ip = SETTINGS_FIELD(net_link_ip);
 
-	settings_read(&st);
-	hostlink_net_set_control((st.net_flags & SETTINGS_NET_PASSTHROUGH) != 0,
-				 (st.net_flags & SETTINGS_NET_FIXED_LINK) ?
-					 (st.net_link_ip != 0 ? st.net_link_ip : IPGW_FIXED_LINK_DEFAULT) : 0);
+	hostlink_net_set_control((net_flags & SETTINGS_NET_PASSTHROUGH) != 0,
+				 (net_flags & SETTINGS_NET_FIXED_LINK) ?
+					 (link_ip != 0 ? link_ip : IPGW_FIXED_LINK_DEFAULT) : 0);
+#endif
+}
+
+// The host can keep this task busy for as long as it likes (a codeplug read), and the idle task feeds the watchdog: with
+// the CPU nearly full (P25 trunking on a soft modem), the hang check restarted the radio in the middle of one
+static void rest_if_idle_starved(void)
+{
+#if CONFIG_WATCHDOG
+	uint32_t ms = watchdog_rest_ms(hal_millis());
+
+	if (ms != 0) {
+		vTaskDelay(pdMS_TO_TICKS(ms));
+	}
 #endif
 }
 
@@ -497,10 +511,7 @@ static void hostlink_task(void *arg)
 	hostlink_settings_changed();
 #endif
 #if CONFIG_USB_NETWORK
-	settings_t st;
-
-	settings_read(&st);
-	if ((st.usb_mode == 1) && (board.netif != NULL) && (board.netif->select != NULL)) {
+	if ((SETTINGS_FIELD(usb_mode) == 1) && (board.netif != NULL) && (board.netif->select != NULL)) {
 		// Before the stack starts: enumerates as the adapter straight away. The select arms the fallback to serial
 		// for a host that never configures it (usb_ncm.c), counted from the host's first bus reset
 		dlog("hostlink: USB network at power-on");
@@ -516,6 +527,7 @@ static void hostlink_task(void *arg)
 	}
 
 	for (;;) {
+		rest_if_idle_starved();
 		bool more = port->wait_rx(POLL_MS);
 		uint32_t now = hal_millis();
 		bool exit_now = exit_requested;
@@ -542,6 +554,7 @@ static void hostlink_task(void *arg)
 #else
 			dispatch(buf, n, now);
 #endif
+			rest_if_idle_starved();
 			now = hal_millis();
 		}
 #if CONFIG_DMR_IP_GATEWAY
@@ -623,7 +636,8 @@ static void hostlink_task(void *arg)
 		if ((tnc != NULL) && tnc_out && ((mode == HOSTLINK_IDLE) || (mode == HOSTLINK_TNC))) {
 			size_t n;
 
-			while ((n = tnc->output(buf, sizeof(buf))) > 0) {	// received packets, iGate lines
+			// received packets, iGate lines; to the end of every frame begun, which aprs_host_frame_take waits for
+			while ((n = tnc->output(buf, sizeof(buf))) > 0) {
 				hostlink_write(buf, n);
 			}
 		}

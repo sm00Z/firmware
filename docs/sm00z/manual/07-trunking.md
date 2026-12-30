@@ -80,6 +80,8 @@ Press **OK**, **9**, choose the system, then the talk group. **1**, **2** and **
 
 A shorter **Check every** joins important calls sooner and cuts more small gaps into the others.
 
+**Wait for reply** (**Settings > Listening**) is how long the radio stays on a call's frequency after it ends. **Off** (default) goes back at once, so other new calls are missed least, and a reply can lose its start. **1 s** and **2.5 s** wait for it. It only counts on channels with their own talk groups, such as a **Local** one. A channel that follows every talk group doesn't use it.
+
 ## Patched calls
 
 A dispatcher can join talk groups, called a patch or simulselect. If one of them is a Priority 1 of yours, the radio follows the patch and plays it as that talk group. Home shows **PATCH** and the patch's number.
@@ -88,7 +90,7 @@ A dispatcher can join talk groups, called a patch or simulselect. If one of them
 
 ![An emergency call](img/radio-emergency.webp)
 
-An emergency call on a P25, DMR or NXDN channel shows a banner with the caller, sounds an alert and flashes the light red. **OK** acknowledges it, **Back** hides it. "No ID sent" means that the radio in trouble didn't send its number.
+An emergency call on a P25 trunked or a DMR channel fills the screen with the caller, sounds an alert and flashes the light red. **OK** acknowledges it, **Back** hides it. It is kept in the list of [alerts](08-recordings.md#alerts). "No ID sent" means that the radio in trouble didn't send its number.
 
 ## Systems on the radio
 
@@ -111,4 +113,16 @@ An emergency call on a P25, DMR or NXDN channel shows a banner with the caller, 
 
 ## What can be followed
 
-P25 Phase I, on frequencies the radio receives. DMR Tier III and Motorola Connect Plus systems can be set up in the CPS too, listen only. They have been tested much less.
+| System | |
+|---|---|
+| P25, Phase 1 voice | Yes, on frequencies the radio receives |
+| P25, Phase 2 voice | Yes, experimental |
+| DMR Tier III, Motorola Connect Plus | Yes, listen only. Tested much less |
+| Motorola Capacity Plus | One site, experimental |
+| Linked Capacity Plus, Hytera XPT | No |
+
+**Phase 1 or Phase 2?** Both use the same control channel. Phase 2 puts two calls on one voice frequency. The radio follows each call as it is announced, and Home says which it is. A system can use both. If a Phase 2 call is joined late, its first third of a second can be silent: the radio waits until it knows that the call isn't encrypted.
+
+## Names of callers
+
+Home shows a caller's name from your contacts or ID ranges. Some radios send their name, or their position, with the call: those show too (experimental). Few radios do.

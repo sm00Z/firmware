@@ -9,6 +9,9 @@
 #include "hal_time.h"
 #include "storage/storage.h"
 #include "storage/callhist.h"
+#include "storage/alertlog.h"
+#include "storage/heardlog.h"
+#include "storage/tracelog.h"
 #include "codeplug/codeplug.h"
 #include "codeplug/codeplug_kv.h"
 #include "codeplug/dmr_iddb.h"
@@ -44,6 +47,9 @@
 #define PRIME		18u		// ... before it starts
 #define DB_ROOM		0xB8000u	// the ID database's second area, from the codeplug's "flash" image
 #define MAP_ROOM	0x200000u	// the map's place, up to that image's end
+#define FM_HANG_MS	1000u		// an analog call goes on when the squelch opens again within it
+#define FM_LONGEST	15000u		// frames: a channel that never closes (a weather station) fills a recording every 5 minutes
+#define SHARE_MS	3000u		// a new share is used when the setting has rested so long
 #define NEW_CALLS	8u		// waiting for the history: a power of two
 
 #define LOAD(x)		__atomic_load_n(&(x), __ATOMIC_ACQUIRE)
@@ -60,6 +66,8 @@ static struct { uint16_t channel; uint8_t system; } chan;
 // The call being heard: the voice path's task
 static struct {
 	bool on, kept;			// kept: being recorded
+	bool analog;			// FM or AM: dst 0, src its frequency; not in the call log
+	bool am;
 	uint16_t missed;		// frames before the recording began: an emergency known late
 	bool paused, back;		// radio_rec_pause; gone on with after one
 	uint32_t paused_ms;
@@ -98,6 +106,18 @@ static bool area_known, held;		// the recordings' area is set; a computer was wr
 static uint32_t area_serial;		// the codeplug it was set for
 static uint32_t area_at[4];
 
+#if CONFIG_FM_RECORD
+#define FM_FRAME	160u
+_Static_assert(sizeof ((p25_voice_mem_t *)0)->q >= FM_FRAME * sizeof(int16_t), "a frame's samples fit the unused queue");
+static struct {
+	p25_voice_mem_t *m;		// NULL: not recording
+	imbe_enc_mem_t enc;
+	uint16_t n;			// samples waiting for a whole frame
+	uint32_t heard_ms;
+} fm;
+static struct { volatile uint8_t want; uint8_t seen, used; uint32_t ms; } share;
+#endif
+
 void radio_rec_init(void)
 {
 	memset(&live, 0, sizeof live);
@@ -106,14 +126,30 @@ void radio_rec_init(void)
 	memset(&play, 0, sizeof play);
 	memset(&ask, 0, sizeof ask);
 	area_known = held = false;
+#if CONFIG_FM_RECORD
+	fm.m = NULL;
+	share.used = 0;
+#endif
 	callrec_begin(queue, sizeof queue);
 	callhist_init();
+#if CONFIG_ALERTS
+	alertlog_init();
+#endif
+#if CONFIG_HEARD_LISTS
+	heardlog_init();
+#endif
+#if CONFIG_TRACE_LOG
+	tracelog_init();
+#endif
 }
 
 void radio_rec_set_mode(uint8_t m) { mode = m < RADIO_REC_MODES ? m : RADIO_REC_ALL; }
 
 void radio_rec_channel(uint16_t number, uint8_t system)
 {
+#if CONFIG_FM_RECORD
+	radio_rec_fm_end();	// the last channel's; what comes next may need the memory
+#endif
 	chan.channel = number;
 	chan.system = system;
 }
@@ -129,6 +165,8 @@ static uint8_t live_prio(void)
 static int wanted(void)
 {
 	bool known = LOAD(look.done) == look.seq;
+	if (live.analog)
+		return mode != RADIO_REC_OFF;
 	switch (mode) {
 	case RADIO_REC_OFF:
 		return 0;
@@ -147,11 +185,12 @@ void radio_rec_start(uint8_t codec)
 		radio_rec_end(true);
 	memset(&live, 0, sizeof live);
 	live.on = true;
-	live.codec = codec;
+	live.analog = (codec & CALLREC_ANALOG) != 0;
+	live.codec = codec & (uint8_t)~CALLREC_ANALOG;
 	live.c.rfss = live.c.site = 0xFF;
 	look.want = 0;
 	STORE(look.seq, (uint8_t)(look.seq + 1u));
-	live.kept = mode != RADIO_REC_OFF && !(mode == RADIO_REC_PRIO && codec != CALLREC_IMBE);
+	live.kept = mode != RADIO_REC_OFF && !(mode == RADIO_REC_PRIO && codec != CALLREC_IMBE && !live.analog);
 	if (live.kept)
 		callrec_start(codec);
 }
@@ -207,6 +246,8 @@ void radio_rec_end(bool keep)
 			     .frames = live.frames, .codec = live.codec, .prio = live_prio(), .rfss = live.c.rfss, .site = live.c.site,
 			     .system = chan.system, .tz = tz };
 	i.flags = (uint8_t)((live.c.unit ? CALLREC_F_UNIT : 0) | (live.c.emergency ? CALLREC_F_EMERGENCY : 0));
+	if (live.analog)
+		i.flags = (uint8_t)(CALLREC_F_ANALOG | (live.am ? CALLREC_F_AM : 0));
 	if (live.kept) {
 		callrec_info_t r = i;
 		int w = wanted();
@@ -218,7 +259,7 @@ void radio_rec_end(bool keep)
 		callrec_end(rec && r.frames >= MIN_FRAMES ? &r : NULL);
 	}
 	uint8_t h = fresh.head;
-	if (keep && (uint8_t)(h - LOAD(fresh.tail)) < NEW_CALLS) {
+	if (keep && !live.analog && (uint8_t)(h - LOAD(fresh.tail)) < NEW_CALLS) {
 		fresh.i[h % NEW_CALLS] = i;
 		STORE(fresh.head, (uint8_t)(h + 1u));
 	}
@@ -246,6 +287,68 @@ void radio_rec_resume(uint8_t codec, uint32_t dst)
 		radio_rec_start(codec);
 	}
 }
+
+#if CONFIG_FM_RECORD
+// --- FM and AM: the radio task ---
+
+void radio_rec_set_share(uint8_t percent) { STORE(share.want, percent <= 100u ? percent : 0); }
+
+bool radio_rec_fm_wanted(void) { return LOAD(share.want) != 0 && mode != RADIO_REC_OFF; }
+
+void radio_rec_fm_end(void)
+{
+	if (fm.m == NULL)
+		return;
+	fm.m = NULL;
+	if (live.analog)
+		radio_rec_end(true);
+}
+
+static bool fm_begin(const radio_rec_fm_t *c)
+{
+	p25_voice_mem_t *m = LOAD(play.state) == RADIO_REC_PLAYING ? NULL : radio_p25_voice_mem();
+	if (m == NULL)
+		return false;		// a recording plays from it, or P25 runs
+	memset(m, 0, sizeof *m);
+	fm.m = m;
+	fm.n = 0;
+	fm.enc = (imbe_enc_mem_t){ .s = &m->st.q, .est = &m->est, .p = &m->pr, .buf = m->buf };
+	imbe_enc_init(&fm.enc);
+	radio_rec_start(CALLREC_IMBE | CALLREC_ANALOG);
+	live.am = c->am;
+	live.c.src = c->hz;
+	return true;
+}
+
+__attribute__((noinline)) void radio_rec_fm(const radio_rec_fm_t *c, const int16_t *pcm, uint16_t n)
+{
+	if (!c->open) {
+		if (fm.m != NULL && c->now_ms - fm.heard_ms >= FM_HANG_MS)
+			radio_rec_fm_end();
+		return;
+	}
+	if (fm.m != NULL && (live.c.src != c->hz || live.frames >= FM_LONGEST))
+		radio_rec_fm_end();
+	if (fm.m == NULL && !fm_begin(c))
+		return;
+	fm.heard_ms = c->now_ms;
+	int16_t *frame = (int16_t *)(void *)fm.m->q;
+	while (n != 0) {
+		uint16_t k = (uint16_t)(FM_FRAME - fm.n);
+		k = k < n ? k : n;
+		memcpy(&frame[fm.n], pcm, k * sizeof *pcm);
+		pcm += k;
+		n = (uint16_t)(n - k);
+		fm.n = (uint16_t)(fm.n + k);
+		if (fm.n == FM_FRAME) {
+			uint8_t f[IMBE_BYTES];
+			fm.n = 0;
+			imbe_enc_frame(&fm.enc, frame, f);
+			radio_rec_frame(f);
+		}
+	}
+}
+#endif
 
 static const dmr_caller_t *caller;	// kept by the call stack while the call runs
 static bool passed;			// the voice path has this call
@@ -339,6 +442,9 @@ static bool path_open(bool dmr)
 		return false;
 	}
 #if CONFIG_P25 && CONFIG_IMBE
+#if CONFIG_FM_RECORD
+	radio_rec_fm_end();	// the call just over has the memory still
+#endif
 	if (!radio_p25_running()) {
 		p25_voice_mem_t *m = radio_p25_voice_mem();
 		if (m == NULL)
@@ -492,6 +598,8 @@ static void clock_poll(uint32_t now)
 #endif
 }
 
+int8_t radio_rec_tz(void) { return tz; }
+
 uint32_t radio_rec_time(uint32_t now)
 {
 	uint32_t s = LOAD(clock_at.s);
@@ -589,6 +697,7 @@ static void play_poll(void)
 // A contact of this talk group and mode (codeplug_contact_mode), or of any mode, is marked to be recorded
 static bool chosen(uint32_t tg, uint8_t m)
 {
+#if CONFIG_DMR
 	uint16_t n[SAME];
 	uint8_t same = codeplug_contacts_same(tg, true, n, SAME);
 	for (uint8_t i = 0; i < same; i++) {
@@ -598,6 +707,9 @@ static bool chosen(uint32_t tg, uint8_t m)
 				return true;
 		}
 	}
+#else
+	(void)tg, (void)m;	// the contacts are DMR's: a build without it has none to mark
+#endif
 	return false;
 }
 
@@ -616,6 +728,19 @@ void radio_rec_poll(uint32_t now)
 		look.pick = mode == RADIO_REC_PICK && chosen(tg, p25 ? 3u : 1u);
 		STORE(look.done, seq);		// of a call that is over by now: not this one's
 	}
+#if CONFIG_FM_RECORD
+	uint8_t percent = LOAD(share.want);
+	if (percent != share.seen) {
+		share.seen = percent;
+		share.ms = now;
+	}
+	if (percent != share.used && (!area_known || now - share.ms >= SHARE_MS)) {
+		// Not at every step of the setting: the space that changes sides loses what is recorded there
+		share.used = percent;
+		callrec_share(percent);
+		area_known = false;
+	}
+#endif
 	bool hold = computer_writes();
 	if (!hold && (!area_known || held || area_serial != codeplug_serial())) {
 		area_known = true;
@@ -630,6 +755,16 @@ void radio_rec_poll(uint32_t now)
 	}
 	if (!live.on)
 		callhist_poll();
+#if CONFIG_ALERTS
+	alertlog_poll(live.on);
+#endif
+#if CONFIG_HEARD_LISTS
+	if (!live.on)
+		heardlog_poll();
+#endif
+#if CONFIG_TRACE_LOG
+	tracelog_poll(live.on, radio_rec_time(now), now);
+#endif
 	play_poll();
 }
 
@@ -640,6 +775,9 @@ void radio_rec_flush(void)
 		callhist_put(&fresh.i[fresh.tail % NEW_CALLS]);
 		STORE(fresh.tail, (uint8_t)(fresh.tail + 1u));
 	}
+#if CONFIG_ALERTS
+	alertlog_poll(false);
+#endif
 }
 
 // --- Any task ---

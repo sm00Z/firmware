@@ -41,6 +41,7 @@ void scan_end(scan_t *s)
 	s->kind = SCAN_OFF;
 	s->phase = SCAN_PH_LISTEN;
 	s->skipped = 0;
+	s->many = false;
 	memset(s->skip, 0, sizeof(s->skip));
 	memset(s->skip_hz, 0, sizeof(s->skip_hz));
 }
@@ -282,7 +283,7 @@ uint16_t scan_priority_due(scan_t *s, uint16_t stop_ch, uint32_t now_ms)
 	// While a signal is held the check waits for Look-back B (0: never while holding): a call being listened to is not
 	// left every interval of the searching scan (w2wfp.md 18.4)
 	uint32_t every = s->phase == SCAN_PH_HOLD ? s->lookback2_ms : s->lookback_ms;
-	if (s->kind != SCAN_ZONE || s->list == 0 || every == 0 || s->pri_check != 0) {
+	if (s->kind != SCAN_ZONE || !scan_by_number(s) || every == 0 || s->pri_check != 0) {
 		return 0;
 	}
 	// A paused scan (the monitor) is not moved off its stop, and neither is a check already running

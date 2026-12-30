@@ -32,7 +32,7 @@ Everything becomes receive only. **Undo** takes back the last step.
 2. On Home, type a frequency inside the range, such as **1 5 6 0 0 0** for 156.000. **OK** on **Tune VFO to**.
 3. Press **OK**, **6**, **1**. The radio searches and stops when it hears something. **Back** ends the search.
 4. To stay on a signal press **#**, **2**. The radio then finds out what kind of signal it is, as long as someone is sending.
-5. Write down the frequency and the kind. The radio doesn't save it as a channel: enter it under **Type in frequencies**.
+5. Write down the frequency and the kind. The radio doesn't save it as a channel: enter it under **Type in frequencies**. Or use [Monitor Scan](09-scan-vfo.md#monitor-scan-find-signals-you-dont-know), which can save it.
 
 ## Put your codeplug on the radio
 
@@ -56,7 +56,7 @@ This is for a codeplug laid out as in [chapter 24](24-your-area.md#the-layout), 
 
 No site after a minute? Go outside or higher up, or choose a roaming zone, which tries every site.
 
-## Six things to try
+## Seven things to try
 
 | Try | Keys |
 |---|---|
@@ -66,6 +66,7 @@ No site after a minute? Go outside or higher up, or choose a roaming zone, which
 | Find something by name | On Home, type its first letters with the digit keys |
 | Make it louder or quieter at night | **\***, **9** changes the brightness; the knob the volume |
 | Lock the keys | Hold **\***. Hold **\*** again to unlock |
+| Listen to a broadcast station | **OK**, **0**, then type it: 981 is 98.1 MHz |
 
 ## Good habits
 

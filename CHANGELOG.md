@@ -6,6 +6,34 @@
 What changed in each version of the sm00Z firmware, sm00Z CPS, sm00Z Rescue and the Android app, newest first. v3.6.9 is the first public version. The versions before
 it were private, and their files are not published.
 
+## v3.7.0 (2026-12-30)
+
+The biggest update so far: more to listen to, an alert list, and a firmware you can put together yourself.
+
+- P25 Phase 2 calls on trunked systems are heard, recorded and logged. Experimental.
+- System Fusion (YSF) on ham repeaters, both kinds of voice. Motorola Capacity Plus, one site. Both experimental.
+- Boats (AIS), aircraft's messages (ACARS) and pagers (POCSAG), each with a page under Tools. Experimental.
+- An FM radio page with 20 presets, station names, texts and traffic news.
+- Tools > Alerts keeps pages, P25 and DMR emergencies and US weather alerts. Each kind has its own sound, color and time on the screen.
+- US weather alerts on the NOAA channels. After the update they are on for watches and warnings: Settings > Alerts. Experimental.
+- Pages sent as touch tones, pages in digital voice, channels that stay quiet until their page, and pager tones the radio learns.
+- One scan over several zones, P25 trunked channels in a scan, a spectrum page, and Monitor that opens a quiet P25 channel.
+- FM and air band channels can be recorded. Off at first. Experimental.
+- 10-codes, MGRS positions, miles and feet, a red theme for the night, softer key sounds, an APRS frequency of your own.
+- A codeplug password for reading, writing or both. It replaces the CPS read PIN.
+- A safe start after two crashes in a row, or by holding the lower side key while turning on.
+- Build your own firmware: the CPS builds one with only the features you choose.
+- sm00Z CPS: search everything, edit with one click, right-click menus, CHIRP files, RadioReference import of DMR trunked systems.
+- Fixed: P25 calls announced while the radio is busy, or in packet form with their own channel numbers, are no longer missed.
+- Fixed: clear DMR calls are no longer muted as encrypted, and a call on the other time slot is no longer played.
+- Fixed: loud voices no longer close the FM squelch, and DCS opens sooner.
+- Fixed: the codeplugs of two radios can no longer be mixed, and unsaved work is never replaced without asking.
+- The radio's menus are in English and Spanish only. The CPS and the app keep all 12 languages.
+- The APRS map follows the Units setting, metric at first. It always showed miles in the North America region.
+- Lists from RadioReference and CHIRP bring in every mode the radio receives. AM, D-STAR, M17 and System Fusion channels were left out.
+- The US cellular bands can no longer be tuned.
+- Settings > Talk & listen is called Listening. The last 16 KB of the recordings' space now hold the list of boats.
+
 ## v3.6.10 (2026-12-27)
 
 Better reception. The fixes come from RadioFoundry, the project sm00Z is built on.

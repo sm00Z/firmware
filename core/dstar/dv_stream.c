@@ -8,6 +8,10 @@
 #define SYNC_INTERVAL (DSTAR_SUPERFRAME_FRAMES * DSTAR_FRAME_BITS)
 #define TAIL_HIGH UINT32_C(0xAAAA)
 #define TAIL_LOW UINT32_C(0xAAAA135E)
+// Bit errors taken in a sync word where the frame count expects it, and in the 48-bit end pattern. Random data
+// passes for the first once in 2^24 / 301 frames and for the second once in 2^48 / 18 473 bits.
+#define SYNC_ERRS 2
+#define TAIL_ERRS 3
 
 enum { SEARCH, HEADER, STREAM, LATE_SYNC };
 
@@ -55,9 +59,52 @@ static void begin(dstar_stream_t *r, const dstar_header_t *h)
 	r->since_sync = 0;
 	r->pos = 0;
 	r->late = h == NULL;
+	r->header_used = r->slow_first[0] = 0;
 	memset(r->frame, 0, DSTAR_FRAME_BYTES);
 	if (r->ops.start)
 		r->ops.start(h, r->ctx);
+}
+
+// sm00Z: a call entered late has its header again in the slow data, five bytes in two frames (JARL 6.6), checked by its FCS
+static void receive_slow(dstar_stream_t *r)
+{
+	unsigned sequence = r->since_sync / DSTAR_FRAME_BITS;
+	if (!r->late || !r->ops.late_header || sequence == 0 || sequence >= DSTAR_SUPERFRAME_FRAMES)
+		return;
+	uint8_t slow[DSTAR_SLOW_DATA_BYTES], voice[DSTAR_VOICE_BYTES];
+	if (dstar_frame_decode(r->frame, voice, slow)) {
+		r->header_used = r->slow_first[0] = 0;
+		return;
+	}
+	if (sequence & 1u) {
+		memcpy(r->slow_first, slow, sizeof slow);
+		return;
+	}
+	uint8_t type = r->slow_first[0];
+	r->slow_first[0] = 0;
+	if ((type & 0xF0u) != 0x50u)
+		return;
+	unsigned offset = ((sequence - 2u) / 2u) * 5u;
+	unsigned remaining = sizeof r->slow_header - r->header_used;
+	unsigned count = remaining < 5u ? remaining : 5u;
+	if (offset != r->header_used || !count || (type & 0x0Fu) != count) {
+		r->header_used = 0;
+		return;
+	}
+	memcpy(r->slow_header + offset, r->slow_first + 1, count < 2u ? count : 2u);
+	if (count > 2u)
+		memcpy(r->slow_header + offset + 2u, slow, count - 2u);
+	r->header_used += count;
+	if (r->header_used == sizeof r->slow_header) {
+		const uint8_t *raw = r->slow_header;
+		uint16_t fcs = raw[DSTAR_HEADER_BYTES] | ((uint16_t)raw[DSTAR_HEADER_BYTES + 1u] << 8);
+		if (dstar_header_fcs(raw) == fcs && !(raw[0] & 0x80u)) {
+			dstar_header_t header;
+			memcpy(&header, raw, sizeof header);
+			r->late = false;
+			r->ops.late_header(&header, r->ctx);
+		}
+	}
 }
 
 void dstar_stream_bit(dstar_stream_t *r, unsigned bit)
@@ -109,8 +156,10 @@ void dstar_stream_bit(dstar_stream_t *r, unsigned bit)
 	}
 
 	uint32_t polarity = r->invert ? UINT32_MAX : 0;
-	if (r->used >= DSTAR_END_BITS && (r->recent ^ polarity) == TAIL_LOW &&
-	    ((r->early ^ polarity) & 0xFFFFu) == TAIL_HIGH) {
+	// A weak signal's end pattern still ends the call: missed, three superframes of noise went to the vocoder.
+	if (r->used >= DSTAR_END_BITS &&
+	    __builtin_popcount(r->recent ^ polarity ^ TAIL_LOW) +
+	    __builtin_popcount(((r->early ^ polarity) & 0xFFFFu) ^ TAIL_HIGH) <= TAIL_ERRS) {
 		dstar_stream_reset(r);
 		return;
 	}
@@ -119,17 +168,32 @@ void dstar_stream_bit(dstar_stream_t *r, unsigned bit)
 		dstar_stream_reset(r);
 		return;
 	}
-	if ((r->pos >= DSTAR_VOICE_BYTES * 8 - 2 || r->pos <= 2) &&
-	    (look ^ (polarity & SYNC_MASK)) == DSTAR_STREAM_SYNC_WORD) {
+	// At the end of a frame a sync word counts with a few bit errors, so a call survives a weak signal: an exact
+	// match there failed once in five at 1 % BER and three misses in a row dropped the call. Off that position
+	// it is a slipped clock and has to be exact.
+	unsigned sync_errs = __builtin_popcount(look ^ (polarity & SYNC_MASK) ^ DSTAR_STREAM_SYNC_WORD);
+	bool sync_boundary = r->pos >= DSTAR_VOICE_BYTES * 8 - 2 || r->pos <= 2;
+	bool realign = false;
+	if (sync_errs == 0) {
+		// A larger slip can put sync anywhere in a frame. Accept it close to the
+		// superframe boundary, or near the first sync following a decoded header.
+		unsigned phase = r->since_sync % SYNC_INTERVAL;
+		realign = phase <= DSTAR_FRAME_BITS || phase >= SYNC_INTERVAL - DSTAR_FRAME_BITS ||
+			  r->since_sync <= 2 * DSTAR_FRAME_BITS;
+	}
+	if ((r->pos == DSTAR_FRAME_BITS - 1 && sync_errs <= SYNC_ERRS) ||
+	    (sync_errs == 0 && (sync_boundary || realign))) {
 		// If the clock slipped, discard this frame and align to the next one.
 		if (r->pos == DSTAR_FRAME_BITS - 1 && r->ops.voice)
 			r->ops.voice(r->frame, r->ctx);
 		r->since_sync = r->pos = 0;
+		r->header_used = r->slow_first[0] = 0;
 		memset(r->frame, 0, DSTAR_FRAME_BYTES);
 		return;
 	}
 	put(r->frame, r->pos++, bit ^ r->invert);
 	if (r->pos == DSTAR_FRAME_BITS) {
+		receive_slow(r);
 		if (r->ops.voice)
 			r->ops.voice(r->frame, r->ctx);
 		r->pos = 0;

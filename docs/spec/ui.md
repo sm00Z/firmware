@@ -32,7 +32,10 @@ the code is laid out, who owns the data behind each screen, and how the UI is te
 Spacing on the displays under 200 px high (`UI_TALL_PX`): the status strip and, from 100 px high, each list row take
 one pixel more than the text cell, so lines never touch (easy to read comes before one more row; principles.md 5).
 The board's safe-area insets (`hal_display_t.inset_*`) are outside the drawing area (`gfx_width` / `gfx_height`),
-for panel edges hidden by the case (for example 5 px left and right under a lens). At 160x120i5 a list shows 7 rows, at 160x128 7, at
+for panel edges hidden by the case (for example 5 px left and right under a lens). They show the last `gfx_clear`
+color. A 16-color board may keep only the safe area in RAM (`hal_display_t.fb_safe_area`): the drawing is the same
+to the pixel, the board paints the insets when that color changes, and captures (`gfx_read_rgb565`,
+`gfx_read_packed`, the debug link's screenshot) give the whole panel. At 160x120i5 a list shows 7 rows, at 160x128 7, at
 240x320i10x5 11, at 128x64 5. The 240 px class keeps 6 px between rows and a separate title row;
 `uiSim --layout` fails a class whose row pitch drops below these. A narrow portrait panel (120x160) keeps the 128 px
 class's small font (24 characters a line) and takes the 160 px class's channel and talk target fonts. Home's Activity region shows the last caller on two lines
@@ -92,6 +95,14 @@ battery and signal icons give way when unread or lock indicators need space. The
 independently of Large text. Pink Home can give the stored channel name priority over the frequency.
 When Scan channel number is off, the standard, Centered and Pink Home layouts omit the channel number prefix
 throughout a zone scan, including while held on a channel. The channel name can use the space the prefix occupied.
+
+Settings > Display > Units (`UI_SET_UNITS`, stored as `SETTINGS_HOME_IMPERIAL` in `home_flags`) picks metric or
+imperial for every distance, speed and altitude on screen. The text builders in `fmt.c` read `fmt_imperial`, which
+the UI sets from the setting: `sb_distance` and `sb_range` (m, 0.1 km to 100 km, whole km; imperial ft under what
+rounds to 0.1 mi, 0.1 mi to 100 mi, whole mi), `sb_distance_whole` for the call log's tight rows, `sb_speed` (km/h,
+mph) and `sb_altitude` (m, ft). The nearby channels' search radius steps through its own list in miles (15, 30, 60 ...) rather than converted kilometers; `fmt_radius_m` turns a step into meters. Positions
+on the air and in the codeplug stay metric. The row is a build option, `CONFIG_UNITS` (off by default); without it
+`fmt_imperial` is the constant `false` and every builder shows metric.
 
 `uiSim --ellipsis` (section 7) lists what is still shortened; `uiSim --layout` fails the build on a middle ellipsis
 with ordinary content.
@@ -166,7 +177,7 @@ without its label, for the cursor's steps. With 1024 channels a key took 0.34 s 
 
 The gallery (section 7) shows every screen at every display class.
 
-Tools > Zone scan speed (`CONFIG_SCAN && CONFIG_UI_SETTINGS`) opens a one-row settings group for the empty-channel
+Tools > Scan settings (`CONFIG_SCAN && CONFIG_UI_SETTINGS`) opens a one-row settings group for the empty-channel
 dwell: 25, 50, 75, 100, 150, 250 or 500 ms. The Tools row shows the current value. OK applies and saves it at once,
 including during a zone scan; VFO scan and dual watch keep their own dwell ([radio-features.md](radio-features.md) 2).
 This group is appended after the Settings groups but is not duplicated in Settings or Find, so every existing
@@ -335,7 +346,7 @@ With `CONFIG_GPS_SKY`, Tools > Position (`gps`, `ui_gps.c`) has five pages, four
 
 | Page | Shows |
 |---|---|
-| Status | fix type, speed in km/h with course when known, and the coordinates in the format selected under Settings > Location > Position format (decimal degrees, DMS, Maidenhead, or WGS 84 UTM). Additional rows show satellites, altitude, HDOP and UTC when they fit. Tall panels also show the locator beside the fix type. UTM shows the zone, hemisphere, easting and northing in meters for 80°S through 84°N |
+| Status | fix type, speed in km/h with course when known, and the coordinates in the format selected under Settings > Location > Position format (decimal degrees, DMS, Maidenhead, WGS 84 UTM, or MGRS with `CONFIG_GPS_MGRS`, cut to the meter as grid references are). Additional rows show satellites, altitude, HDOP and UTC when they fit. Tall panels also show the locator beside the fix type. UTM shows the zone, hemisphere, easting and northing in meters for 80°S through 84°N |
 | Sky | a polar plot, north up: the horizon and 45 degree rings, each satellite with a known position as a dot, filled when the fix uses it, hollow when not, gray when it has no signal. Labeled (G12, C23) where the plot is 80 px or wider: right of the dot, else left, and left out where it would touch another dot or label. A legend names each system heard with used / seen: full names where they fit, else GPS, GLO, GAL, BDS, QZS. Beside the plot, or under it in two columns on a tall panel |
 | Signal | satellites in the fix of those seen, then one bar per satellite with a signal (SNR above 0), its height the SNR (50 dB-Hz full), filled when used. The satellite numbers under the bars: one row where two digits fit a bar, else two rows taking turns |
 | Clock | UTC time and the UTC calendar date of the current GPS fix. |
@@ -710,7 +721,9 @@ HIL: `tests/hil/test_ui.py` (`tests/hil/README.md`) replays the main sequences o
 - Freq trim (Advanced, the last row: Up from the top) is shown only on a radio whose board has `hal_radio_t.ref_trim`
   (`UI_FEAT_REF_TRIM`). The row shows the trim in ppm and opens the Freq Trim page (`freq-trim`, section 2).
 - Voice prompts are dimmed ("Voice prompts aren't built yet: no recorded speech").
-- Theme switches the color palette (dark, light, high contrast). Highlight color (Default, Red, Orange, Yellow, Teal,
+- Theme switches the color palette (dark, light, high contrast, and with `CONFIG_THEME_RED` red on black). Red on black is for
+  eyes used to the dark: the meanings that were hues become brightness and the word, the highlight color is dimmed out, and
+  whatever has colors of its own (the display styles, maps) is shown as its brightness in red (`gfx_red`). Highlight color (Default, Red, Orange, Yellow, Teal,
   Light blue, Purple, Pink) and Filled status bar (Settings > Display, `settings_t.accent`) are for color displays
   too. On a 1 bpp display the three rows are dimmed ("Colors are for color screens"); a build without
   `CONFIG_UI_COLOR` (section 5) has no such rows. A color other than

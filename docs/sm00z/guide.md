@@ -3,7 +3,7 @@
 
 # sm00Z guide
 
-How to use a Baofeng DM-32UV with sm00Z v3.6.10, on the radio and in the editor. sm00Z only listens: nothing on it transmits,
+How to use a Baofeng DM-32UV with sm00Z v3.7.0, on the radio and in the editor. sm00Z only listens: nothing on it transmits,
 and PTT does nothing. This is the short version. The [sm00Z Manual](manual/) explains everything.
 
 To install it, see the [install and update guide](install.md). Every feature is in the
@@ -25,7 +25,7 @@ To install it, see the [install and update guide](install.md). Every feature is 
 | Channel knob | Next or previous channel | – |
 
 The menu (**OK** on Home): **1** Contacts, **2** Messages, **3** Recent, **4** Zones, **5** Channels, **6** Tools,
-**7** Settings, **8** Systems, **9** Priority.
+**7** Settings, **8** Systems, **9** Priority, **0** FM radio.
 
 ## Buttons you can change
 
@@ -53,6 +53,9 @@ radio (**Settings > Keys**). P1 and P2 do theirs on the Home screen only. In men
 | Bright / Dark mode | Light or dark theme |
 | APRS Map | Opens or closes the map. Without a map written from the editor it shows rings with the stations |
 | Resume zone follow | After you picked a zone by hand: lets the radio follow the site again |
+| Hold talk group | During a call: hears only that talk group. Again: all of them |
+| Scan skip | Leaves the channel a scan stopped on out, until the scan ends |
+| Monitor toggle | Monitor on, and off with the next press |
 
 Power level, Emergency, Call back, Tone burst and WIRES-X are gone from both lists: they need a transmitter, or aren't in this
 firmware. A key that had one now does its default job.
@@ -87,7 +90,8 @@ turning the radio off and on.
 The radio records the P25 and DMR calls it plays. When it's full, it records over the oldest.
 
 - **Play:** **OK**, **6** Tools, **3** Recordings, then **OK** on one. **#** opens it, to lock or delete it.
-- **What is recorded:** **Settings > Talk & listen > Record calls**: All, Priority only, Manual, Off.
+- **FM and air band channels** (experimental) are recorded only after you give them space and choose them ([manual](manual/), chapter 8).
+- **What is recorded:** **Settings > Listening > Record calls**: All, Priority only, Manual, Off.
 - **Manual:** you choose the talk groups, in the editor's **What to record**, or on the radio with **Record its calls** in a talk
   group's menu. Emergency calls are always recorded.
 - **On the computer:** the editor's **Recordings** page plays them, saves them as WAV files, and saves the call log.
@@ -103,6 +107,27 @@ About the last 10,000 P25 and DMR calls, recorded or not. **To open it:** **OK**
 
 DMR text messages to the channel's talk group, its RX group list or your radio's own DMR ID are shown and kept under **OK**, **2** Messages:
 the last 4, until the radio is turned off. The radio never answers them.
+
+## Alerts
+
+**OK**, **6** Tools, **4** Alerts lists pages, P25 and DMR emergencies and US weather alerts. Each kind has its own sound, color and time on the screen, in
+**Settings > Alerts**.
+
+- **Weather alerts are on** for watches and warnings. They are heard only while the radio is on a NOAA weather channel. To turn them off:
+  **Settings > Alerts > Weather alerts**.
+- **Pages:** set your departments up in the editor, on **Fire Tones**. A channel can stay quiet until its page comes. Don't know the tones? Turn on
+  **Settings > Audio > Learn pager tones**.
+
+## More to listen to
+
+| What | Where |
+|---|---|
+| Broadcast FM, with presets | **OK**, **0** |
+| Pagers, Boats, Aircraft (experimental) | **OK**, **6** Tools |
+| The signals around a frequency | Tools, **Spectrum** |
+| An unknown signal | Tools, **Monitor Scan** |
+| Several zones in one scan | Tools, **Scan settings**, **Zones to Scan** |
+| What 10-50 means | Tools, **5** 10-codes |
 
 ## Changing things with the editor
 
@@ -138,11 +163,16 @@ set in the editor.
 | Call end tone | On, Off |
 | Battery warning tone | On, Off |
 | Key tones | On, Off |
+| Key sound | Click, Soft beep, Beep |
+| Key pitch | Low, Medium, High |
+| Key volume | 0 to 10 |
+| Keys in calls | On, Off |
 | Tone volume | 0 to 10 |
 | Scan stop tone | On, Off |
-| Emergency tone | On, Off |
 | Message / alert tones | On, Off |
-| Digital RX level | Normal, -6 dB, -12 dB, -18 dB |
+| Digital RX level | Normal to -18 dB |
+| Quiet until paged | On, Off |
+| Learn pager tones | On, Off |
 
 **Display**
 
@@ -154,7 +184,7 @@ set in the editor.
 | Night mode | Red or green, and how bright |
 | Brightness | 10 to 100% |
 | Backlight dim / off | 5 s / 20 s to Never |
-| Theme | Dark, Light, High contrast |
+| Theme | Dark, Light, High contrast, Red on black |
 | Highlight color | Default, or one of 7 colors |
 | Filled status bar | On, Off |
 | Home text color | Default, or one of 7 colors |
@@ -164,8 +194,9 @@ set in the editor.
 | Zone name on Home | On, Off |
 | Channel number while scanning | On, Off |
 | Hide second watch pane | On, Off |
+| Units | Metric, Imperial |
 | Status LEDs | Default, Amber while scanning, Off |
-| Language | English, Español, Italiano, Français |
+| Language | English, Español |
 
 **Buttons & keys**
 
@@ -188,15 +219,42 @@ set in the editor.
 | Default squelch | 0 to 9 |
 | Monitor by default | On, Off |
 | Record calls | All, Priority only, Manual, Off |
+| Space for FM/AM | 0 to 100% |
+| Wait for reply | Off, 1 s, 2.5 s |
 | Show talker alias | On, Off |
 | VFO step | Auto to 100 kHz |
 | FM broadcast step | 200 kHz, 100 kHz |
 | Dual watch delay | 0.5 s, 1 s, 1.5 s, 2 s, 3 s, 5 s |
 | Receive past the band table | On, Off |
+| Weak UHF boost | On, Off |
 | APRS region | North America (144.39) to Brazil (145.57) |
+| APRS frequency of your own | MHz, 0 for the region’s |
+| Mute APRS sound | On, Off |
 | DMR roaming: look for sites | Synced, Per site, Off |
 | DMR roaming: beacon every | None to 10 min |
 | DMR roaming: beacon length | 1 s to 10 s |
+
+**Alerts**
+
+| Setting | Choices |
+|---|---|
+| Show pages | Until closed, 15 s to 10 min, Off |
+| Page sound | Standard, Off, 6 others, or 3 of your own |
+| Page color | Default, or one of 10 colors |
+| Show emergencies | Until closed, 15 s to 10 min, Off |
+| Emergency tone | On, Off |
+| Emergency sound | Standard, Off, 6 others, or 3 of your own |
+| Emergency color | Default, or one of 10 colors |
+| List all emergencies | On, Off |
+| Weather alerts | Watches and warnings, All, Warnings only, Off |
+| Quiet weather channel | On, Off |
+| Show weather | Until closed, 15 s to 10 min, Off |
+| Weather sound | Standard, Off, 6 others, or 3 of your own |
+| Weather color | Default, or one of 10 colors |
+| Show my pagers | Until closed, 15 s to 10 min, Off |
+| Pager sound | Standard, Off, 6 others, or 3 of your own |
+| Pager color | Default, or one of 10 colors |
+| Repeat sound | Off, 30 s, 1 min, 5 min |
 
 **Scanning**
 
@@ -205,6 +263,9 @@ set in the editor.
 | Scan display | Still, or each channel |
 | Empty-channel dwell | 25 ms to 500 ms |
 | Resume after call | 0 s to 10 s |
+| P25 trunked channels in a scan | On, Off |
+| Frequency scan | Fast, Thorough |
+| Monitor Scan finds DMR systems | On, Off |
 | VFO scan from | MHz, 0 for the whole band |
 | VFO scan to | MHz, 0 for the whole band |
 
@@ -225,7 +286,7 @@ set in the editor.
 | Position source | Auto, GPS, Computer, Fixed |
 | Fixed latitude | Degrees |
 | Fixed longitude | Degrees |
-| Position format | Degrees, Deg min sec, Grid, UTM |
+| Position format | Degrees, Deg min sec, Grid, UTM, MGRS |
 
 <!-- /settings -->
 
@@ -233,6 +294,11 @@ set in the editor.
 which belongs to one radio and must not be copied to another.
 
 Rows that only matter to a transmitter, such as Talk permit tone, TX timeout and Mic gain, are in neither the radio's menus nor the editor.
+
+## A firmware of your own
+
+**Flasher > Build your own firmware**: check the features you want, and the Windows program makes the firmware. Most people don't need it: the ready-made one
+has everything. Chapter 19 of the [manual](manual/) explains it.
 
 ## Recovery and full backup
 

@@ -75,9 +75,14 @@ Past bugs, by subsystem: [gotchas.md](gotchas.md). Contributors read [docs/dev](
 | [air-encryption.md](air-encryption.md) | AES-256 voice encryption of P25 and NXDN: the keyring, the keystreams, what is not verified against other radios |
 | [p25-codeplug.md](p25-codeplug.md) | P25 conventional and trunked channels and systems in the codeplug |
 | [call-recording.md](call-recording.md) | Calls recorded on the data flash |
+| [alerts.md](alerts.md) | Pages, emergencies and weather warnings kept in a list, and their sounds |
+| [spectrum.md](spectrum.md) | Tools > Spectrum: the levels of 21 to 61 frequencies, swept one after the other, and their history |
+| [weather-alerts.md](weather-alerts.md) | Weather radio's digital alerts (SAME) and the 1050 Hz alarm tone: the decoder, when a header is believed, what the radio does with it |
 | [p25-sites.md](p25-sites.md) | P25 sites remembered across a power-off |
 | [p25-zone-follow.md](p25-zone-follow.md) | The zone follows the P25 site received |
 | [nxdn-codeplug.md](nxdn-codeplug.md) | NXDN conventional channels in the codeplug |
+| [ysf.md](ysf.md), [ysf-codeplug.md](ysf-codeplug.md) | System Fusion (C4FM) received: frames, calls, the radio core's mode; its channels in the codeplug |
+| [ysf-air.md](ysf-air.md), [ysf-app.md](ysf-app.md) | System Fusion on the air, as published and measured |
 | [settings-store.md](settings-store.md) | Settings store and safe flash writes |
 | [nand-sectors.md](nand-sectors.md) | NOR-like 4 KB sectors over NAND, for the settings store on NAND radios |
 
@@ -115,6 +120,7 @@ Reading a vendor codeplug and moving a radio from the vendor firmware. User step
 | Spec | Covers |
 |---|---|
 | [crash-log.md](crash-log.md) | The crash log: fault capture on each platform, the record kept across the restart, the fault trace, the packed report |
+| [debug-log.md](debug-log.md) | The debugging log: what a P25 trunked system sent and what the radio did with it, kept on the flash |
 | [watchdog.md](watchdog.md) | The hardware watchdog: the idle task's feed, timeouts, long operations, leaving the application, bench tests |
 | [gotchas.md](gotchas.md) | Past bugs and traps, by subsystem |
 

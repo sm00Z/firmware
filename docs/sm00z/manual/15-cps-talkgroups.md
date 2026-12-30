@@ -51,14 +51,20 @@ The database shares its space with the recordings. A larger one overwrites the r
 
 ## Fire Tones
 
-One row for each department that is paged with two tones.
+One row for each department that is paged with tones.
 
 | Column | What it is |
 |---|---|
 | Name | What the radio shows |
 | Dispatch | A heading to group them |
+| Type | Two-tone, Long tone, or Touch tones |
 | Tone A, Tone B | In Hz, 250 to 3200. Leave B empty for one long tone |
+| Digits | For touch tones: 1 to 8 of them |
 | A length, B length | In seconds |
-| Channels | The FM channels that listen for it |
+| Channels | The channels that listen for it: FM and P25 for tones, FM, DMR and NXDN for touch tones |
 
 **Tone chart** fills in tones from Motorola's standard groups. **Play** lets you hear them. A channel listens for up to 32 departments. The radio holds 255.
+
+**Speaker** says for each channel whether it is always heard or quiet until paged ([chapter 9](09-scan-vfo.md#quiet-until-paged)).
+
+**Heard by the radio.** With **Learn pager tones** on, the tones the radio picked up are listed here after you read it. Give one a name and click **Add to the table**.

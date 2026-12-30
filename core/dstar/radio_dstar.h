@@ -15,6 +15,8 @@ typedef struct {
 void radio_dstar_init(const hal_audio_t *audio);
 bool radio_dstar_fits(void);
 bool radio_dstar_running(void);
+// The PCM stream runs for a call: beeps are mixed into it
+bool radio_dstar_streaming(void);
 void radio_dstar_begin(const channel_t *channel, uint16_t number);
 void radio_dstar_end(void);
 bool radio_dstar_poll(radio_dstar_view_t *view);

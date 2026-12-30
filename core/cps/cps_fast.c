@@ -702,18 +702,28 @@ static size_t op_status(uint8_t *out)
 	return 8;
 }
 
+#if CONFIG_STARTUP_PIN
+// What a request does to the codeplug, SETTINGS_LOCK_*; 0: nothing. The recordings and the call log go with it
+static uint8_t needs(const uint8_t *req, uint16_t len)
+{
+	uint8_t op = len != 0 ? req[0] : (uint8_t)CPSF_OP_INFO;
+	if (op == CPSF_OP_SUMS || op == CPSF_OP_READ || CALLS_READS(op))
+		return SETTINGS_LOCK_READ;
+	return op == CPSF_OP_INFO || op == CPSF_OP_STATUS || op == CPSF_OP_ABORT ? 0 : SETTINGS_LOCK_WRITE;
+}
+#endif
+
 size_t cps_fast_cmd(const uint8_t *req, uint16_t len, uint8_t *out, size_t cap, uint32_t now_ms)
 {
 #if CONFIG_STARTUP_PIN
-	// An authenticated read never grants a general programming session. Every block is
-	// checked on the radio, including when another client takes over a programming cable.
+	// The codeplug password, with a request that only reads: it opens the radio for what follows (docs/spec/codeplug-lock.md)
 	if (len && req[0] == CPSF_OP_PIN_READ) {
 		if (len < 8 || (req[7] != CPSF_OP_INFO && req[7] != CPSF_OP_SUMS && req[7] != CPSF_OP_READ && !CALLS_READS(req[7])) ||
 		    !settings_read_pin_authorize(req + 1, now_ms))
 			return status_only(out, DL_ST_REFUSED);
 		req += 7;
 		len -= 7;
-	} else if (!settings_programming_allowed()) {
+	} else if (!settings_host_may(needs(req, len))) {
 		return status_only(out, DL_ST_REFUSED);
 	}
 #endif

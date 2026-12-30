@@ -9,8 +9,6 @@
 # channel name; text is anti-aliased, and lists and labels are one size up (9x18)
 CONFIG_DSTAR ?= y
 CONFIG_FONT_XL ?= y
-# N2UGS: the pink (kawaii) theme is left out for space
-CONFIG_UI_KAWAII ?= n
 # sm00Z: the call recordings take its memory and its place
 CONFIG_DMR_REPLAY ?= $(if $(filter y,$(CONFIG_CALL_RECORD)),n,$(CONFIG_DMR))
 # The default image omits the single-frequency repeater to save main RAM.
@@ -26,6 +24,14 @@ CONFIG_DISPLAY_INSET_TOP ?= 5
 CONFIG_DISPLAY_INSET_BOTTOM ?= 5
 # The FD6818 has a configurable receive tone detector.
 CONFIG_TONE_SCAN ?= $(CONFIG_SUBTONE)
+# The frame buffer holds only the safe area inside those insets, 4 bits a pixel with each row rounded up to whole bytes:
+# 220 x 310, 34,100 B at the defaults instead of the whole panel's 38,400. Nothing is drawn in the insets; the panel's
+# own memory keeps their background. It is worked out here rather than written in board.mk because board.mk is read
+# before this file, so a fixed number there fitted only the default insets: larger ones wasted RAM and smaller ones
+# failed display_dm32.c's build-time check. tools/boards.py reads the number from MCU_DEFS, so it must be a literal
+DM32_FB_BYTES := $(shell echo $$(( (240 - $(CONFIG_DISPLAY_INSET_LEFT) - $(CONFIG_DISPLAY_INSET_RIGHT) + 1) / 2 * \
+	(320 - $(CONFIG_DISPLAY_INSET_TOP) - $(CONFIG_DISPLAY_INSET_BOTTOM)) )))
+MCU_DEFS += -DGFX_FB_BYTES=$(DM32_FB_BYTES)u
 # VOX reads the microphone level through hal_power_t.mic_level, which this board doesn't have yet
 CONFIG_VOX ?= n
 # The speaker amplifier has an analog knob; decoded digital voice can be quieter before the amplifier.
@@ -57,3 +63,11 @@ CONFIG_W2_STYLES ?= y
 CONFIG_HOTSPOT ?= n
 # W2WFP audio (docs/spec/w2wfp.md 36): EQ styles and receive sensitivity
 CONFIG_W2_AUDIO ?= y
+# N2UGS: link time optimization. The files the linker script places in SRAM by name (.ramfunc: the slot engine, the BS
+# outbound, the DMR glue), the platform's (file-scope assembly, RAM code) and Codec 2's fixed decoder stay out of it, so
+# their placement is exactly as without it. Inlining is held to small stack frame growth: unbounded, it took the start, dmr
+# and UI tasks past make stack-check's margin. -fno-jump-tables: switches as compare chains, no tables in flash
+LTO ?= 1
+LTO_EXCLUDE ?= drivers/modem/hrc7000/hrc7000_dmr.c drivers/modem/hrc7000/hrc7000_bs.c platform/hrc7000/dmr_glue.c \
+	core/codec2/codec2_fixed_3200.c $(wildcard platform/hrc7000/*.c)
+OPT ?= -Os --param=large-stack-frame=96 --param=large-stack-frame-growth=50 $(if $(filter 1,$(LTO)),-fipa-pta) -fno-jump-tables

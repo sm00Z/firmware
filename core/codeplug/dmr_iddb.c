@@ -508,4 +508,15 @@ bool dmr_iddb_lookup(uint32_t id, char *out, size_t len)
 	return false;
 }
 
+#elif CONFIG_CALL_RECORD
+// A build without DMR reads no names, but the calls it records must not land on a database another build uses: all the
+// room one may take is kept free while there is one, as for one that can't be read
+uint32_t dmr_iddb_end(void)
+{
+	const hal_flash_map_t *m = board.flash != NULL ? board.flash->map : NULL;
+	uint8_t h[2];
+	if (m == NULL || !board.flash->read(m->openfw_flash + 0x30000u, h, sizeof h) || h[0] != 'I' || h[1] != 'd')
+		return 0;
+	return m->openfw_end < board.flash->size ? m->openfw_end : board.flash->size;
+}
 #endif

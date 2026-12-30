@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 lyra XE1POC (changes)
 // Broadcast FM receiver: a second receiver chip beside the channel receiver (e.g. an RDA5807M) that plays FM broadcast
 // (wideband FM) when a channel or the VFO is tuned into its range (docs/spec/airband-and-broadcast.md 4).
 //
@@ -12,6 +13,10 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#define BCAST_AF_CODES		204u
+#define BCAST_AF_BYTES		26u
+static inline uint32_t bcast_af_khz(uint8_t code) { return 87500u + 100u * code; }
+enum { BCAST_NOTICE_NONE, BCAST_NOTICE_TRAFFIC, BCAST_NOTICE_ALARM };
 #define BCAST_VOLUME_MAX	15	// volume() levels 0..15 (0 = silent)
 
 typedef struct {
@@ -21,6 +26,11 @@ typedef struct {
 	bool stereo;		// stereo pilot received
 	bool station;		// the receiver judges this a station (its own threshold)
 	uint8_t rssi;		// signal strength in the chip's units (RDA5807M: 0..127, about dBuV)
+	uint16_t pi;		// 0 when no RDS group has been decoded
+	const char *ps, *text;	// optional, valid until the next receiver operation
+	uint8_t notice;		// BCAST_NOTICE_*: what RDS says is on this station now
+	// Optional, the same: where else this program is sent, a bit per AF code (IEC 62106: 1..204 are 87.6..107.9 MHz)
+	const uint8_t *af;
 } bcast_status_t;
 
 typedef struct {

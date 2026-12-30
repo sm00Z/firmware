@@ -67,9 +67,11 @@ static int16_t sync_need(const air_sync_t *s)
 	return (int16_t)(s->nsyms - s->frame_at);
 }
 
+// Once a symbol received, so one 32-bit divide. n is a count within a frame or a chunk: the longest frame has 864
+// symbols, and the product fits up to 4,294
 static uint32_t syms_us(const air_framer_t *fr, uint16_t n)
 {
-	return (uint32_t)(((uint64_t)n * 1000000u) / fr->mode->profile.sym_rate);
+	return n * 1000000u / fr->mode->profile.sym_rate;
 }
 
 static uint8_t slice(const air_framer_t *fr, int8_t s)
@@ -157,13 +159,23 @@ static uint8_t sync_soft_errs(const air_framer_t *fr, const air_sync_t *s)
 // Is pattern s what just came in? With soft values: the signs must match first (they hold at any deviation), then
 // the fit sets the levels and the pattern must read right at them. track: move the levels a quarter of the way (a
 // sync where one was due) instead of taking the new ones whole. Without soft values: the dibits as given
-static bool sync_match(air_framer_t *fr, const air_sync_t *s, bool track, uint8_t *errs)
+__attribute__((hot)) static bool sync_match(air_framer_t *fr, const air_sync_t *s, bool track, uint8_t *errs)
 {
-	uint64_t x = (fr->reg ^ sync_pat(s)) & sync_mask(s);
+	uint64_t x;
 	int16_t lvl, off, lvl0 = fr->lvl, off0 = fr->off;
 
 	if (fr->run < s->nsyms)
 		return false;
+	// Most symbols end here, on the pattern's last 16 alone: too many wrong signs (without soft values, wrong symbols
+	// are at least as many)
+	if (s->nsyms >= 16 && s->nsyms % 4 == 0) {
+		const uint8_t *e = &s->syms[s->nsyms / 4 - 4];
+		uint32_t last = (uint32_t)e[0] << 24 | (uint32_t)e[1] << 16 | (uint32_t)e[2] << 8 | e[3];
+
+		if (pop32(((uint32_t)fr->reg ^ last) & (uint32_t)REG_SIGN) > s->max_errs)
+			return false;
+	}
+	x = (fr->reg ^ sync_pat(s)) & sync_mask(s);
 	if (!fr->soft_in) {
 		*errs = pop64((x | (x >> 1)) & REG_LOW);
 		return *errs <= s->max_errs;
@@ -360,7 +372,7 @@ static bool lock(air_framer_t *fr, const air_sync_t *s, uint8_t errs)
 	return true;
 }
 
-static void rx_sym(air_framer_t *fr, uint8_t d, int8_t soft, bool search)
+__attribute__((hot)) static void rx_sym(air_framer_t *fr, uint8_t d, int8_t soft, bool search)
 {
 	const air_profile_t *p = &fr->mode->profile;
 	uint16_t due = 0;
@@ -477,7 +489,7 @@ void air_framer_rx_reset(air_framer_t *fr)
 	fr->relock = false;
 }
 
-void air_framer_rx(air_framer_t *fr, const air_chunk_t *c)
+__attribute__((hot)) void air_framer_rx(air_framer_t *fr, const air_chunk_t *c)
 {
 	if (c->flags & (AIR_CHUNK_GAP | AIR_CHUNK_NO_SIGNAL)) {
 		// The count from the last sync means nothing across a hole

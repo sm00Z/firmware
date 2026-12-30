@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The sm00Z Authors
+#
+# Build your own firmware, in a copy (fork) of this repository on your own GitHub account. The CPS gives the build code
+# and the steps (Flasher > Build your own firmware > Build it on GitHub).
+#
+# It never runs here, only in such a copy. docs/dev/feature-picker.md explains it.
+name: Build your own firmware
+run-name: "Your own firmware: ${{ inputs.code }}"
+on:
+  workflow_dispatch:
+    inputs:
+      code:
+        description: The build code from the CPS
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  build:
+    # never in the project's own repository: everyone builds in their own copy
+    if: github.event.repository.fork
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: The compiler
+        env:
+          COMPILER_URL: https://github.com/sm00z/firmware/releases/download/v3.7.0/csky-elf-linux-x64.tar.xz
+          COMPILER_SHA256: 6f55588073f994886ed5628292cd253ae861569e2d919ada93cddeb137a2756c
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/compiler.tar.xz" "$COMPILER_URL"
+          echo "$COMPILER_SHA256  $RUNNER_TEMP/compiler.tar.xz" | sha256sum -c -
+          mkdir -p "$HOME/toolchains"
+          tar -xJf "$RUNNER_TEMP/compiler.tar.xz" -C "$HOME/toolchains"
+      - name: The firmware
+        env:
+          CODE: ${{ inputs.code }}      # as an environment variable, never put into the command
+        run: |
+          export PATH="$HOME/toolchains/csky-elf/bin:$PATH"
+          LABEL=$(grep -m1 -oE '^## v[0-9.]+' CHANGELOG.md | cut -c4-)
+          python3 sm00z/build-own.py "$CODE" "$LABEL" out | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: your-own-firmware
+          path: |
+            out/*.bin
+            out/*.json
+          if-no-files-found: error

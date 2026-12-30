@@ -29,8 +29,10 @@ If dual watch is running, starting a scan stops it. The radio stays on the selec
 ## How the scan moves
 
 - The scan visits the zone's channels in order, from the one it started on. It skips empty positions and channels
-  the codeplug marks to skip. FM, DMR, P25 and NXDN channels can be mixed. P25 trunked channels are skipped.
-- **Tools > Zone scan speed** sets the wait on empty channels from 25 to 500 ms. At the fastest setting, empty
+  the codeplug marks to skip. FM, DMR, P25 and NXDN channels can be mixed. P25 trunked channels are skipped,
+  unless **Tools > Scan settings > P25 trunked in scan** is on: the scan then listens about 1.5 s to each system's
+  control channel and stops on a call for the channel's talk groups. Each trunked channel makes the round longer.
+- **Tools > Scan settings** sets the wait on empty channels from 25 to 500 ms. At the fastest setting, empty
   DMR channels take 50 ms in zone or VFO scans. If the readings are inconclusive the radio listens for 75 ms.
   An FM channel stops the scan when the squelch opens, with the
   channel's tone if it needs one. DMR, P25 and NXDN channels stop it when the radio plays a call. On a signal
@@ -38,9 +40,12 @@ If dual watch is running, starting a scan stops it. The radio stays on the selec
 - Turn on [digital monitor](09-dmr.md) before you start the scan to stop on a call to any talkgroup, not only
   the channel's talkgroup and RX group list. It stays on at every channel and on the one the scan ends on. Pressing
   **Monitor** on a DMR channel during the scan turns it off or on for the rest of the scan.
-- **Tools > Zone scan speed > Resume after call** sets how long a zone or VFO scan stays after a call ends.
+- **Tools > Scan settings > Resume after call** sets how long a zone or VFO scan stays after a call ends.
   Choose 0 to 10 s. The default is 2 s. The delay starts again each time a reply ends on the same channel.
   Dual watch has its own delay.
+- **Tools > Scan settings > Frequency scan** is Fast or Thorough, for a VFO scan. Thorough takes about 8 steps a second
+  for 13 and misses fewer weak signals.
+- **Tools > Scan settings > Monitor finds DMR sys**: Monitor Scan also stops on the control channel of a DMR system.
 - Holding **Monitor** pauses the scan.
 
 ## While scanning
@@ -60,7 +65,23 @@ The scan actions:
 |---|---|---|
 | 1 | Skip channel for now | Skips the channel until the scan stops ("Skipped until the scan stops") |
 | 2 | Stay here | Stops the scan on this channel |
-| 3 | Always skip | Not built yet. Edit scan lists in qdmr |
+| 3 | Always skip | Leaves the channel out of scans from now on. Take it back in **Edit channel** or the codeplug |
+
+## Spectrum
+
+**Tools > Spectrum**, in a firmware with this feature, shows the signals around the frequency you are on. Bars show how strong each
+frequency is now; the picture below them keeps the last sweeps, the newest on top.
+
+| Key | Does |
+|---|---|
+| **1** to **5** | The width: 125, 250, 375, 750 kHz or 1.5 MHz |
+| **Up / Down** | Moves the line; its frequency and level are at the top |
+| **0** | The line back to the strongest signal |
+| **OK** | Listens to that frequency in Monitor Scan, which names the mode. **Back** returns to the picture |
+| Hold **OK** | Opens the frequency in the VFO |
+
+The receiver measures one frequency after the other, so a sweep takes one to three seconds and a very short call can be missed.
+Your channel isn't heard while the page is open; it comes back when you leave.
 
 ## Find a CTCSS tone or DCS code
 
@@ -101,7 +122,8 @@ Home shows both channels, A over B, and "DUAL" in the status strip.
 
 If dual watch is on when you switch the radio off, it starts again when you switch it on. The radio also keeps the
 last B when you switch it off. It is found again by its channel number: in A's zone first, then in
-the first zone that holds it. If the channel is gone from the codeplug, B is the next channel again.
+the first zone that holds it. If the channel is gone from the codeplug, or is now a trunked channel,
+which dual watch can't use, B is the next channel again. The radio never chooses a trunked channel as B.
 
 If you stop dual watch with B selected, the radio stays on B. The next start watches the same two channels.
 
@@ -195,7 +217,12 @@ no frequency being typed, **#** opens the dual watch actions. Hotspot mode and a
 The zone keys (**Previous zone** and **Next zone**) move the selected channel to the
 previous or next zone, on the zone's first channel that isn't the other one ("A zone: Simplex"). Dual watch goes on.
 The **Home zone** key moves it to the first zone. If **Up** / **Down** are set to **Zone** (Settings > Keys), they do
-the same, and the knob still steps the channel.
+the same, and the knob still steps the channel. Picking a zone in **Menu** > **Zones** or in Find moves the selected
+channel the same way. If the zone's only channel is the other one, the selected channel stays where it is and the
+radio shows "No other channel here: A has it" (or "B has it").
+
+P25 channels show their NAC where an FM channel shows its tone (**NAC 293**), and NXDN channels the RAN and rate
+(**RAN 1 9600**).
 
 ### Stop it
 

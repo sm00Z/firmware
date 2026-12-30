@@ -93,6 +93,8 @@ The first time you open the app, and after each update, a page shows what sm00Z 
 
 | Not in the app | Use |
 |---|---|
+| Build your own firmware | sm00Z CPS. The app can install the file |
+| Search every page at once | The **Filter** of each table |
 | Build or write an APRS map, or add or write DMR ID names and MDC-1200 unit names (a file keeps the ones it has) | sm00Z CPS |
 | Write a codeplug to firmware older than v2.0 | Update the radio first |
 

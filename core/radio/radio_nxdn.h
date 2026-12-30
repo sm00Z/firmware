@@ -155,6 +155,10 @@ typedef struct {
 } radio_nxdn_trunk_diag_t;
 bool radio_nxdn_trunk_diag(radio_nxdn_trunk_diag_t *out);
 
+#if CONFIG_YSF
+#include "ysf/ysf_engine.h"
+ysf_engine_t *radio_nxdn_ysf_mem(void);		// sm00Z: YSF's engine runs in NXDN's memory. NULL while NXDN runs
+#endif
 void radio_nxdn_stats(radio_nxdn_stats_t *out);
 void radio_nxdn_reset_stats(void);
 #endif

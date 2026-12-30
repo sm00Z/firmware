@@ -8,6 +8,9 @@
 #include "app/task_stack.h"
 #include "storage/storage.h"
 #include "storage/callhist.h"
+#include "radio/alert_sound.h"
+#include "hal_time.h"
+#include "radio/radio.h"
 #include "board.h"
 #include "fmt.h"
 #if CONFIG_CPSTORE
@@ -52,6 +55,23 @@ uint32_t ui_svc_hist_last(uint32_t *count)
 }
 bool ui_svc_hist_get(uint32_t n, callrec_info_t *i) { return callhist_get(n, i); }
 void ui_svc_hist_clear(void) { callhist_clear(); }
+
+#if CONFIG_ALERTS
+bool ui_svc_alert_add(alert_t *a)
+{
+	a->time = radio_rec_time(hal_millis());
+	a->tz = radio_rec_tz();
+	return alertlog_add(a);
+}
+uint32_t ui_svc_alert_last(uint32_t *count)
+{
+	*count = alertlog_count();
+	return alertlog_last();
+}
+bool ui_svc_alert_get(uint32_t n, alert_t *a) { return alertlog_get(n, a); }
+void ui_svc_alert_clear(void) { alertlog_clear(); }
+void ui_svc_alert_try(uint8_t kind, uint8_t sound) { radio_req_beep(ALERT_REQ_TRY(kind, sound)); }
+#endif
 
 // The least free since power-on, in bytes: the RTOS pool, the interrupts' stack, then each task's stack
 static bool memory_line(uint8_t i, sbuf_t *b)

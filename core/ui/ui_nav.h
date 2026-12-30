@@ -12,6 +12,7 @@
 #include "ui_screens.h"
 #include "ui_svc.h"
 #include "i18n.h"
+#include "fmt.h"
 #include "config.h"	// the switches that shape the types below
 
 typedef enum {
@@ -47,11 +48,42 @@ typedef enum {
 #endif
 	SCR_SPLASH_PREVIEW,
 	SCR_DMR_DIAL,
+#if CONFIG_BCAST_FM
+	SCR_FMRADIO,			// W2WFP FM radio: the broadcast band on its own (airband-and-broadcast.md 4.6)
+	SCR_FMR_PRESETS,		// W2WFP FM radio: its presets, saved on the radio
+#endif
 #if CONFIG_CALL_RECORD
 	SCR_RECORDINGS, SCR_RECORDING,	// sm00Z: the calls recorded; one of them
+#if CONFIG_ALERTS
+	SCR_ALERTS, SCR_ALERT,		// sm00Z: the alerts; one of them
+#endif
+#endif
+#if CONFIG_PAGERS
+	SCR_PAGERS, SCR_PAGE,		// sm00Z: pager messages; one of them (ui_pagers.c)
+#endif
+#if UI_ALERT_SCREENS
+	SCR_ALERTED,			// sm00Z: an alert, until it is dismissed (arg: ALERT_SND_*; ui_alerted.c)
+#endif
+#if CONFIG_TONE_LEARN
+	SCR_LEARNED_TONES, SCR_LEARNED_TONE,	// sm00Z: pager tones learned; one of them (ui_learned.c)
+#endif
+#if CONFIG_AIS
+	SCR_SHIPS, SCR_SHIP, SCR_SHIPS_RADAR,	// sm00Z: the boats heard; one of them; on a radar (ui_ships.c)
+#endif
+#if CONFIG_ACARS
+	SCR_AIRCRAFT, SCR_AIRCRAFT_TEXT,	// sm00Z: aircraft's messages; one of them (ui_aircraft.c)
+#endif
+#if CONFIG_SCAN_ZONES
+	SCR_SCAN_ZONES,			// sm00Z: what a scan covers (ui_scanzones.c)
+#endif
+#if CONFIG_TEN_CODES
+	SCR_TEN_CODES, SCR_LOCAL_CODES,	// sm00Z: what the 10-codes mean, and "Code 3" (ui_tencodes.c)
 #endif
 #if CONFIG_STARTUP_PIN
 	SCR_PIN,
+#if CONFIG_CODEPLUG_LOCK
+	SCR_CPLOCK,			// sm00Z: what the codeplug password covers (ui_pin.c)
+#endif
 #endif
 #if CONFIG_TONE_SCAN
 	SCR_TONE_SCAN,
@@ -61,6 +93,9 @@ typedef enum {
 #endif
 #if CONFIG_MONITOR_SCAN
 	SCR_MONITOR_SCAN,
+#endif
+#if CONFIG_SPECTRUM
+	SCR_SPECTRUM,			// sm00Z (ui_spectrum.c)
 #endif
 #if CONFIG_CW
 	SCR_MORSE,
@@ -72,7 +107,7 @@ typedef enum {
 #if CONFIG_APRS_MAP
 	SCR_APRS_MAP_MODE, SCR_APRS_MAP,	// N2UGS: the APRS Map's mode, the map
 #endif
-#if CONFIG_DMR_TRUNK
+#if CONFIG_DMR_TRUNK || CONFIG_P25_TRUNK
 	SCR_TALKGROUPS,			// N2UGS: a trunked channel's talkgroups to hear (Up / Down on Home)
 #endif
 #if CONFIG_P25_TRUNK
@@ -146,17 +181,24 @@ typedef struct {
 	bool (*key)(const input_event_t *ev);		// screen keys before the list's own (true: used)
 	void (*draw)(void);				// own drawing instead of the list
 	void (*enter)(void);				// on push
-#if CONFIG_BACKLIGHT_TEST || CONFIG_TONE_SCAN || CONFIG_MONITOR_SCAN || CONFIG_CW || CONFIG_APRS_MAP
 	void (*leave)(void);				// on leaving the stack (BACK, Home, replaced)
-#endif
 	const ui_filter_def_t *filter;			// SF_FILTER: the rows before filtering (NULL: not a filtered list)
 } ui_scr_def_t;
 
 extern const ui_scr_def_t *const ui_scr[SCR_COUNT];
 extern ui_state_t ui_st;
 extern ui_target_t ui_target;		// the target of SCR_ACTIONS / SCR_COMPOSE
+// The screens' one zone record for reading a zone and being done with it (a zone is too big for the UI task's stack, and
+// a copy per function took over 2 KB): read into it, use it, and call nothing that reads another zone into it before the
+// last use. A zone kept across calls (a list's, an editor's) has its own. The same for a channel record
+extern zone_t ui_tmp_zone;
+extern channel_t ui_tmp_ch;
 
 const radio_view_t *ui_view(void);
+#if CONFIG_SPECTRUM
+extern const ui_scr_def_t ui_spectrum_screen;
+void ui_spectrum_tick(const radio_view_t *v, uint32_t now_ms);
+#endif
 #if CONFIG_RSSI_GRAPH
 extern const ui_scr_def_t ui_rssi_graph_screen;
 void ui_rssi_reset(void);
@@ -175,9 +217,15 @@ void ui_backlight_hold(int16_t percent);
 #endif
 void ui_go_home(void);
 void ui_toast(const char *text);
+// A channel picked from a list: false, with a notice, when the radio can't tune to it
+bool ui_channel_usable(uint16_t number);
 // Save temporary channel changes and tell the user why a save cannot start
 bool ui_try_save_channel(void);
 void ui_dirty(void);
+// The one buffer for the text a page builds as it draws (a list's body, About): starts *b over it, returns its start.
+// Only a screen's body() or its own draw() calls it (never item(), title() or a hint): the text is rebuilt on every
+// draw and never kept
+char *ui_page_text(sbuf_t *b);
 // The focused row changed: tell the radio what PTT would talk to now
 void ui_focus_changed(void);
 // Open the actions for a target (SCR_ACTIONS)
@@ -192,9 +240,14 @@ void ui_talk(const ui_target_t *t, bool permanent);
 // The board has a key for this action (as a short or a long press)
 bool ui_has_action(uint8_t action);
 // A setting the UI acts on itself changed (brightness, hints, large text, theme, lock, Home keys, ...)
+// The toast of a talk target or talk group just picked (ui_toast keeps the pointer): one for every key and list, RAM is
+// scarce (ui_app.c)
+extern char ui_talk_msg[48];
 void ui_apply_setting(uint8_t id, int32_t v);
 // Scan on / off (quick 7, Tools 1, long SK2), with a toast that says what scans: the zone, or the band in the VFO
 void ui_scan_toggle(void);
+void ui_monitor_toggle(void);	// a side key set to Monitor toggle: what quick tile 5 does
+void ui_scan_skip(void);	// a side key set to Scan skip: skip the channel that stopped the scan
 // Actions for the last caller (CONTEXT on Home), or a toast when there is none
 void ui_open_caller_actions(void);
 // A list row's number key ('1'..'9', '0')
@@ -204,11 +257,15 @@ void item_num_set(ui_item_t *it, uint16_t n);
 // Dual watch (ui_dual.c, docs/ux/dual-watch.md)
 void ui_dual_reset(void);			// at ui_app_init
 bool ui_dual_start(const ui_dual_ref_t *b);	// A = the channel on view, B = b; false with a toast when it can't
+// Off for a while and on again with the same two and the same one selected (hold false: it wasn't on)
+bool ui_dual_hold(void);
+void ui_dual_resume(void);
 void ui_dual_stop(void);			// off, staying on the selected channel
 void ui_dual_select(uint8_t pane);		// PTT and the keys on pane 0 (A) or 1 (B)
 void ui_dual_ab_key(void);			// the A/B key: the other channel (a toast when the watch is off)
 bool ui_dual_zone_step(int dir);		// the zone keys: the selected channel's zone (false: the watch is off)
 bool ui_dual_zone_home(void);			// the Home zone key: the selected channel to the first zone (same)
+bool ui_dual_zone_pick(uint16_t zi);		// Zones list, Find: the selected channel to zone zi, then Home (same)
 void ui_dual_key(void);				// the Dual watch key: on (the last B, or the picker) / off
 bool ui_dual_home_key(const input_event_t *ev);	// Home's keys while it runs (true: used)
 bool ui_dual_tick(const radio_view_t *v, uint32_t now);	// true: redraw
@@ -264,7 +321,7 @@ uint8_t ui_recent_count(void);
 #if CONFIG_CALL_RECORD
 // sm00Z: the calls recorded and the call history (ui_calls.c)
 bool ui_calls_last_caller(ui_target_t *t);	// the P25 caller now, else the newest call's in the log that names one
-extern const ui_scr_def_t ui_recordings_screen, ui_recording_screen, ui_call_history_screen;
+extern const ui_scr_def_t ui_recordings_screen, ui_recording_screen, ui_call_history_screen, ui_alerts_screen, ui_alert_screen;
 bool ui_calls_any(void);	// the call log has entries
 void ui_calls_replay(void);	// the Replay call key: the last call recorded, or stop
 bool ui_calls_chosen(const ui_target_t *t);	// its calls are recorded when Record calls is Manual
@@ -319,5 +376,48 @@ void ui_crash_tick(uint32_t now_ms);
 // Text helpers
 void ui_sb_target(char *buf, size_t len, const ui_target_t *t);	// "TG 91 World", "Joe 9991234"
 void ui_sb_age(char *buf, size_t len, uint32_t ms);
+
+#define MESSAGE_BUFFER	(CONFIG_ACARS ? 312u : CONFIG_PAGERS ? 224u : 191u)	// the longest text and the lines over it
+extern char message_buffer[MESSAGE_BUFFER];
+#if CONFIG_SCAN_ZONES
+extern const ui_scr_def_t ui_scan_zones_screen;	// ui_scanzones.c
+void ui_scan_set_title(uint8_t set, char *out, uint8_t len);	// a set's name, or its number
+#endif
+#if CONFIG_ACARS
+extern const ui_scr_def_t ui_aircraft_screen, ui_aircraft_text_screen;	// ui_aircraft.c
+#endif
+#if CONFIG_AIS
+extern const ui_scr_def_t ui_ships_screen, ui_ship_screen, ui_ships_radar_screen;	// ui_ships.c
+#endif
+#if CONFIG_TONE_LEARN
+extern const ui_scr_def_t ui_learned_tones_screen, ui_learned_tone_screen;	// ui_learned.c
+void ui_learned_poll(void);
+#endif
+#if CONFIG_PAGERS
+extern const ui_scr_def_t ui_pagers_screen, ui_page_screen;	// ui_pagers.c
+void ui_pager_who(sbuf_t *b, uint8_t own);	// one of the owner's pagers: its name, or its address
+const char *ui_pager_text(uint8_t own);		// its newest message, in message_buffer
+#endif
+bool ui_text_page_key(const input_event_t *ev, uint16_t *first, uint16_t max);	// the keys of a page of text
+#if CONFIG_TEN_CODES
+extern const ui_scr_def_t ui_ten_codes_screen, ui_local_codes_screen;
+uint8_t ui_local_codes_kind(void);	// LOCAL_CODES_*
+const char *ui_local_codes_title(void);
+#endif
+#if UI_ALERT_SCREENS
+// sm00Z: the alerts' screens (ui_alerted.c). An alert came: its kind (ALERT_SND_*), a name of at most 10 characters (none for
+// an emergency) and where: a page's channel, a weather alert's place
+extern const ui_scr_def_t ui_alerted_screen;
+void ui_alerted(uint8_t kind, const char *name, uint32_t where);
+bool ui_alerted_over(uint8_t scr, uint16_t arg);	// the screen is an alert's that is over
+void ui_alerted_poll(const radio_view_t *v);		// at every tick
+// For it (ui_app.c): the screen on top, wherever it was in the stack (false: nowhere), with the backlight; whether it is in
+// the stack; the backlight alone; the alerts' screens that are over closed; vibrates when that is on
+bool ui_raise(uint8_t scr, uint16_t arg);
+bool ui_on_stack(uint8_t scr, uint16_t arg);
+void ui_wake(void);
+void ui_alerted_close(void);
+void ui_vibrate(uint8_t vibe);
+#endif
 
 #endif

@@ -224,7 +224,7 @@ static void on_frame(const nxdn_rx_frame_t *f, void *ctx)
 
 		if (opt == NXDN_STEAL_NONE || (opt == NXDN_STEAL_FIRST && h == 1) || (opt == NXDN_STEAL_SECOND && h == 0))
 			continue;
-		if (usc == NXDN_USC_SACCH_SF_IDLE && opt == NXDN_STEAL_BOTH)
+		if (usc == NXDN_USC_SACCH_SF_IDLE)
 			continue;
 		errs = nxdn_facch1_get(f->hard, f->soft, h, &c->rx.work, msg);
 		if (errs < 0) {
@@ -235,6 +235,11 @@ static void on_frame(const nxdn_rx_frame_t *f, void *ctx)
 		// (both halves are read: an encrypted call's header carries its VCALL_IV in the second, TS 1-B 4.1.5)
 		on_msg(c, f, msg, !sf, false);
 	}
+	// Idle payload is not voice. At 9600 with half-rate voice every second frame has none (TS 1-B 4.1.2.1): with its LICH damaged
+	// the SACCH says which, and when that is gone too nothing is played rather than signaling as noise (lyra XE1POC dd51fd0)
+	if (usc == NXDN_USC_SACCH_SF_IDLE || (f->lich < 0 && c->call.have_vcall && (c->call.vcall.voice_opt & 7) == NXDN_VOICE_9600_EHR &&
+	    (f->sacch_errs < 0 || (NXDN_SR_PART(f->sacch[0]) & 1u) != 0)))
+		opt = NXDN_STEAL_BOTH;
 	// Voice in the halves not taken
 	for (uint8_t n = 0; n < NXDN_VOICE_FRAMES; n++) {
 		uint8_t ehr[NXDN_EHR_BYTES];

@@ -235,27 +235,33 @@ int main(void)
 	m17VoiceTx(false);
 	m17VoicePause();
 
-	// An RX overload silences only that call. A subsequent receive call can decode speech again.
+	// A missed RX deadline drops one block, then recovers without a new stream header.
 	uint32_t decoded = st.rx_frames;
 	h->rx_start(&call, NULL);
+	bool late = false;
 	for (unsigned b = 0; b < 16; b++) {
 		if (b % 2 == 0)
 			h->rx_voice(frames[(b / 2) % nf], NULL);
 		m17VoiceAudioBlock(mic, spk, NULL);
+		if (m17VoiceSlow()) {
+			late = true;
+			break;
+		}
 	}
 	m17VoiceGetStats(&st);
-	CHECK(m17VoiceSlow() && !m17VoiceTxSlow() && st.rx_frames == decoded + 3);
-	CHECK(rms(spk, AUDIO_BLOCK_SAMPLES) == 0);
-	h->rx_end(NULL);
+	CHECK(late && !m17VoiceTxSlow() && st.rx_frames == decoded + 4);
 	test_step = 10000;
-	h->rx_start(&call, NULL);
+	m17VoiceAudioBlock(mic, spk, NULL);
+	m17VoiceGetStats(&st);
+	CHECK(!m17VoiceSlow() && st.rx_frames == decoded + 4 && rms(spk + 16, AUDIO_BLOCK_SAMPLES - 16) == 0);
 	for (unsigned b = 0; b < 16; b++) {
 		if (b % 2 == 0)
 			h->rx_voice(frames[(b / 2) % nf], NULL);
 		m17VoiceAudioBlock(mic, spk, NULL);
 	}
 	m17VoiceGetStats(&st);
-	CHECK(!m17VoiceSlow() && st.rx_frames > decoded + 3 && rms(spk, AUDIO_BLOCK_SAMPLES) > 0);
+	CHECK(!m17VoiceSlow() && st.rx_frames > decoded + 4 && rms(spk, AUDIO_BLOCK_SAMPLES) > 0);
+	h->rx_end(NULL);
 	printf("m17 voice: codec ran %u times on its own stack, %zu of %u bytes used\n", runs, alt_used(),
 	       (unsigned)M17_VOICE_STACK);
 	CHECK(runs > 600 && alt_used() < sizeof(alt_stack) - 2048);

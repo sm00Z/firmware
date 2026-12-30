@@ -101,6 +101,9 @@ static const struct { const char *name, *script; } gallery[] = {
 	{ "aprs_station_text", "aprs:heard ok up up" },
 	{ "aprs_station_evicted", "aprs:heard ok aprs:evict down" },
 	{ "hub", "ok" },
+	{ "fmradio", "bcast ok up ok" },
+	{ "fmradio_typed", "bcast ok up ok 1 0 1" },
+	{ "fmradio_presets", "bcast ok up ok long:ok 1 0 1 ok long:ok ok" },
 	{ "contacts", "ok 1" },
 	{ "contacts_find", "ok 1 5 6" },
 	{ "contact_actions", "ok 1 5 6 ctx" },
@@ -194,6 +197,9 @@ static const struct { const char *name, *script; } gallery[] = {
 	{ "home_dual_pill_row3", "quick 7 ctx 1 wait:3000" },
 	{ "home_dual_other_zone", "quick 7 ctx 1 zone+ ctx 1 wait:3000 tune:b fmrx" },
 	{ "home_dual_fm", "quick 7 ctx 3 2 ok wait:3000" },
+	// The NAC, or the RAN and rate, where the other panes have a tone or slot
+	{ "home_dual_p25", "p25 chkind:5,p25,Club_P25 dlpos:5 quick 7 ctx 3 6 ok wait:3000" },
+	{ "home_dual_nxdn", "p25 nxdn chkind:5,nxdn,Club_NXDN chkind:6,p25,Hill_P25 dlpos:5 quick 7 ctx 3 6 ok wait:3000" },
 	{ "home_dual_large_text", "ok 7 2 down down down down down ok long:back quick 7 ctx 3 5 ok wait:3000 tune:b rx:9991234,91,g" },
 	// A radio with a receiver per channel: calls on both at once, the second one muted
 	{ "home_dual_two_rx", "receivers:2 quick 7 ctx 3 5 ok wait:3000 rxa:9991234,3100,g rxb:9997777,91,g wait:1000" },

@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 The sm00Z Authors -->
 
-# 8. Recordings and the call log
+# 8. Recordings, the call log and alerts
 
 ## Recordings
 
-The radio keeps the P25 and DMR calls you hear, with the time, talk group, caller and site. One transmission is one recording. FM, AM and the other digital modes aren't recorded, nor are encrypted calls or transmissions shorter than 0.3 seconds.
+The radio keeps the P25 and DMR calls you hear, with the time, talk group, caller and site. One transmission is one recording. P25 Phase 2 calls are recorded like the others. FM and air band channels can be too, [if you choose them](#fm-and-air-band-recordings). NXDN, M17, D-STAR and System Fusion aren't recorded, nor are encrypted calls or transmissions shorter than 0.3 seconds.
 
 ![Recordings](img/radio-recordings-list.webp)
 ![One playing](img/radio-recordings-play.webp)
@@ -24,7 +24,7 @@ A recording plays only while the channel is quiet and no scan runs. A Priority 1
 
 ## What is recorded
 
-**Settings > Talk & listen > Record calls**, or **What to record** in the CPS.
+**Settings > Listening > Record calls**, or **What to record** in the CPS.
 
 | Choice | Records |
 |---|---|
@@ -34,6 +34,17 @@ A recording plays only while the channel is quiet and no scan runs. A Priority 1
 | Off | Nothing. The call log goes on |
 
 **To choose talk groups for Manual** on the radio, press **#** on a contact and turn on **Record its calls**. In the CPS, tick them on **What to record**. A choice counts in every zone.
+
+## FM and air band recordings
+
+*Experimental.*
+
+They need two things, and both are off at first:
+
+1. **A share of the space:** **Settings > Listening > Space for FM/AM**, 5 to 100%.
+2. **The channels:** **Record its calls** in the channel editor, or in the CPS on **What to record**.
+
+> **Changing the share erases recordings,** locked ones too: those in the part that changes sides. At 100% no P25 or DMR call is recorded any more.
 
 ## How much fits
 
@@ -55,6 +66,44 @@ The radio also lists about the last 10,000 P25 and DMR calls, recorded or not, w
 |---|---|
 | **OK** | The talk group's actions: priority, lock out, save as contact |
 | **#** | The caller's actions |
+
+## Alerts
+
+**OK**, **6** Tools, **4** Alerts lists what set off an alert, the newest first. It stays when the radio is off.
+
+| Kind | What it is |
+|---|---|
+| Page | A department's tones were heard ([chapter 9](09-scan-vfo.md#pages)) |
+| Emergency | A P25 trunked or DMR emergency call |
+| Weather | A warning on a NOAA weather channel, below |
+
+**OK** opens one. If the call was recorded, **Play** plays it. **#** twice clears the list.
+
+When an alert comes in, it sounds and fills the screen. **OK** or **Back** closes it. **Settings > Alerts** has the same choices for each kind, and for [your own pagers](09-scan-vfo.md#pagers):
+
+| Row | Choices |
+|---|---|
+| Show pages, Show emergencies, Show weather, Show my pagers | Until closed, for 15 seconds to 10 minutes, or Off. Off still sounds, and still goes on the list |
+| Its color | Default, or one of 10 |
+| Its sound | Standard, Off, one of 6 others, or one of three you make in the CPS. Choosing one plays it |
+| Repeat sound | Off (default), or again every 30 s, 1 min or 5 min while the alert is on the screen |
+| Emergency tone | Off keeps emergencies silent |
+| List all emergencies | Off (default). On: also P25 emergencies of talk groups you don't follow, without a sound |
+
+## Weather alerts
+
+*Experimental. For the United States: NOAA Weather Radio.*
+
+While the radio is on one of the seven NOAA channels, it reads the coded alerts that go out before a spoken warning. It shows the event, the place and how long it lasts.
+
+> **The radio must be on the weather channel.** On any other channel it hears nothing of it. Don't rely on it as your only warning.
+
+| Settings > Alerts | |
+|---|---|
+| Weather alerts | **Watches and warnings** (default), All, Warnings only, Off. What isn't chosen is listed without a sound |
+| Quiet weather channel | Off (default). On: the channel is silent until an alert for your places, and plays until its end |
+
+**To choose your counties,** open **Alerts** in the CPS and pick up to 10. Without a choice every alert of the station counts. If only the alarm tone was heard, the list says "Weather alarm tone".
 
 ## On the computer
 

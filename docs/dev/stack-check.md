@@ -71,9 +71,8 @@ The AMBE+2 codec runs on the audio task's stack: 4046 bytes measured on an STM32
 `stm32_codec_call` counts 4104 with the veneer. The HR_C7000 builds call the same library by address with 4096 bytes
 assumed (not measured on C-SKY).
 
-A few C library paths need arguments RadioFoundry never passes and are cut with `lib` lines: newlib's `strstr` for needles of
-32 characters or more, and the floating point conversions of `printf`. Check the comment in the table before adding a
-call that breaks the assumption (a long `strstr` needle, `%f`).
+One C library path needs arguments RadioFoundry never passes and is cut with a `lib` line: the floating point conversions of
+`printf`. Check the comment in the table before adding a call that breaks the assumption (`%f`).
 
 ## Reading the report
 
@@ -104,7 +103,10 @@ stack check <b>: every task fits, the least free: prvIdleTask 176 bytes
   time (HR_C7000), the platform's `STACK_IRQ` names that stack (its size, or the two linker symbols at its ends so the
   size is the one linked) and the function that installs a handler: every function passed to it is a root, and the
   deepest plus the margin must fit (the `irq` line). A handler installed any other way is missed. The interrupt stack's canary and `tasks.irq_free` catch what the check misses on the radio.
-* The code before the scheduler starts (`main`) runs on the main stack and isn't checked.
+* The code before the scheduler starts (`main`) runs on the main stack. Where that stack has a size of its own the
+  platform names its ends (`--startup-stack-symbols`) and `main` is checked against it like a task (the `start-up`
+  line): on HR_C7000 it is the top 2 KB of the RTOS heap, below which lie the first tasks' stacks
+  (`platform/hrc7000/common.ld`). Elsewhere it isn't checked.
 * A pointer call whose target is computed at run time (an address from a table the sources don't spell) needs a table
   line.
 * The disassembly walk adds every stack adjustment of a function, so a library function with several exit paths

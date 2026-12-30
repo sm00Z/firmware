@@ -81,8 +81,11 @@ The next letter starts by itself after a second. Names hold 16 characters.
 | Bright / Dark mode | Light or dark colors |
 | APRS Map | Opens or closes the map |
 | Resume zone follow | Lets the radio follow the site's zone again |
+| Hold talk group | During a call: hears only that talk group. Again: all of them. On P25 trunked and DMR Tier III channels |
+| Scan skip | Leaves the channel a scan stopped on out, until the scan ends |
+| Monitor toggle | Monitor on, and off with the next press, without holding the key |
 
-Good choices for a scanner: **Replay call** on SK2, and **Resume zone follow** on a hold.
+Good choices for a scanner: **Replay call** on SK2, **Hold talk group** on its hold, and **Resume zone follow** on another hold. A key that can't do anything on the channel says why.
 
 ## Locking the keys
 
@@ -114,6 +117,9 @@ The radio has four display styles. This manual shows **WaveX**.
 | **Listening**, **NAC** | Waiting for a call, and the system's access code |
 | Name in green | The talk group of the call. Orange: encrypted |
 | **ENC** | Encrypted: it can't be played |
+| **P25 PHASE 1**, **P25 PHASE 2** (or **P1**, **P2** after P25) | How the call is sent. Between calls it says **P25**: the next one can be either |
+| **Phase 2: too weak**, **Phase 2: wait** | Why a Phase 2 call is silent |
+| **ENC call skipped**, **Phase 2: skipped**, **Unknown channel** | For 3 seconds: a call the radio didn't follow, and why |
 | **LAST TG** | The last call |
 | **ONLY TG** | You picked one talk group to hear |
 | **43s ago** | Time since the last call |
@@ -129,7 +135,11 @@ The radio has four display styles. This manual shows **WaveX**.
 | **CH 003**, **VFO**, **SCAN** | The channel's number, the VFO, or a scan |
 | **SQ 5**, **MON** | The squelch level, or the squelch held open |
 | **PL 100.0**, **DPL 023**, **CSQ** | FM: the tone, the digital code, or none |
-| **NAC**, **RAN**, **CC 1 TS 1** | The access code of P25, of NXDN, of DMR |
+| **NAC**, **RAN**, **CAN**, **DG-ID**, **CC 1 TS 1** | The access code of P25, of NXDN, of M17, of System Fusion, of DMR |
+| A call sign | M17, D-STAR and System Fusion: who is talking. System Fusion also shows the distance, if the caller's radio sends its position |
+| **Quiet until paged** | The channel waits for its page ([chapter 9](09-scan-vfo.md#quiet-until-paged)) |
+| **Out of tuning range** | The radio can't receive this frequency |
+| A station's name | Broadcast FM: what the station sends |
 | **DW** | Dual watch |
 | **Other TG: not played** | DMR: a talk group this channel doesn't play. SK1 plays it |
 | **No codec: voice off** | The DMR voice codec is missing. Install the firmware again with the CPS |
@@ -140,7 +150,7 @@ Clock (from GPS, `--:--` until it knows the time), padlock, tower (green on a si
 
 ## The other display styles
 
-**Settings > Display > Display style** changes the look at once. The menus below are the same in each.
+**Settings > Display > Display style** changes the look at once. The menus below are the same in each. Every style shows only what belongs to the mode you hear, such as squelch and tone on FM only.
 
 ![WaveX, light](img/radio-style-wavex-light.webp)
 ![Standard](img/radio-style-standard.webp)

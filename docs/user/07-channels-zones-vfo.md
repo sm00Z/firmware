@@ -130,7 +130,7 @@ row ends with the RX frequency and the talkgroup (DMR) or FM. A long name stays 
 ## Editing a channel
 
 The channel's page lists every setting: name, mode, RX and TX frequency, power, RX only, then bandwidth, tones,
-VOX and tone burst on FM, or color code, timeslot, TX contact, RX group list, own ID, direct mode, talk permit beeps and talker
+VOX and tone burst on FM, record its calls on FM and AM, or color code, timeslot, TX contact, RX group list, hear everything, own ID, direct mode, talk permit beeps and talker
 alias on DMR, then TX time-out, scan, battery saver and the zones that hold it. The list scrolls.
 
 <img src="../ux/screens/160x120i5/channel.png" width="200" alt="A channel's settings">
@@ -358,6 +358,46 @@ silent.
   default. **Save as new channel** leaves the P25 channel as it is.
 - Scan stops on P25 channels and holds on a call you would hear there. Dual watch takes one as A or B.
 
+#### Position in P25 calls
+
+Some P25 radios send their position inside the voice call when location sharing is on in the radio. In firmware
+built with `CONFIG_P25_GPS`, Home then shows how far away the caller is and which way after the call ("ID 3101234 >
+TG 7 12.3 km NE"), or its coordinates when the radio has no position of its own. On a narrow screen the distance
+takes the place of the talkgroup ("ID 3101234 12.3 km NE").
+
+- **Receive only.** The radio never sends your position in a P25 call.
+- It works on conventional P25 channels, direct and through a repeater, and for encrypted calls too: the position
+  travels beside the voice, not inside it. A call that is not played shows why, not where.
+- There is no speed, course or altitude: these radios send none.
+- The format is one manufacturer's own and is not published. It was worked out from calls heard on the air: north
+  latitudes and west longitudes were checked against the sending radio's display, to about 2 m. South and east are
+  expected to work the same way and have not been seen.
+- Host tested only: not tried on a radio against such a call yet.
+
+#### Name in P25 calls
+
+Some P25 radios send the name set in them inside the voice call, eight characters at most. In firmware built with
+`CONFIG_P25_ALIAS`, when the station you hear does, Home shows the name before its ID ("N0CALL ID 3101234 > TG 7"), and with its position the distance too
+("N0CALL ID 1234 > TG 7 12.3 km NE").
+
+- **When the line is too narrow for all of it**, it changes every 3 seconds: first the name with what fits after it
+  ("N0CALL > TG 7 12.3 km NE"), then the ID ("ID 3101234 > TG 7"), then the talkgroup or unit called if neither had
+  room for it ("Private to 3105555"). Nothing is left out: wait for its turn.
+- **It takes about a second of the call.** The radio repeats its name about once a second, and the name is shown
+  once one whole copy has come in with its check bytes right. Until then the line shows the ID alone. A
+  transmission shorter than that shows no name.
+- **Receive only.** The radio never sends your name in a P25 call.
+- It works on conventional and trunked P25 channels, direct and through a repeater, and for encrypted calls: the
+  name travels beside the voice, not inside it. A call that is not played shows why, not who.
+- The name is the caller's for that call. A call without one shows the ID as before, and so does a radio with no
+  name set.
+- **Settings > Talk & listen > Show talker alias** turns it off, together with the DMR talker alias.
+- A caller whose ID is in your contact list shows that name too, in place of the ID ("N0CALL Joe > TG 7"). With
+  no name sent, or Show talker alias off, the contact's name alone.
+- The format is one manufacturer's own and is not published. It was worked out from calls heard on the air,
+  including the two check bytes that protect the name.
+- Host tested only: not tried on a radio against such a call yet.
+
 ### P25 trunked channels
 
 On a radio that runs P25 trunking, a channel can belong to a P25 trunked system (Phase 1 voice channels). The system
@@ -368,7 +408,7 @@ on a computer ([P25 and NXDN in the editor](04-programming.md#p25-and-nxdn)). A 
 |---|---|
 | Finding system | Trying the system's control channels in turn |
 | Control channel | On the control channel, waiting for a call to the channel's talkgroup |
-| Following TG 201 | On the voice channel of a call. It goes back to the control channel when the call ends |
+| Following TG 201 | On the voice channel of a call. Between two transmissions the radio stays there while the system keeps the channel, for up to 2.5 seconds, or for the system's **Hold after a call** if that is longer, so the start of the reply is heard. Then it goes back to the control channel. With **Follow every group of the system** on, it stays only for **Hold after a call** |
 | Registering | Transmit is on: registering with the system and joining the talkgroup |
 | TG 201 | Registered. PTT asks the system for a voice channel |
 | Wait, Queued | PTT is held and the request is with the system. Talk when home shows the transmission |
@@ -377,7 +417,7 @@ on a computer ([P25 and NXDN in the editor](04-programming.md#p25-and-nxdn)). A 
 - A system set to listen only, a channel set to RX only, or one without a unit ID or talkgroup never transmits: PTT
   says "RX only".
 - Calls to other talkgroups are followed only when the channel is set to follow every group of the system.
-- Calls to one unit, emergency and Phase 2 (TDMA) voice channels are not there yet.
+- Calls to one unit and emergency are not there yet.
 - Scan skips these channels and dual watch doesn't take them: a trunked channel follows its system instead.
 - This has run against a test control channel only, not yet on a working system.
 
@@ -481,6 +521,14 @@ In the broadcast band the knob and **Up** / **Down** step 200 kHz, landing on th
 where stations are in the Americas. For 100 kHz steps set **Settings > Talk & listen > FM broadcast step** to 100 kHz.
 Either way you can type any frequency, 90.2 for example. In the air band **Auto** steps 25 kHz; set the VFO step to
 8.33 kHz for the narrow channels.
+
+**Menu > FM radio** is a screen for stations alone. **Up** and **Down** go to the next station, digits type one (**9 8 1**
+is 98.1 MHz), **OK** opens your presets and a long **OK** saves the station (up to 20). **Back** ends it, and the radio is
+on your channel again. A scan that was running ends. The presets stay on the radio when you write a codeplug.
+
+A station that sends RDS shows its name, and the text it sends under it. During its traffic news or an emergency message
+the text says so and the screen lights. If the station gives other frequencies for the same program, **Also on** lists
+them, and they are at the end of the presets (**OK**): **OK** plays one, a long **OK** saves it.
 
 ## Channels the radio can't use
 

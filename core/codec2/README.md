@@ -22,12 +22,12 @@ need no temporary buffers. The other modes' code is referenced from `codec2.c` a
 the link needs `--gc-sections` with `-ffunction-sections` (the firmware's flags; the host test builds this directory
 with them too).
 
-With `CODEC2_FIXED_3200`, `codec2_fixed_3200.c` replaces only the 3200-bit/s encoder. It uses integer LPC/LSP
-analysis, pitch, energy and LSPD quantization to emit the standard 64-bit Codec 2 3200 frame; the upstream floating-
-point decoder is unchanged, so M17 receive and bitstream interoperability keep the reference implementation. The
-encoder is not bit-exact with upstream: pitch and voicing decisions can differ. `m17VoiceTest` checks reference
-decode level, silence, a known 120 Hz pitch, and rejects floating-point or libm dependencies in the fixed encoder's
-object.
+With `CODEC2_FIXED_3200`, `codec2_fixed_3200.c` replaces both directions of the 3200 bit/s mode, and the firmware holds no
+floating point of Codec 2 (N2UGS's work). The encoder emits the standard 64-bit frame; it isn't bit-exact, as pitch and
+voicing decisions can differ. The decoder's hot loops run from RAM where a platform has a section for it
+(`RFOUNDRY_RAMFUNC_SECTION`). `m17VoiceTest` checks the levels, silence, a known pitch, and that the object needs no
+floating point or libm; `codec2FixedDecodeTest` compares the decoder with the reference one (`CODEC2_FLOAT_REFERENCE`).
+
 
 Not checked on the CK803S: instruction count, execution time, audible microphone quality or on-air interoperability.
 Host verification does not prove the 15 ms radio budget. See docs/spec/m17.md.

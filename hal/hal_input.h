@@ -26,6 +26,8 @@ typedef enum {
 	ACT_AB,			// dual watch: the other channel (A / B); starts dual watch when it is off
 	ACT_TONE_BURST,		// FM repeater access: raw down / up edges
 	ACT_TALK_LABEL,		// Home's talk line: the talkgroup's name or its number first (a side key function)
+	ACT_SCAN_SKIP,		// skip the channel that stopped the scan, until the scan stops (a side key function)
+	ACT_MONITOR_TOGGLE,	// latch the monitor on / off, as quick tile 5 does (a side key function)
 	ACT_NIGHT,		// W2WFP night mode on / off: the screen dim in red or green (a side key function)
 	ACT_SCAN_MODE,		// W2WFP: the next scan, the zone's scan list or its own channels (a side key function)
 	ACT_BRIGHT_DARK,	// W2WFP: Bright mode / Dark mode, the light and dark themes (a side key function)
@@ -35,6 +37,7 @@ typedef enum {
 	ACT_DMR_REPLAY,		// play the most recent locally retained DMR voice
 	ACT_APRS_MAP,		// N2UGS: the APRS Map (a side key function)
 	ACT_ZONE_FOLLOW,	// sm00Z: resume zone following (a side key function)
+	ACT_HOLD_TG,		// sm00Z: hold the talk group heard, or let it go (a side key function)
 	ACT_COUNT
 } input_action_t;
 

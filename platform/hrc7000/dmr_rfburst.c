@@ -10,7 +10,9 @@
 #include "task.h"
 
 #define RF_TASK_PRIORITY	(configMAX_PRIORITIES - 1)	// above the glue's DMR task: the burst timing comes first
+#ifndef RF_TASK_STACK
 #define RF_TASK_STACK		256		// words
+#endif
 #define RF_GUARD_US		20000u		// an RF RX interrupt ends the burst only this long after its RF TX interrupt
 #define WAIT_SPIN_US		50u		// shorter waits spin, as the original firmware's delay routine does
 #define WAIT_TIMEOUT_MS		10u		// the timer never fired this long after it should have: go on

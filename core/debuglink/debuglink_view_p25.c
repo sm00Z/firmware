@@ -34,6 +34,11 @@ void debuglink_view_p25(const radio_view_t *v, dl_text_t *t)
 			dl_text(t, "p25.rx_work_us=%u\np25.rx_span_us=%u\n", (unsigned)work, (unsigned)span);
 		}
 	}
+	dl_text(t, "p25.phase=%u\np25.p2=%u\np25.refused=%u\n", p->phase, p->p2, p->refused);
+#if CONFIG_P25_ALIAS
+	// The caller's name as its low speed data said it (docs/spec/p25.md 4.2), empty: none
+	dl_text_kv_str(t, "p25.alias", p->alias);
+#endif
 	radio_p25_settings(&s);
 	dl_text(t, "p25.rx_nac=%u\np25.tx_nac=%u\np25.rx_tgid=%u\np25.talkaround=%u\np25.unit_call=%u\n", s.rx_nac,
 		s.tx_nac, s.rx_tgid, s.talkaround, s.unit_call);

@@ -17,7 +17,16 @@ static int failures;
 #define CHECK(cond) do { if (!(cond)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); failures++; } } while (0)
 
 void storage_lock(void) {}
-void storage_unlock(void) {}
+// Runs once, at the next storage_unlock: a change made by another task while a save is writing
+static void (*unlock_hook)(void);
+void storage_unlock(void)
+{
+	void (*h)(void) = unlock_hook;
+	unlock_hook = NULL;
+	if (h != NULL) {
+		h();
+	}
+}
 void storage_quick_lock(void) {}
 void storage_quick_unlock(void) {}
 
@@ -1226,7 +1235,8 @@ static void test_rx_default_upgrade(void)
 #endif
 
 #if CONFIG_STARTUP_PIN
-uint32_t hal_millis(void) { return 100; }
+static uint32_t test_ms = 100;
+uint32_t hal_millis(void) { return test_ms; }
 
 static void test_startup_pin(void)
 {
@@ -1281,12 +1291,326 @@ static void test_startup_pin(void)
 	boot();
 	CHECK(!settings_pin_enabled() && !settings_pin_matches(876543));
 }
+
+static void lock_boot(void)
+{
+	boot();
+	settings_pin_boot();
+}
+
+// What the codeplug password covers, its unlocking by a computer and the end of that (docs/spec/codeplug-lock.md)
+static void test_lock(void)
+{
+	sim_flash_create(FLASH_SIZE, &map);
+	lock_boot();
+	CHECK(settings_lock_what() == 0 && settings_host_may(SETTINGS_LOCK_BOTH) && !settings_wipe_wanted());
+	settings_read_pin_set(1234, 99);
+	CHECK(settings_lock_what() == SETTINGS_LOCK_BOTH && settings_wipe_wanted());
+	static const struct { uint8_t what; bool ask, read, write; } t[] = {
+		{ SETTINGS_LOCK_BOTH, true, false, false }, { SETTINGS_LOCK_READ, true, false, true },
+		{ SETTINGS_LOCK_WRITE, true, true, false },
+	};
+	for (unsigned i = 0; i < 3; i++) {
+		settings_lock_cover(t[i].what);
+		CHECK(settings_flush());
+		lock_boot();
+		CHECK(settings_lock_what() == t[i].what && settings_read_pin_matches(1234));
+		CHECK(settings_host_may(0) == t[i].ask && settings_host_may(SETTINGS_LOCK_READ) == t[i].read);
+		CHECK(settings_host_may(SETTINGS_LOCK_WRITE) == t[i].write && !settings_programming_allowed());
+		CHECK(!settings_read_pin_authorize((const uint8_t *)"001235", test_ms) && !settings_programming_allowed());
+		CHECK(settings_read_pin_authorize((const uint8_t *)"001234", test_ms) && settings_programming_allowed());
+		test_ms += SETTINGS_UNLOCK_MS;
+		CHECK(settings_programming_allowed());	// each request counts from the start
+		test_ms += SETTINGS_UNLOCK_MS;
+		CHECK(settings_programming_allowed());
+		test_ms += SETTINGS_UNLOCK_MS + 1u;
+		CHECK(!settings_programming_allowed() && !settings_programming_allowed());
+		// a change on the radio, and its PIN screen, close it at once
+		CHECK(settings_read_pin_authorize((const uint8_t *)"001234", test_ms));
+		settings_lock_cover(t[i].what);
+		CHECK(!settings_programming_allowed() && settings_read_pin_authorize((const uint8_t *)"001234", test_ms));
+		settings_pin_prompt(true);
+		CHECK(!settings_host_may(0));
+		settings_pin_prompt(false);
+		CHECK(!settings_programming_allowed());
+	}
+	// a new password keeps what it covers; none leaves nothing behind
+	settings_read_pin_set(777777, 5);
+	CHECK(settings_lock_what() == SETTINGS_LOCK_WRITE && !settings_read_pin_matches(1234));
+	settings_read_pin_clear();
+	CHECK(settings_lock_what() == 0 && settings_programming_allowed());
+	settings_read_pin_set(1, 5);
+	CHECK(settings_lock_what() == SETTINGS_LOCK_BOTH);
+	// the programming lock is not opened by it
+	settings_pin_set(1111, 7, 4);
+	settings_programming_protect(true);
+	CHECK(!settings_read_pin_authorize((const uint8_t *)"000001", test_ms) && !settings_host_may(SETTINGS_LOCK_READ));
+	settings_programming_grant(true);
+	CHECK(settings_programming_allowed());
+	test_ms = 100;
+}
+
+static uint32_t wipe_steps, wipe_total;
+static bool no_erase(uint32_t addr) { (void)addr; return false; }
+static void wipe_step(uint32_t done, uint32_t total)
+{
+	CHECK(done == ++wipe_steps);
+	wipe_total = total;
+}
+
+// The erase of a factory reset, with the power cut at every place: never a radio without its password that still has
+// something of the owner's, and what isn't the owner's never touched
+static void test_lock_wipe(void)
+{
+	static const hal_flash_map_t m = {
+		.settings_addr = 0x11000u, .settings_size = 0x4000u, .journal_addr = 0x15000u,
+		.openfw_eeprom = 0, .openfw_flash = 0x24000u, .openfw_end = 0x2C000u, .record_end = 0x2E000u,
+		.calibration_addr = 0x10000u, .calibration_size = 0x200u,
+		.store_a = 0x18000u, .store_b = 0x1A000u, .store_size = 0x2000u, .sites_addr = 0x1C000u, .sites_size = 0x2000u,
+		.history_addr = 0x1E000u, .history_size = 0x3000u, .alerts_addr = 0x21000u, .alerts_size = 0x3000u,
+	};
+	static const uint32_t owner[][2] = { { 0, 0x10000u }, { 0x18000u, 0x2E000u } };
+	unsigned cuts = 0, again = 0;
+	uint32_t asking = 0, whole = 0;		// the units of saving the reset, and with the erase
+	for (uint32_t cut = 0; cut <= whole; cut += cut < asking ? 7u : 1u) {
+		sim_flash_create(FLASH_SIZE, &m);
+		lock_boot();
+		settings_read_pin_set(4321, 77);
+		settings_lock_cover(SETTINGS_LOCK_READ);
+		CHECK(settings_flush());
+		for (unsigned i = 0; i < 2; i++) {
+			for (uint32_t a = owner[i][0]; a < owner[i][1]; a += 97u)
+				sim_flash_data[a] = (uint8_t)a;
+		}
+		memset(&sim_flash_data[0x10000], 0x5A, 0x200);
+		memset(&sim_flash_data[0x2E000], 0x5A, 0x1000);
+		uint32_t from = sim_flash_units();
+		if (cut != 0 && cut <= asking)
+			sim_flash_cut_after(cut);
+		if (settings_wipe_ask()) {
+			if (cut == 0)
+				asking = sim_flash_units() - from;
+			lock_boot();
+			CHECK(settings_wipe_pending());
+			if (cut > asking)
+				sim_flash_cut_after(cut - asking);
+		}
+		for (unsigned tries = 0; tries < 2; tries++) {
+			if (settings_wipe_pending() && !sim_flash_is_cut()) {
+				wipe_steps = 0;
+				bool ok = storage_wipe(wipe_step);
+				CHECK(wipe_steps == wipe_total);
+				(void)settings_wipe_end(ok);
+			}
+			if (cut == 0)
+				whole = sim_flash_units() - from;
+			if (!sim_flash_is_cut())
+				break;
+			cuts++;
+			lock_boot();		// the power is back
+			again += settings_wipe_pending();
+		}
+		bool left = false;
+		for (unsigned i = 0; i < 2; i++) {
+			for (uint32_t a = owner[i][0]; a < owner[i][1]; a++)
+				left |= sim_flash_data[a] != 0xFF;
+		}
+		lock_boot();
+		// cut before the reset was saved: as if never asked
+		CHECK(settings_read_pin_enabled() ? settings_read_pin_matches(4321) && settings_lock_what() == SETTINGS_LOCK_READ : !left);
+		CHECK(cut != 0 || (!left && !settings_read_pin_enabled()));
+		CHECK(sim_flash_data[0x10000] == 0x5A && sim_flash_data[0x2E000] == 0x5A);
+		CHECK(!settings_wipe_pending());
+	}
+	printf("codeplug password: the erase cut at %u places of %u units, taken up again at %u\n", cuts, whole, again);
+	CHECK(cuts > 100 && again > 50);
+	// a sector that can't be erased: the password stays
+	sim_flash_create(FLASH_SIZE, &m);
+	lock_boot();
+	settings_read_pin_set(4321, 77);
+	sim_flash_data[0x18010] = 1;
+	CHECK(settings_wipe_ask());
+	lock_boot();
+	wipe_steps = 0;
+	bool (*erase)(uint32_t) = sim_flash.erase;
+	sim_flash.erase = no_erase;
+	bool wiped = storage_wipe(wipe_step);
+	sim_flash.erase = erase;
+	CHECK(!wiped && settings_wipe_end(false));
+	lock_boot();
+	CHECK(!settings_wipe_pending() && settings_read_pin_matches(4321) && !settings_programming_allowed());
+}
 #endif
+
+// The newest record of page k in the first sector, which holds every record these tests write
+static const uint8_t *newest_record(unsigned k)
+{
+	const uint8_t *best = NULL;
+	uint32_t best_seq = 0;
+
+	for (unsigned slot = 0; slot < STORAGE_SECTOR / 256u; slot++) {
+		const uint8_t *r = &sim_flash_data[map.settings_addr + slot * 256u];
+		uint32_t seq;
+		memcpy(&seq, &r[4], 4);
+		if (memcmp(r, "OSET", 4) == 0 && (unsigned)(r[9] >> 4) == k && (best == NULL || seq > best_seq)) {
+			best = r;
+			best_seq = seq;
+		}
+	}
+	return best;
+}
+
+static void flip(size_t offset)
+{
+	((uint8_t *)settings_begin())[offset] ^= 0x01u;
+	settings_end(1);
+}
+
+static void squelch_during_save(void)
+{
+	settings_begin()->squelch = 9;
+	settings_end(20001);
+}
+
+// Change detection by page: unchanged settings write nothing, and a change anywhere in any page is seen. The save
+// it causes writes every page, and alters only the changed page's payload
+static void test_settings_change_detection(void)
+{
+	settings_stats_t st;
+	settings_t s;
+
+	sim_flash_create(FLASH_SIZE, &map);
+	boot();
+	flip(0);
+	CHECK(settings_flush());
+
+	// Unchanged: nothing written, by the poll, a flush or after a boot
+	for (int booted = 0; booted < 2; booted++) {
+		uint32_t units = sim_flash_units();
+		settings_begin();
+		settings_end(10000);
+		settings_get_stats(&st);
+		CHECK(!st.dirty);
+		settings_poll(20000);
+		CHECK(settings_flush());
+		CHECK(sim_flash_units() == units);
+		boot();
+	}
+
+	// Every byte of every page is seen, and changed back it is no change
+	for (size_t i = 0; i < sizeof(settings_t); i++) {
+		flip(i);
+		settings_get_stats(&st);
+		CHECK(st.dirty);
+		flip(i);
+		settings_get_stats(&st);
+		CHECK(!st.dirty);
+	}
+
+	// One byte at each page's ends
+	static const size_t at[] = { 1, SETTINGS_PAGE_BYTES - 1, SETTINGS_PAGE_BYTES, sizeof(settings_t) - 1 };
+	for (unsigned c = 0; c < sizeof at / sizeof at[0]; c++) {
+		const unsigned page = (unsigned)(at[c] / SETTINGS_PAGE_BYTES);
+		uint8_t old[SETTINGS_PAGES][SETTINGS_PAGE_BYTES];
+		uint16_t n[SETTINGS_PAGES];
+		for (unsigned k = 0; k < SETTINGS_PAGES; k++) {
+			const uint8_t *r = newest_record(k);
+			n[k] = (uint16_t)(r[10] | (r[11] << 8));
+			memcpy(old[k], &r[12], n[k]);
+		}
+		settings_get_stats(&st);
+		const uint32_t seq = st.seq;
+		flip(at[c]);
+		CHECK(settings_flush());
+		settings_get_stats(&st);
+		CHECK(st.seq == seq + SETTINGS_PAGES);
+		for (unsigned k = 0; k < SETTINGS_PAGES; k++) {
+			unsigned changed = 0;
+			const uint8_t *r = newest_record(k);
+			for (unsigned i = 0; i < n[k]; i++) {
+				changed += r[12 + i] != old[k][i];
+			}
+			CHECK(changed == (k == page ? 1u : 0u));
+		}
+	}
+
+	// A change made while the save is writing is not marked as saved: the next poll saves it
+	settings_get_stats(&st);
+	const uint32_t before = st.saves;
+	settings_begin()->squelch = 2;
+	settings_end(20000);
+	unlock_hook = squelch_during_save;
+	CHECK(!settings_flush());		// what it wrote is not all there is
+	settings_get_stats(&st);
+	CHECK(st.saves == before + 1 && st.dirty);
+	settings_poll(20001 + SETTINGS_SAVE_DELAY_MS);
+	settings_get_stats(&st);
+	CHECK(st.saves == before + 2 && !st.dirty);
+	boot();
+	settings_read(&s);
+	CHECK(s.squelch == 9);
+
+	// An unchanged begin/end during the save delay doesn't push the save back
+	settings_get_stats(&st);
+	const uint32_t saves = st.saves;
+	settings_begin()->squelch = 7;
+	settings_end(30000);
+	settings_begin();
+	settings_end(31500);
+	settings_poll(30000 + SETTINGS_SAVE_DELAY_MS - 1);
+	settings_get_stats(&st);
+	CHECK(st.saves == saves && st.dirty);
+	settings_poll(30000 + SETTINGS_SAVE_DELAY_MS);
+	settings_get_stats(&st);
+	CHECK(st.saves == saves + 1 && !st.dirty);
+	boot();
+	settings_read(&s);
+	CHECK(s.squelch == 7);
+	CHECK(sim_flash_violations() == 0);
+}
+
+// settings_read_field: one field of the settings in force, whatever its width, as the struct holds it
+static void test_read_field(void)
+{
+	sim_flash_create(FLASH_SIZE, &map);
+	CHECK(storage_init());
+	settings_t d, s;
+	settings_read(&d);
+	CHECK(SETTINGS_FIELD(brightness) == d.brightness && SETTINGS_FIELD(vfo_step_hz) == d.vfo_step_hz);
+	settings_t *w = settings_begin();
+	w->brightness = 0xA5;
+	w->auto_lock_s = 0xBEEF;
+	w->vfo_step_hz = 0xDEADBEEFu;
+	w->ref_trim_ppb = -1234;
+	w->lang[0] = 'i';
+	w->lang[1] = 't';
+	w->privacy_key[0] = 0x80000001u;
+	w->privacy_type[0] = 3;
+	settings_end(1);
+	settings_read(&s);
+	CHECK(SETTINGS_FIELD(brightness) == 0xA5 && SETTINGS_FIELD(auto_lock_s) == 0xBEEF &&
+	      SETTINGS_FIELD(vfo_step_hz) == 0xDEADBEEFu);
+	CHECK(SETTINGS_FIELD(ref_trim_ppb) == -1234 && SETTINGS_FIELD(ref_trim_ppb) == s.ref_trim_ppb);	// the sign comes back
+	CHECK(SETTINGS_FIELD(lang[0]) == 'i' && SETTINGS_FIELD(lang[1]) == 't');
+	CHECK(SETTINGS_FIELD(privacy_key[0]) == 0x80000001u && SETTINGS_FIELD(privacy_type[0]) == 3);
+	CHECK(SETTINGS_FIELD(zone_index) == s.zone_index && SETTINGS_FIELD(net_flags) == s.net_flags);
+	// the last byte of the struct, and ranges that aren't a field
+	CHECK(settings_read_field(sizeof(settings_t) - 1, 1) == ((const uint8_t *)&s)[sizeof(settings_t) - 1]);
+	CHECK(settings_read_field(sizeof(settings_t), 1) == 0 && settings_read_field(sizeof(settings_t) - 1, 2) == 0);
+	CHECK(settings_read_field((size_t)-1, 4) == 0 && settings_read_field(0, 3) == 0 && settings_read_field(0, 8) == 0);
+	// the value readers the fields feed give what the struct's do
+	CHECK(settings_theme_of(s.theme) == settings_theme(&s) && settings_updown_home_of(s.updown_home) == settings_updown_home(&s));
+	CHECK(settings_crash_contact_of(s.theme, s.updown_home) == settings_crash_contact(&s) &&
+	      settings_crash_mode_of(s.accent) == settings_crash_mode(&s) &&
+	      settings_zs_accept_of(s.zs_offers) == settings_zs_accept(&s));
+}
 
 int main(void)
 {
 #if CONFIG_STARTUP_PIN
 	test_startup_pin();
+	test_lock();
+	test_lock_wipe();
 #endif
 	test_journal_basic();
 	test_journal_cuts();
@@ -1301,6 +1625,7 @@ int main(void)
 	test_native_and_jobs();
 	test_settings_layout();
 	test_crash_bits();
+	test_read_field();
 	test_sound_flags();
 	test_map_end();
 	test_settings_pages();
@@ -1309,6 +1634,7 @@ int main(void)
 	test_settings_bad_records();
 	test_settings_worn_sector();
 	test_write_across_sectors();
+	test_settings_change_detection();
 	sim_flash_free();
 	printf("# %s (%d failures)\n", failures ? "FAILED" : "PASSED", failures);
 	return failures ? 1 : 0;

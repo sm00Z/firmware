@@ -207,10 +207,15 @@ CONFIG_LANG_DEFAULT_ZH ?= n
 # color screen settings: theme, highlight color, filled status bar (off: the dark theme only; for radios whose only
 # screen is monochrome)
 CONFIG_UI_COLOR ?= y
-CONFIG_UI_KAWAII ?= n
 # the Settings menu on the radio (off: settings keep their stored values and are set with qdmr; docs/spec/ui.md)
 CONFIG_UI_SETTINGS ?= y
 CONFIG_STARTUP_PIN ?= n
+# a password for reading or writing the codeplug from a computer; a factory reset then erases the codeplug
+# (docs/spec/codeplug-lock.md; needs STARTUP_PIN and CPS_FAST)
+CONFIG_CODEPLUG_LOCK ?= n
+# a DMR channel that hears everything on its frequency: digital monitor kept with the channel (docs/spec/dmr-voice.md 1;
+# needs DMR)
+CONFIG_CHANNEL_HEAR_ALL ?= n
 # channel / zone scan, VFO band scan, dual watch, nuisance delete (docs/spec/radio-features.md)
 CONFIG_SCAN ?= y
 # the dual watch screens: two channels on Home, which one PTT uses and which one a call came in on; the radio core's
@@ -224,6 +229,45 @@ CONFIG_KEY_ASSIGN ?= y
 CONFIG_CHANNEL_LIST ?= y
 # editing a channel on the radio, New channel from current settings, keypad text entry (docs/spec/ui.md 2.1): with
 # the Channels list
+# Settings > Display > Units: distances, speeds and altitudes in miles, mph and feet as well as metric (docs/spec/ui.md)
+CONFIG_UNITS ?= n
+# sm00Z: DMR Capacity Plus sites followed, listen only (docs/spec/dmr-trunking.md 16)
+CONFIG_DMR_CAPPLUS ?= n
+# sm00Z: two-tone pages in P25 voice too (docs/spec/paging.md)
+CONFIG_FIRE_VOICE ?= n
+# sm00Z: pages sent as touch tones, matched by their digits (docs/spec/paging.md)
+CONFIG_DTMF_PAGES ?= n
+CONFIG_TONE_LEARN ?= n
+# sm00Z: an FM station's other frequencies, its traffic news and emergency messages (airband-and-broadcast.md 4.7)
+CONFIG_RDS_EXTRA ?= n
+# sm00Z: pages sent as touch tones in DMR, NXDN and P25 Phase 2 voice (docs/spec/paging.md)
+CONFIG_DTMF_VOICE ?= n
+# sm00Z: tools > Spectrum: the signals around a frequency as a moving picture, swept one frequency at a time (docs/spec/spectrum.md)
+CONFIG_SPECTRUM ?= n
+# sm00Z: the debugging log: a trunked system's messages and what the radio does with them, on the data flash (docs/spec/debug-log.md)
+CONFIG_TRACE_LOG ?= n
+# sm00Z: an APRS frequency typed on the radio or in the CPS beside the regions', and the speaker silent on it while it is decoded (docs/spec/aprs.md)
+CONFIG_APRS_OWN ?= n
+# sm00Z: red on black, a fourth color theme for eyes used to the dark: every screen in shades of red (docs/spec/ui.md)
+CONFIG_THEME_RED ?= n
+# sm00Z: mGRS beside UTM as a Position format on the GPS Status page (docs/spec/ui.md)
+CONFIG_GPS_MGRS ?= n
+# sm00Z: the whole text of a caller in the DMR ID database (callsign, name, town) on the screens, in place of its first 16 characters (docs/spec/open-firmware-cps.md 7.5)
+CONFIG_CALLER_FULL ?= n
+# sm00Z: the alerts kept in a list, and their sounds chosen (docs/spec/alerts.md)
+CONFIG_ALERTS ?= n
+# sm00Z: weather radio's digital alerts (docs/spec/weather-alerts.md), through MDC-1200's receive path
+CONFIG_WEATHER ?= n
+# sm00Z: what the 10-codes mean, in Tools, with the owner's own list (docs/spec/ten-codes.md)
+CONFIG_TEN_CODES ?= n
+# sm00Z: boats (AIS) in Tools, from the APRS receive path (docs/spec/ais.md)
+CONFIG_AIS ?= n
+# sm00Z: aircraft's messages (ACARS) in Tools, from the APRS receive path on an AM channel (docs/spec/acars.md)
+CONFIG_ACARS ?= n
+# sm00Z: FM and AM channels recorded as the calls are, through P25's voice encoder (docs/spec/call-recording.md)
+CONFIG_FM_RECORD ?= n
+# sm00Z: pager messages (POCSAG) in Tools, from the APRS receive path (docs/spec/pagers.md)
+CONFIG_PAGERS ?= n
 CONFIG_CHANNEL_EDIT ?= $(CONFIG_CHANNEL_LIST)
 # the zone editor in a zone's list: add, move, copy here, remove channels; rename, copy, delete zones (docs/spec/ui.md
 # 2.2): with the channel editor
@@ -240,8 +284,25 @@ CONFIG_W2_AUDIO ?= n
 CONFIG_CONTACT_EDIT ?= $(if $(and $(filter y,$(CONFIG_CHANNEL_EDIT)),$(filter y,$(CONFIG_DMR))),y,n)
 # beeps and alert tones as PCM through the speaker (needs the board's PCM audio, which some radios have only with DMR)
 CONFIG_BEEP ?= y
+# sm00Z: a key press's own sound, pitch and volume, in Settings > Sound (docs/spec/radio-features.md 4; needs BEEP)
+CONFIG_KEY_SOUND ?= n
 # A separate attenuation step for decoded digital receive audio (Settings > Sound).
 CONFIG_DIGITAL_RX_TRIM ?= n
+CONFIG_DIGITAL_RX_AUTO ?= n
+CONFIG_LATCH_KEYS ?= n
+# sm00Z, each with a setting that is off at first: more gain for weak 600-900 MHz signals (the board's weak_rx), P25
+# trunked channels in a zone scan, Monitor Scan stopping on a DMR system's control channel, a slower and surer VFO scan
+CONFIG_WEAK_UHF ?= n
+CONFIG_SCAN_P25T ?= n
+CONFIG_MONITOR_DMR ?= n
+CONFIG_SCAN_THOROUGH ?= n
+# sm00Z: a scan of several zones, chosen on the radio or in the CPS, and named sets of them (core/codeplug/scan_sets.c)
+CONFIG_SCAN_ZONES ?= n
+# NXDN heard through the standard's own receive filter (core/air/air_softmodem.h), on a board whose soft modem takes it
+CONFIG_NXDN_RX_FILTER ?= n
+ifeq ($(CONFIG_NXDN_RX_FILTER),y)
+MCU_DEFS += -DAIR_SOFTMODEM_NXDN_RX=1
+endif
 # signaling tones configured through the CPS: a chain of up to ten tones for the start of a transmission, its end and a
 # reception's end, on the speaker, on air or both, in DMR and FM (docs/spec/radio-features.md 4.3; needs BEEP)
 CONFIG_SIG_TONES ?= $(CONFIG_BEEP)
@@ -348,6 +409,10 @@ CONFIG_NXDN_SCRAMBLER ?= n
 CONFIG_M17 ?= n
 # Experimental D-STAR DV (4800 baud GMSK; requires the software MBE voice core).
 CONFIG_DSTAR ?= n
+# System Fusion voice received (core/ysf, docs/spec/ysf.md): DN through the DMR vocoder, VW through P25's voice decoder. It
+# never transmits. With it the soft modem's equalizer and the removal of a CTCSS tone or DCS code under the signal
+# (CONFIG_AIR_RX_ADAPT). Needs DMR, P25 and SUBTONE
+CONFIG_YSF ?= n
 # Derived, never set by hand (a command line or a board's config.mk that sets one stops the build): AIR the air
 # interface, on with any air-framed mode (P25, NXDN); IMBE the full-rate voice decoder and MBE the MBE core, with P25
 $(foreach f,AIR IMBE MBE,$(if $(filter-out undefined,$(origin CONFIG_$(f))),$(error CONFIG_$(f) is derived from CONFIG_P25, \
@@ -368,6 +433,20 @@ CONFIG_AIR_RAW ?= n
 # channel grants followed, and where the system allows it registration, voice requests and transmit on the grant
 # (core/p25/p25_follow.c, docs/spec/p25-trunking.md). Needs P25
 CONFIG_P25_TRUNK ?= $(CONFIG_P25)
+# P25 Phase 2 (TDMA) receive: the call's slot of a two-slot voice channel a Phase 1 control channel grants
+# (core/p25/p25p2*.c, docs/spec/p25-phase2.md). Receive only. Needs P25_TRUNK, DMR (its voice decoder) and a board that
+# hands the soft modem its receive samples
+CONFIG_P25_PHASE2 ?= n
+# The caller's position in a P25 call's link control (docs/spec/p25.md 4.1): read from the manufacturer-specific word
+# (MFID 0x90) some radios alternate with the call's own, and shown on Home as distance and bearing. Receive only.
+# Needs P25 and DMR_GPS (its own position and range): a radio without DMR_GPS goes without it when a variant asks for it
+ifeq ($(CONFIG_P25_GPS)$(filter y,$(CONFIG_DMR_GPS)),y)
+CONFIG_P25_GPS := n
+endif
+CONFIG_P25_GPS ?= n
+# The caller's name in a P25 call's low speed data (docs/spec/p25.md 4.2): read from the manufacturer-specific message
+# some radios repeat there, and shown on the call line. Receive only. Needs P25
+CONFIG_P25_ALIAS ?= n
 # the GPS status screen: satellites on a sky plot and signal bars, fix quality, grid locator (core/position/nmea_sky.c,
 # core/ui/ui_gps.c, docs/spec/position.md 3). Needs GPS; off, Tools > Position is a page of text
 CONFIG_GPS_SKY ?= $(CONFIG_GPS)
@@ -376,13 +455,13 @@ CONFIG_GPS_UTM ?= $(CONFIG_GPS_SKY)
 
 
 FEATURES := USB_SERIAL_REQUEST FM SUBTONE TONE_SCAN DMR DMR_PRIVACY DMR_TALKER_ALIAS DMR_GPS DMR_SMS DMR_TMS DMR_ARS DMR_LRRP DMR_SIGNALING DMR_EMERGENCY DMR_ROAMING DMR_TRUNK DMR_TRUNK_TX DMR_TRUNK_SUPL DMR_TRUNK_GW VOICE_CAPTURE DMR_REPLAY DMR_IP_GATEWAY ZONE_SHARE DMR_UDP_COMPRESS NET_TCP NET_KISS NET_HTTP NET_HTTP_GZIP NET_WEBCTL NET_RIGCTL NET_APRSIS NET_USRP MDNS TFTP TFTP_IDDB IDDB_COMPACT DMR_CONTROL_STATION SNMP SFR SFR_DUALPATH_RX SFR_CWID TASK_STACKS \
-	USB HOSTLINK USB_NETWORK NET_PPP HOTSPOT HOTSPOT_SPLIT DEBUGLINK CPS_OPENFW CPS_FAST CPSTORE P25_SITES P25_ZONE_FOLLOW CALL_RECORD VFO VFO_FM VFO_DMR DIAG BACKLIGHT_TEST KNOB_TEST FONT_XL FONT_AA FONT_BIG LANG_ES LANG_IT LANG_FR LANG_ZH LANG_DEFAULT_ES LANG_DEFAULT_IT LANG_DEFAULT_FR LANG_DEFAULT_ZH UI_COLOR UI_SETTINGS STARTUP_PIN SCAN DUAL_WATCH BEEP DIGITAL_RX_TRIM FM_TX_TONES DTMF \
-	RX_EXT RX_EXT_ON AIR_AES VOX REF_TRIM BATTERY_SAVE VIBRATE GPS AUDIO_PROBE STUB_ENTRY NAND_STORAGE CRASH_LOG CRASH_SCREEN CRASH_REPORT WATCHDOG FAULT_TRACE AM_RX BCAST_FM SPLASH_IMAGE APRS APRS_AFSK APRS_DMR APRS_RX APRS_IGATE GPS_SKY GPS_UTM KEY_ASSIGN CHANNEL_LIST CHANNEL_EDIT ZONE_EDIT CONTACT_EDIT VOLUME_BAR P25 P25_TRUNK P25_DES NXDN NXDN_SCRAMBLER M17 DSTAR AIR_RAW UI_KAWAII MDC1200 FIRE_TONES W2_STYLES W2_AUDIO
+	USB HOSTLINK USB_NETWORK NET_PPP HOTSPOT HOTSPOT_SPLIT DEBUGLINK CPS_OPENFW CPS_FAST KEY_SOUND WEAK_UHF SCAN_P25T MONITOR_DMR SCAN_THOROUGH SCAN_ZONES CODEPLUG_LOCK CHANNEL_HEAR_ALL NXDN_RX_FILTER CPSTORE P25_SITES P25_ZONE_FOLLOW CALL_RECORD VFO VFO_FM VFO_DMR DIAG BACKLIGHT_TEST KNOB_TEST FONT_XL FONT_AA FONT_BIG LANG_ES LANG_IT LANG_FR LANG_ZH LANG_DEFAULT_ES LANG_DEFAULT_IT LANG_DEFAULT_FR LANG_DEFAULT_ZH UI_COLOR UI_SETTINGS STARTUP_PIN SCAN DUAL_WATCH BEEP DIGITAL_RX_TRIM DIGITAL_RX_AUTO LATCH_KEYS FM_TX_TONES DTMF \
+	RX_EXT RX_EXT_ON AIR_AES VOX REF_TRIM BATTERY_SAVE VIBRATE GPS AUDIO_PROBE STUB_ENTRY NAND_STORAGE CRASH_LOG CRASH_SCREEN CRASH_REPORT WATCHDOG FAULT_TRACE AM_RX BCAST_FM SPLASH_IMAGE APRS APRS_AFSK APRS_DMR APRS_RX APRS_IGATE GPS_SKY GPS_UTM KEY_ASSIGN CHANNEL_LIST CHANNEL_EDIT ZONE_EDIT CONTACT_EDIT VOLUME_BAR P25 P25_TRUNK P25_PHASE2 P25_GPS P25_ALIAS P25_DES NXDN NXDN_SCRAMBLER M17 DSTAR YSF AIR_RAW MDC1200 FIRE_TONES W2_STYLES W2_AUDIO
 
 # The panel's width in pixels: the display class the board's board.toml names (hardware.gallery = "160x128", the width
 # first). Empty when it names none, which counts as a narrow panel
 PANEL_W := $(shell sed -n 's/^gallery = "\([0-9][0-9]*\)x.*/\1/p' boards/$(BOARD)/board.toml 2>/dev/null)
-FEATURES += SIG_TONES
+FEATURES += SIG_TONES UNITS DMR_CAPPLUS FIRE_VOICE ALERTS WEATHER TEN_CODES PAGERS DTMF_PAGES TONE_LEARN RDS_EXTRA CALLER_FULL GPS_MGRS THEME_RED APRS_OWN SPECTRUM TRACE_LOG DTMF_VOICE AIS ACARS FM_RECORD
 
 # The 9x18 font is drawn only in the 220 px and wider display class (core/ui/ui_screens.c), so a narrower panel can't
 # use FONT_BIG: ci's maximal configuration leaves it off and the feature matrix shows it unsupported, with no line in
@@ -404,7 +483,7 @@ endif
 
 # Fire tones (N2UGS): Quick Call II paging decoded on watched FM channels, a beep and a banner per page
 # (core/mdc/firetone.c). It listens through MDC-1200's receive path, so it follows that switch
-CONFIG_FIRE_TONES ?= $(CONFIG_MDC1200)
+CONFIG_FIRE_TONES ?= $(if $(filter y,$(CONFIG_APRS_RX)),$(CONFIG_MDC1200),n)
 ifeq ($(CONFIG_FIRE_TONES),y)
 ifneq ($(CONFIG_MDC1200),y)
 $(error FIRE_TONES needs MDC1200=y (its receive audio path))
@@ -451,6 +530,28 @@ ifneq ($(call feature_on,SUBTONE),)
     $(error CONFIG_SUBTONE=y needs CONFIG_FM=y)
   endif
 endif
+$(if $(and $(call feature_on,P25_PHASE2),$(if $(and $(call feature_on,P25_TRUNK),$(call feature_on,DMR)),,x)),$(error CONFIG_P25_PHASE2=y needs CONFIG_P25_TRUNK=y and CONFIG_DMR=y))
+$(if $(and $(call feature_on,P25_GPS),$(if $(and $(call feature_on,P25),$(call feature_on,DMR_GPS)),,x)),$(error CONFIG_P25_GPS=y needs CONFIG_P25=y and CONFIG_DMR_GPS=y))
+$(if $(and $(call feature_on,DMR_CAPPLUS),$(if $(call feature_on,DMR_TRUNK),,x)),$(error CONFIG_DMR_CAPPLUS=y needs CONFIG_DMR_TRUNK=y))
+$(if $(and $(call feature_on,ALERTS),$(if $(and $(call feature_on,CALL_RECORD),$(call feature_on,SIG_TONES)),,x)),$(error CONFIG_ALERTS=y needs CALL_RECORD and SIG_TONES))
+$(if $(and $(call feature_on,WEATHER),$(if $(and $(call feature_on,ALERTS),$(call feature_on,MDC1200),$(call feature_on,APRS_RX)),,x)),$(error CONFIG_WEATHER=y needs ALERTS, MDC1200 and APRS_RX))
+$(if $(and $(call feature_on,DTMF_PAGES),$(if $(call feature_on,FIRE_TONES),,x)),$(error CONFIG_DTMF_PAGES=y needs FIRE_TONES))
+$(if $(and $(call feature_on,RDS_EXTRA),$(if $(call feature_on,BCAST_FM),,x)),$(error CONFIG_RDS_EXTRA=y needs BCAST_FM))
+$(if $(and $(call feature_on,DTMF_VOICE),$(if $(and $(call feature_on,DTMF_PAGES),$(call feature_on,DMR),$(call feature_on,W2_AUDIO)),,x)),$(error CONFIG_DTMF_VOICE=y needs DTMF_PAGES, DMR and W2_AUDIO))
+$(if $(and $(call feature_on,SPECTRUM),$(if $(call feature_on,MONITOR_SCAN),,x)),$(error CONFIG_SPECTRUM=y needs MONITOR_SCAN))
+$(if $(and $(call feature_on,APRS_OWN),$(if $(call feature_on,APRS_RX),,x)),$(error CONFIG_APRS_OWN=y needs APRS_RX))
+$(if $(and $(call feature_on,THEME_RED),$(if $(call feature_on,UI_COLOR),,x)),$(error CONFIG_THEME_RED=y needs UI_COLOR))
+$(if $(and $(call feature_on,GPS_MGRS),$(if $(call feature_on,GPS_UTM),,x)),$(error CONFIG_GPS_MGRS=y needs GPS_UTM))
+$(if $(and $(call feature_on,CALLER_FULL),$(if $(call feature_on,DMR),,x)),$(error CONFIG_CALLER_FULL=y needs DMR))
+$(if $(and $(call feature_on,FIRE_TONES),$(if $(call feature_on,APRS_RX),,x)),$(error CONFIG_FIRE_TONES=y needs APRS_RX (it hears the tones)))
+$(if $(and $(call feature_on,TONE_LEARN),$(if $(call feature_on,FIRE_TONES),,x)),$(error CONFIG_TONE_LEARN=y needs FIRE_TONES))
+$(if $(and $(call feature_on,AIS),$(if $(call feature_on,APRS_RX),,x)),$(error CONFIG_AIS=y needs APRS_RX))
+$(if $(and $(call feature_on,ACARS),$(if $(and $(call feature_on,APRS_RX),$(call feature_on,AM_RX)),,x)),$(error CONFIG_ACARS=y needs APRS_RX and AM_RX))
+$(if $(and $(call feature_on,FM_RECORD),$(if $(and $(call feature_on,APRS_RX),$(call feature_on,CALL_RECORD),$(call feature_on,P25)),,x)),$(error CONFIG_FM_RECORD=y needs APRS_RX, CALL_RECORD and P25))
+$(if $(and $(call feature_on,TRACE_LOG),$(if $(and $(call feature_on,P25_TRUNK),$(call feature_on,CALL_RECORD),$(call feature_on,CPS_FAST)),,x)),$(error CONFIG_TRACE_LOG=y needs P25_TRUNK, CALL_RECORD and CPS_FAST))
+$(if $(and $(call feature_on,PAGERS),$(if $(and $(call feature_on,APRS_RX),$(call feature_on,VFO)),,x)),$(error CONFIG_PAGERS=y needs APRS_RX and VFO))
+$(if $(and $(call feature_on,FIRE_VOICE),$(if $(and $(call feature_on,FIRE_TONES),$(call feature_on,P25),$(call feature_on,W2_AUDIO)),,x)),$(error CONFIG_FIRE_VOICE=y needs FIRE_TONES, P25 and W2_AUDIO))
+$(if $(and $(call feature_on,P25_ALIAS),$(if $(call feature_on,P25),,x)),$(error CONFIG_P25_ALIAS=y needs CONFIG_P25=y))
 $(foreach f,IDDB_COMPACT VOICE_CAPTURE DMR_REPLAY DMR_PRIVACY DMR_TALKER_ALIAS DMR_GPS DMR_SMS DMR_ARS DMR_LRRP DMR_SIGNALING DMR_EMERGENCY DMR_ROAMING DMR_TRUNK DMR_IP_GATEWAY ZONE_SHARE DMR_UDP_COMPRESS NET_TCP NET_KISS NET_HTTP NET_HTTP_GZIP NET_RIGCTL NET_APRSIS NET_USRP MDNS TFTP SFR HOTSPOT APRS_DMR,$(if $(and $(call feature_on,$(f)),$(if $(call feature_on,DMR),,x)),$(error CONFIG_$(f)=y needs CONFIG_DMR=y)))
 $(if $(and $(call feature_on,LANG_DEFAULT_ES),$(if $(call feature_on,LANG_ES),,x)),$(error CONFIG_LANG_DEFAULT_ES=y needs CONFIG_LANG_ES=y))
 $(if $(and $(call feature_on,LANG_DEFAULT_IT),$(if $(call feature_on,LANG_IT),,x)),$(error CONFIG_LANG_DEFAULT_IT=y needs CONFIG_LANG_IT=y))
@@ -494,6 +595,8 @@ ifneq ($(call feature_on,HOTSPOT_SPLIT),)
     $(error CONFIG_HOTSPOT_SPLIT=y needs CONFIG_HOTSPOT=y)
   endif
 endif
+$(if $(and $(call feature_on,CHANNEL_HEAR_ALL),$(if $(call feature_on,DMR),,x)),$(error CONFIG_CHANNEL_HEAR_ALL=y needs CONFIG_DMR=y))
+$(if $(and $(call feature_on,CODEPLUG_LOCK),$(if $(and $(call feature_on,STARTUP_PIN),$(call feature_on,CPS_FAST)),,x)),$(error CONFIG_CODEPLUG_LOCK=y needs CONFIG_STARTUP_PIN=y and CONFIG_CPS_FAST=y))
 $(if $(and $(call feature_on,AIR_RAW),$(if $(call feature_on,AIR),,x)),$(error CONFIG_AIR_RAW=y needs CONFIG_P25=y or CONFIG_NXDN=y (an air-framed mode)))
 $(if $(and $(call feature_on,AIR_AES),$(if $(call feature_on,AIR),,x)),$(error CONFIG_AIR_AES=y needs CONFIG_P25=y or CONFIG_NXDN=y (an air-framed mode)))
 $(if $(and $(call feature_on,P25_DES),$(if $(and $(call feature_on,P25),$(call feature_on,AIR_AES)),,x)),$(error CONFIG_P25_DES=y needs CONFIG_P25=y and CONFIG_AIR_AES=y))
@@ -503,6 +606,7 @@ $(if $(and $(call feature_on,NXDN),$(if $(call feature_on,DMR),,x)),$(error CONF
 $(if $(and $(call feature_on,NXDN_SCRAMBLER),$(if $(call feature_on,NXDN),,x)),$(error CONFIG_NXDN_SCRAMBLER=y needs CONFIG_NXDN=y))
 $(if $(and $(call feature_on,M17),$(if $(call feature_on,AIR),,x)),$(error CONFIG_M17=y needs CONFIG_P25=y or CONFIG_NXDN=y (the air interface it runs on)))
 $(if $(and $(call feature_on,DSTAR),$(if $(call feature_on,IMBE),,x)),$(error CONFIG_DSTAR=y needs CONFIG_IMBE=y))
+$(if $(and $(call feature_on,YSF),$(if $(and $(call feature_on,P25),$(call feature_on,DMR),$(call feature_on,SUBTONE)),,x)),$(error CONFIG_YSF=y needs CONFIG_P25=y, CONFIG_DMR=y and CONFIG_SUBTONE=y))
 $(if $(and $(call feature_on,AIR_RAW),$(if $(call feature_on,DEBUGLINK),,x)),$(error CONFIG_AIR_RAW=y needs CONFIG_DEBUGLINK=y))
 ifneq ($(call feature_on,DEBUGLINK),)
   ifeq ($(call feature_on,HOSTLINK),)

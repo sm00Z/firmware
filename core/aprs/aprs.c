@@ -42,7 +42,8 @@ void aprs_cfg_default(aprs_cfg_t *c)
 	c->rx_on = c->messaging;
 }
 
-static void cfg_from_settings(const settings_t *s, aprs_cfg_t *c)
+// noinline: LTO would copy it into its callers, which costs flash
+static __attribute__((noinline)) void cfg_from_settings(const settings_t *s, aprs_cfg_t *c)
 {
 	aprs_cfg_default(c);
 	if (s->aprs_stored != 1) {
@@ -57,6 +58,7 @@ static void cfg_from_settings(const settings_t *s, aprs_cfg_t *c)
 	c->kiss = (f & SETTINGS_APRS_KISS) != 0;
 	c->narrow = (f & SETTINGS_APRS_NARROW) != 0;
 	c->rx_on = (f & SETTINGS_APRS_RX) != 0;
+	c->rx_mute = CONFIG_APRS_OWN && (f2 & SETTINGS_APRS2_RX_MUTE) != 0;
 	c->igate = (f2 & SETTINGS_APRS2_IGATE) != 0;
 	c->igate_tx = (f2 & SETTINGS_APRS2_IGATE_TX) != 0;
 	c->messaging = (f2 & SETTINGS_APRS2_MESSAGING) != 0;
@@ -97,6 +99,7 @@ static void cfg_to_settings(const aprs_cfg_t *c, settings_t *s)
 	s->aprs_flags2 = (uint8_t)((c->igate ? SETTINGS_APRS2_IGATE : 0) | (c->igate_tx ? SETTINGS_APRS2_IGATE_TX : 0) |
 				   (c->messaging ? SETTINGS_APRS2_MESSAGING : 0) |
 				   (c->dmr_udt ? SETTINGS_APRS2_DMR_UDT : 0) | (c->to_is ? SETTINGS_APRS2_TO_IS : 0) |
+				   (c->rx_mute ? SETTINGS_APRS2_RX_MUTE : 0) |
 				   (s->aprs_flags2 & SETTINGS_APRS2_DMR_GPS));
 	s->aprs_region = c->region;
 	s->aprs_ssid = c->ssid;

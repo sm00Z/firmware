@@ -431,13 +431,13 @@ static size_t tx_key(const uint8_t *req, uint16_t len, uint8_t *out)
 
 static void status_text(dl_text_t *t)
 {
-	dl_text(t, "air.built=1\nair.provider=%u\nair.tap=%u\nair.core=%u\n", board.air != NULL,
+	dl_text(t, "air.\1built=1\nprovider=%u\ntap=%u\ncore=%u\n", board.air != NULL,
 		board.baseband != NULL && board.baseband->rx_start != NULL, core != NULL);
 	dl_text(t, "air.state=%s\nair.keyed=%u\n", open_on ? "open" : tap_on ? "tap" : "idle", keyed);
 	dl_text(t, "air.rx_chunks=%u\nair.rx_dropped=%u\n", (unsigned)ev_rx, (unsigned)ev_dropped);
-	dl_text(t, "air.tx_started=%u\nair.tx_started_us=%u\nair.tx_underruns=%u\nair.tx_space_events=%u\n",
+	dl_text(t, "air.tx_\1started=%u\nstarted_us=%u\nunderruns=%u\nspace_events=%u\n",
 		(unsigned)ev_started, (unsigned)t_started, (unsigned)ev_underrun, (unsigned)ev_space);
-	dl_text(t, "air.tx_done=%u\nair.tx_done_us=%u\nair.tap_gaps=%u\n", (unsigned)ev_done, (unsigned)t_done,
+	dl_text(t, "air.\1tx_done=%u\ntx_done_us=%u\ntap_gaps=%u\n", (unsigned)ev_done, (unsigned)t_done,
 		(unsigned)tap_gaps);
 	if (board.air != NULL) {
 		dl_text(t, "air.tx_chunk_syms=%u\nair.tx_queue_depth=%u\n", board.air->tx_chunk_syms,

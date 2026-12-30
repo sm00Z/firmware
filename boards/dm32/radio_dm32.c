@@ -131,10 +131,15 @@ static bool afsk_tx;		// APRS tones play through the prompt FIFO into the modula
 #define AMP_RADIO	0x01u	// receive audio
 #define AMP_PCM		0x02u	// speaker PCM
 #define AMP_SIDE	0x40u	// the transmitted tone's sidetone
+#define AMP_WARM	0x08u	// held on after a beep (speaker_warm)
 #define AMP_BCAST	0x04u	// the broadcast receiver (dm32_bcast_audio)
 
+#define FLAT_AUDIO	(CONFIG_PAGERS || CONFIG_AIS || CONFIG_ACARS)	// tools that take the discriminator's audio (listen_flat)
 static void speaker_source(void);
 static void ring_play(void);
+#if FLAT_AUDIO
+static void flat_words(void);
+#endif
 static void amp(uint8_t who, bool on);
 static void tx_tone_side(bool on);
 
@@ -336,10 +341,17 @@ static void rx_session(bool open)
 #endif
 
 // burst_off() puts the FD6818 back on the RX frequency: the slots between our bursts hear a repeater's outbound
+#if CONFIG_AIR
+// The receive copy through this radio's RF chip: flat to about 2.7 kHz, and to 3.2 kHz with this measured inverse
+static const int16_t copy_eq[8] = { -711, 2291, -7732, 26366, -3784, 54, 342, -442 };
+const hal_baseband_t dm32_copy = HRC_BASEBAND(3200u, copy_eq, 8, 3);
+#endif
+
 // air_verified: P25 (conventional and trunked) and NXDN at both rates checked both ways (hardware-dm32.md 17.3)
 static const hrc_dmr_board_t dmr_board = { .burst = &rf_board, .tx_end = dmr_tx_end, .listen_split = true,
 #if CONFIG_AIR
 	.rx_session = rx_session,
+	.copy = &dm32_copy,
 #endif
 	.air_verified = true };
 
@@ -374,7 +386,14 @@ static void aprs_listen_route(bool on);
 
 // PCM amplitude with the microphone off the analog FM path (RadioFoundry #875). A level of 50 gives
 // PCM amplitude 450, about 3.2 kHz peak with Bell 202 tones at 25 kHz channel width.
+#if FLAT_AUDIO
+static bool flat_listen;	// pagers, AIS: the audio without de-emphasis and voice filters, off the speaker (listen_flat)
+static bool listen_flat(uint32_t rate_hz);
+#endif
 static const hrc_afsk_board_t afsk_board = {
+#if FLAT_AUDIO
+	.flat = listen_flat,
+#endif
 	.tx_route = afsk_tx_route, .listen = aprs_listen_route, .amp_per_level = 9,
 };
 #endif
@@ -523,6 +542,9 @@ static bool rx_tune(uint32_t hz, radio_bw_t bw, const subtone_t *tone, bool am, 
 	rx_tone = tone != NULL ? *tone : (subtone_t){ TONE_NONE, 0 };
 	have_rx = true;
 	transmitting = false;
+#if FLAT_AUDIO
+	flat_words();		// tuned again meanwhile: the FM set-up put the filters back
+#endif
 	speaker_source();
 	return true;
 }
@@ -771,6 +793,21 @@ static bool tx_dtmf(char digit)
 }
 #endif
 
+#if CONFIG_WEAK_UHF
+static volatile bool weak_rx_on;
+
+static void weak_rx(bool on)
+{
+	weak_rx_on = on;
+}
+
+// The older RF section has its full gain from 761 MHz up at all times (fd6818_variant_default.gain_hi)
+static bool weak_rx_useful(void)
+{
+	return rf_b;
+}
+#endif
+
 static void status(radio_status_t *st)
 {
 	uint16_t r67 = fd6818_read(&fd, FD_REG_RSSI);
@@ -778,6 +815,10 @@ static void status(radio_status_t *st)
 	last_rssi_raw = fd6818_rssi_raw(r67);
 	last_noise_raw = r65 & 0xFFu;
 	st->rssi_dbm = fd6818_rssi_dbm(r67);
+#if CONFIG_WEAK_UHF
+	if (have_rx && !asleep && !transmitting && !dmr_keyed && !rf_unlocked)
+		fd6818_weak_rx(&fd, weak_rx_on && rf_b ? rx_hz : 0u, st->rssi_dbm);	// (0: the normal gain back)
+#endif
 	st->noise = mode == RADIO_MODE_FM && have_rx && !asleep && !transmitting && !fd6818_am_on(&fd) ?
 		fd6818_dm32_fm_noise(r65, rx_hz) : fd6818_noise(r65);
 #if CONFIG_AM_RX
@@ -785,6 +826,9 @@ static void status(radio_status_t *st)
 #endif
 	st->carrier = false;
 	st->tone_ok = mode != RADIO_MODE_FM || fd6818_rx_tone_ok(&fd, fd_tone(rx_tone.type));
+	// The driver clears the latch on primary code loss and on retune. A rejection with the latch still set means the
+	// auxiliary detector saw the DCS tail (lyra c08db59)
+	st->dcs_turnoff = !st->tone_ok && fd.dcs_tail_armed;
 }
 
 // The speaker hears one of two sources (PTB15, checked on the radio): 1 = the FD6818's audio output directly (FM
@@ -797,25 +841,140 @@ static void status(radio_status_t *st)
 // (AUDIO_CONTROL b6) and the codec instead
 static void speaker_source(void)
 {
+	uint32_t lock = hrc_irq_save();	// the radio task and the audio task (dm32_speaker_pcm) both come here: one at a time
 	// The FD6818's output is squelched noise while the squelch is closed: the speaker listens to it only while it is open
 	bool fm_open = mode == RADIO_MODE_FM && !transmitting && !pcm_on && rx_audio;
 	bool analog = fm_open && !aprs_listen;
-	hrc_pin_write(PIN_SPK_SOURCE, analog);
+	static bool was_analog;
+	if (analog != was_analog) {
+		was_analog = analog;
+		hrc_pin_write(PIN_AMP_EN, false);	// held on after a beep, say: the switch under a live amplifier clicks
+		hrc_pin_write(PIN_SPK_SOURCE, analog);
+		amp(0, false);				// back as its users have it
+	}
 	if (!transmitting) {
 		hrc_pin_write(PIN_MIC_PATH, !analog);
 	}
 	if (mode == RADIO_MODE_FM && !transmitting) {
 		bool play = fm_open && aprs_listen;
-		uint32_t s = hrc_irq_save();	// the AUDIO_CONTROL shadow is shared with the audio task
+#if FLAT_AUDIO
+		play = play && !flat_listen;
+#endif
 		hrc7000_audio_bits(&modem, play ? C7_AUDIO_FM_PLAY : 0, play ? 0 : C7_AUDIO_FM_PLAY);
-		hrc_irq_restore(s);
 	}
+	hrc_irq_restore(lock);
 }
 
 #if CONFIG_APRS_AFSK
 // APRS listens (hrc_afsk.c): the FD6818's audio stays on the HR_C7000's input, which also plays it to the speaker
+#if FLAT_AUDIO
+// sm00Z, pagers: the FD6818 gives its discriminator's audio as it does for DMR and P25 (0x2B, the filters out), and the
+// modem passes it without its band-pass. FM as fd6818.c's table has it otherwise
+#define FLAT_AF_PATH	0x0700u
+#define FM_AF_PATH	0xC000u
+#define C7_FM_BANDPASS	0x40u
+
+#if CONFIG_AIS
+// AIS: all of the 25 kHz channel, at 32 kHz. The modem's audio clock four times faster and the RF filter wide, as lyra
+// XE1POC's DM32-nxdn-p25 has them (integration/current/ais-rx.patch). wide holds what was there, restored by flat_end
+#define FM_CLOCK	(0x7FFu << 16)	// of CLK_MGR_FM_AUDIO
+#define FM_CLOCK_8K	(1536u << 16)
+#define FM_CLOCK_32K	(384u << 16)
+#define WIDE_AF		0x6140u
+#define WIDE_BW(w)	((uint16_t)(((w) & ~0x7000u) | 0x7020u))
+static struct {
+	bool on, held;
+	uint16_t bandwidth, af;
+} wide;
+#endif
+
+static void flat_words(void)
+{
+	if (flat_listen && mode == RADIO_MODE_FM && !transmitting && !fd6818_am_on(&fd)) {
+#if CONFIG_AIS
+		if (wide.on) {
+			uint16_t w = fd6818_read(&fd, FD6818_REG_BANDWIDTH), a = fd6818_read(&fd, FD6818_REG_AF);
+			if (!wide.held || w != WIDE_BW(wide.bandwidth))	// not what was written here before
+				wide.bandwidth = w;
+			if (!wide.held || a != WIDE_AF)
+				wide.af = a;
+			wide.held = true;
+			fd6818_write(&fd, FD6818_REG_BANDWIDTH, WIDE_BW(wide.bandwidth));
+			fd6818_write(&fd, FD6818_REG_AF, WIDE_AF);
+		}
+#endif
+		hrc7000_wr(&modem, C7_FM_BANDWIDTH, hrc7000_rd(&modem, C7_FM_BANDWIDTH) & ~C7_FM_BANDPASS);
+		fd6818_write(&fd, FD6818_REG_AF_PATH, FLAT_AF_PATH);
+	}
+}
+
+static bool listen_flat(uint32_t rate_hz)
+{
+	if (mode != RADIO_MODE_FM || transmitting || !aprs_listen) {
+		return false;
+	}
+#if CONFIG_ACARS
+	if (fd6818_am_on(&fd)) {	// AM's own audio, off the speaker
+		if (rate_hz != HRC7000_FM_RX_RATE) {
+			return false;
+		}
+		fd6818_am_unmute(&fd);
+		flat_listen = true;
+		speaker_source();
+		return true;
+	}
+#else
+	if (fd6818_am_on(&fd)) {
+		return false;
+	}
+#endif
+#if CONFIG_AIS
+	if (rate_hz == HRC7000_FM_RX_RATE * 4u) {
+		if ((CLK_MGR_FM_AUDIO & FM_CLOCK) != FM_CLOCK_8K) {
+			return false;
+		}
+		wide.on = true;
+		CLK_MGR_FM_AUDIO = (CLK_MGR_FM_AUDIO & ~FM_CLOCK) | FM_CLOCK_32K;
+	} else
+#endif
+	if (rate_hz != HRC7000_FM_RX_RATE) {
+		return false;
+	}
+	flat_listen = true;
+	flat_words();
+	speaker_source();
+	return true;
+}
+
+static void flat_end(void)
+{
+	if (flat_listen && mode == RADIO_MODE_FM && !transmitting && !fd6818_am_on(&fd)) {	// else the next FM set-up writes them
+		fd6818_write(&fd, FD6818_REG_AF_PATH, FM_AF_PATH);
+		hrc7000_wr(&modem, C7_FM_BANDWIDTH, hrc7000_rd(&modem, C7_FM_BANDWIDTH) | C7_FM_BANDPASS);
+#if CONFIG_AIS
+		if (wide.held) {
+			fd6818_write(&fd, FD6818_REG_BANDWIDTH, wide.bandwidth);
+			fd6818_write(&fd, FD6818_REG_AF, wide.af);
+		}
+#endif
+	}
+#if CONFIG_AIS
+	if (wide.on) {		// the clock whatever the mode is by now
+		CLK_MGR_FM_AUDIO = (CLK_MGR_FM_AUDIO & ~FM_CLOCK) | FM_CLOCK_8K;
+		wide.on = wide.held = false;
+	}
+#endif
+	flat_listen = false;
+}
+#endif
+
 static void aprs_listen_route(bool on)
 {
+#if FLAT_AUDIO
+	if (!on) {
+		flat_end();
+	}
+#endif
 	uint32_t s = hrc_irq_save();	// dm32_speaker_pcm runs speaker_source from the audio task
 	aprs_listen = on;
 	if (rx_audio) {
@@ -834,13 +993,18 @@ static void amp(uint8_t who, bool on)
 	static uint8_t users;
 	uint32_t s = hrc_irq_save();
 	users = on ? (uint8_t)(users | who) : (uint8_t)(users & ~who);
-	hrc_pin_write(PIN_AMP_EN, users != 0);
+	hrc_pin_write(PIN_AMP_EN, (transmitting ? users & ~AMP_WARM : users) != 0);
 	hrc_irq_restore(s);
 }
 
 static void audio(bool on)
 {
 	rx_audio = on;
+#if CONFIG_AM_RX
+	if (on) {
+		fd6818_am_unmute(&fd);
+	}
+#endif
 	if (!on) {
 		amp(AMP_RADIO, false);	// before the source switch, so the switch doesn't click
 	}
@@ -859,7 +1023,25 @@ static void ring_play(void)
 {
 	bool on = (pcm_on && !(transmitting && mode != RADIO_MODE_DMR)) || afsk_tx;
 	hrc_audio_pcm_ring(&modem, on);
+	amp(0, false);		// a transmission begins or ends: the hold after a beep is off on air
 }
+
+#if CONFIG_DMR	// the PCM audio is the DMR build's (audio_pcm.h)
+// The amplifier takes longer to come up than a key press's beep lasts, so a beep in the quiet was a faint click and one
+// with the amplifier still up was loud. A beep from the quiet waits SPEAKER_LEAD_MS; the amplifier then stays on, the
+// speaker on the silent codec, for SPEAKER_HANG_S after the last beep. The times are chosen, not measured
+#define SPEAKER_LEAD_MS	100u
+#define SPEAKER_HANG_S	6u
+static void speaker_warm(bool on)
+{
+	amp(AMP_WARM, on);
+}
+
+const hal_audio_t dm32_audio = {
+	HRC_AUDIO_PCM_OPS, .speaker_lead_ms = SPEAKER_LEAD_MS, .speaker_warm = speaker_warm, .speaker_hang_s = SPEAKER_HANG_S,
+	.speaker_warm_beeps = true,
+};
+#endif
 
 // Speaker PCM (a beep, DMR voice): the codec plays the CPU's samples from the prompt FIFO, the speaker listens to the
 // codec, and the amplifier stays on for it whatever the squelch does. The modem's own FM playback is not used
@@ -1001,6 +1183,11 @@ const hal_radio_t dm32_radio = {
 #endif
 	.volume = NULL,
 	.fm_squelch_l1_margin = 2,	// loosen level 1 within the close hysteresis
+#if CONFIG_WEAK_UHF
+	.weak_rx = weak_rx,
+	.weak_rx_useful = weak_rx_useful,
+#endif
+	.fm_squelch_min_close_polls = 2,	// an isolated FD6818 noise spike must not cut received FM voice
 #if CONFIG_REF_TRIM
 	.ref_trim = ref_trim,
 #endif

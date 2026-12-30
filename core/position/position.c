@@ -48,9 +48,23 @@ static void clear_fix(fix_t *f)
 	f->f.course = 0xFFFFu;
 }
 
-static bool fresh(const fix_t *f, uint32_t now_ms)
+// Still in date (lock held): younger than POSITION_STALE_MS, a stamp newer than now_ms too. One long out of date is
+// forgotten, so its stamp is not compared for good: half the clock's range later (24.8 days) its age would read as
+// negative, and so as new. A stamp nothing reads for that long is forgotten by position_tick
+#define FORGET_MS	0x40000000	// 12.4 days: far past any look ahead, well before the age wraps
+
+static bool in_date(bool *valid, uint32_t stamp_ms, uint32_t now_ms)
 {
-	return f->valid && (int32_t)(now_ms - f->f.ms) < (int32_t)POSITION_STALE_MS;	// a fix newer than now_ms too
+	int32_t age = (int32_t)(now_ms - stamp_ms);
+	if (*valid && age >= FORGET_MS) {
+		*valid = false;
+	}
+	return *valid && age < (int32_t)POSITION_STALE_MS;
+}
+
+static bool fresh(fix_t *f, uint32_t now_ms)
+{
+	return in_date(&f->valid, f->f.ms, now_ms);
 }
 #endif
 
@@ -83,6 +97,25 @@ void position_init(void)
 #endif
 #endif
 	UNLOCK();
+}
+
+// A source nothing reads for weeks (the host's, while the GPS has a fix; the GPS last heard) must not
+// come back as new when its age wraps
+void position_tick(uint32_t now_ms)
+{
+#if CONFIG_GPS || CONFIG_POSITION_HOST
+	LOCK();
+#if CONFIG_GPS
+	(void)fresh(&p.gps, now_ms);
+	(void)in_date(&p.gps_heard, p.gps_heard_ms, now_ms);
+#endif
+#if CONFIG_POSITION_HOST
+	(void)fresh(&p.host, now_ms);
+#endif
+	UNLOCK();
+#else
+	(void)now_ms;
+#endif
 }
 
 // The position settings sit in the settings store's APRS block (docs/spec/settings-store.md), where they were first
@@ -370,7 +403,7 @@ void position_gps_enable(bool on)
 bool position_gps(position_gps_t *out, uint32_t now_ms)
 {
 	LOCK();
-	bool on = !p.gps_off && p.gps_heard && (int32_t)(now_ms - p.gps_heard_ms) < (int32_t)POSITION_STALE_MS;
+	bool on = !p.gps_off && in_date(&p.gps_heard, p.gps_heard_ms, now_ms);
 	if (on) {
 		out->fix = fresh(&p.gps, now_ms);
 		out->sats = p.gps_sats;

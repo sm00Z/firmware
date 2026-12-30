@@ -21,6 +21,7 @@ Press **OK** on Home.
 | **7** | Settings | [11](11-radio-settings.md) |
 | **8** | Systems | [7](07-trunking.md#systems-on-the-radio) |
 | **9** | Priority | [7](07-trunking.md#priorities) |
+| **0** | FM radio | [9](09-scan-vfo.md#fm-radio) |
 
 The numbers work in every style, and every style shows them.
 
@@ -57,7 +58,13 @@ In a zone's list you can add, move, copy and remove channels. **Zone options** r
 
 **OK** opens a channel to edit it. **#** goes to it. **New from current** makes a copy to change. In the editor **OK** changes a row and **hold OK** saves.
 
-You can change the name, mode, frequency, tone, squelch, color code, time slot, talk group and scan settings. The rows Own ID, Direct mode, Talk permit beeps and Talker alias matter only to a transmitter. **TX contact** is different: on DMR it is the talk group the channel plays.
+You can change the name, mode, frequency, tone, squelch, color code, time slot, talk group and scan settings. The rows Own ID and Direct mode matter only to a transmitter. **TX contact** is different: on DMR it is the talk group the channel plays.
+
+| Row | On | Does |
+|---|---|---|
+| Hear everything | DMR | Every talk group, both time slots, any color code |
+| Record its calls | FM, AM | Records the channel ([chapter 8](08-recordings.md#fm-and-air-band-recordings)) |
+| Scan | All | **Always skip** leaves it out of scans |
 
 Trunked channels are easier to make with **Systems > Add channel here**, or in the CPS.
 
@@ -72,6 +79,7 @@ The VFO is one channel without a memory place, for trying frequencies. Go there 
 | 88 to 108 | Broadcast FM |
 | 108 to 136 | Air band, AM |
 | 16 to 65, 174 to 400, 480 to 628, 761 to 880 | Only with **RX past bands** on. Experimental. The radio can't tune from 628 to 761, and hears nothing above 880 |
+| 824 to 849, 869 to 894 | Never: the US cellular bands |
 
 ## Quick settings
 
@@ -79,7 +87,7 @@ Press **\***. The tiles change the channel for now. Places 1 and 6 are empty: th
 
 ![Quick settings on an FM channel](img/radio-quick.webp)
 
-| Key | FM and AM | DMR | P25, NXDN, M17 |
+| Key | FM and AM | DMR | P25, NXDN, M17, System Fusion |
 |---|---|---|---|
 | **2** | Squelch | Time slot | Access code |
 | **3** | Tone | Color code | – |
@@ -122,10 +130,23 @@ It never answers or confirms a message, so the sender's radio may report that it
 | **1** | Scan | [9](09-scan-vfo.md#scan) |
 | **2** | Position (GPS) | [10](10-gps-aprs.md) |
 | **3** | Recordings | [8](08-recordings.md) |
+| **4** | Alerts: pages, emergencies, weather | [8](08-recordings.md#alerts) |
+| **5** | 10-codes | [Below](#10-codes) |
+| – | Response codes | [Below](#10-codes) |
+| – | Pagers, Learned tones | [9](09-scan-vfo.md#pagers) |
+| – | Boats, Aircraft | [10](10-gps-aprs.md#boats) |
 | **6** | Roaming (DMR repeaters) | [9](09-scan-vfo.md#dmr-roaming) |
 | **7** | Diagnostics | [22](22-troubleshooting.md#diagnostics) |
 | **8** | APRS | [10](10-gps-aprs.md#aprs) |
 | **9** | Battery | Percent left |
-| – | Zone scan speed, RX past bands, Scan low and Scan high, Tone search, RSSI graph, Monitor Scan, Morse, APRS Map | [9](09-scan-vfo.md), [10](10-gps-aprs.md) |
+| – | Scan settings, RX past bands, Scan low and Scan high, Tone search, RSSI graph, Spectrum, Monitor Scan, Morse, APRS Map | [9](09-scan-vfo.md), [10](10-gps-aprs.md) |
 
-There is no 4 or 5. Use the arrows for the tools without a number.
+Use the arrows for the tools without a number.
+
+## 10-codes
+
+![10-codes](img/radio-ten-codes.webp)
+
+**Tools > 5** lists what 10-0 to 10-99 usually mean. Digits go to a code: **5** and **0** for 10-50. The full text of the selected one stands at the top.
+
+**Agencies differ.** The list is a common one, not a promise. Your own list from the CPS (**Listening**) comes before it, up to 60 codes. **Response codes**, the row below, does the same for Code 1 to Code 7. If "Code 2" is a place where you live, the CPS can turn that list into your own **Location codes**, or take it off the menu.

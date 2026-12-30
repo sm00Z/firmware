@@ -54,6 +54,27 @@
 #define CODEPLUG_KEY_SCAN_PRIO_TIMING	0x8102u	// bytes: scanner fork: priority hold window, look-back interval, look length: 3 u16 LE ms (0: default; interval 0xFFFF: never)
 #define CODEPLUG_KEY_SCAN_SITES		0x8103u	// bytes: sm00Z: 0: site memory, 0 off, 1 on (docs/spec/p25-sites.md); 1: zone following, 0 off, 1 at power on, 2 driving too (p25-zone-follow.md). Absent: 1, 1
 #define CODEPLUG_KEY_SCAN_SETTINGS	0x8101u	// bytes: scanner fork: the radio's settings from the CPS, items of code (1) and value (2, signed LE)	// enum: scanner fork: the VFO starts in auto-detect, 0 off, 1 on (absent: off)
+#define CODEPLUG_KEY_TEN_CODES		0x8107u	// bytes: sm00Z: the owner's own 10-codes (ui_tencodes.c): up to TEN_CODES_MAX of
+						// TEN_CODE_BYTES, a code and its meaning, each 0 filled. Others than 10-0 to
+						// 10-99 first, then those by number
+#define CODEPLUG_KEY_LOCAL_CODES	0x8108u	// bytes: sm00Z: "Code 1, 2, 3": a LOCAL_CODES_* byte, then up to LOCAL_CODES_MAX
+						// records as TEN_CODES' (absent: response codes, none of the owner's)
+#define CODEPLUG_KEY_PAGERS		0x8109u	// bytes: sm00Z: the owner's pagers (docs/spec/pagers.md 4): 1 when only theirs are listened
+						// for at first, then up to PAGERS_OWN_MAX records: the number, u32 LE, and a name of
+						// PAGERS_NAME_LEN, 0 filled
+#define PAGERS_NAME_LEN		12u
+#define CODEPLUG_KEY_SCAN_SET_USED	0x810Au	// uint: sm00Z: the set of zones a scan is of (docs/spec/scan-sets.md), absent: the zone
+#define CODEPLUG_KEY_LEARNED_TONES	0x810Bu	// bytes: sm00Z: the pager tones the radio learned, records of 24 bytes (codeplug/learned_tones.h)
+#define CODEPLUG_KEY_SCAN_SET	0x8110u	// bytes: sm00Z: ... set n (0x8110-0x8117): a name of 12, 0 filled, and its zones, u32 LE each
+#define PAGERS_OWN_BYTES	(4u + PAGERS_NAME_LEN)
+enum { LOCAL_CODES_RESPONSE, LOCAL_CODES_PLACES, LOCAL_CODES_NONE };
+#define LOCAL_CODES_MAX		25u
+#define TEN_CODES_MAX		60u
+#define TEN_CODE_LEN		10u
+#define TEN_CODE_NAME_LEN	22u
+#define TEN_CODE_BYTES		(TEN_CODE_LEN + TEN_CODE_NAME_LEN)
+#define CODEPLUG_KEY_WEATHER_PLACES	0x8106u	// bytes: sm00Z: the places whose weather alerts are wanted (weather/weather.h)
+#define CODEPLUG_KEY_ALERT_SOUNDS	0x8105u	// bytes: sm00Z: the owner's three alert sounds (radio/alert_sound.h, docs/spec/alerts.md 3)
 #define CODEPLUG_KEY_SCAN_RECORD	0x8104u	// bytes: sm00Z: byte n - 1 is contact n's: bit 0 its calls are recorded when Record calls is Manual (call-recording.md 5)
 #define CODEPLUG_KEY_W2_STYLE_EXTRA	0x802Cu	// enum: W2WFP style extras, bit 0 Modern's LAST line, 1 its protocol line, 2 Tactical simple's LAST line
 // W2WFP audio (w2wfp.md 36), each taken when it changes from the value last seen (absent: the radio's own setting)
@@ -85,6 +106,9 @@
 #define CODEPLUG_KEY_MODE_SET	0x0A00u		// a kind's radio-wide record, key = 0x0A00 + kind (0x0A00-0x0AFF)
 #define CODEPLUG_KEY_TARGET	0x1000u		// call targets the contact record can't hold (0x1000-0x17FF)
 #define CODEPLUG_KEY_TLIST	0x1800u		// receive lists of call targets (0x1800-0x18FF)
+// W2WFP FM radio (airband-and-broadcast.md 4.6): written by the radio's FM radio screen, never by the CPS
+#define CODEPLUG_KEY_W2_FMR_PRESETS	0x804Cu	// bytes: the presets, u16 LE each in 10 kHz units (9810 = 98.1 MHz), at most 20
+#define CODEPLUG_KEY_W2_FMR_LAST	0x804Du	// uint: the last station, 10 kHz units
 #define CODEPLUG_KEY_TRAFFIC	0x1900u		// traffic keys, each a system's (0x1900-0x1CFF)
 #define CODEPLUG_KEY_ZONE_PRIORITY 0x1E00u	// little-endian channel number, keyed by physical zone slot
 #define CODEPLUG_KEY_ZONE_TAG	0x1D00u		// reserved: per-zone mode records, 0x1D00 + zone (0x1D00-0x1DFF)

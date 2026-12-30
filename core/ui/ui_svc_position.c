@@ -3,6 +3,20 @@
 // The UI's Position screen over core/position (ui_svc.h): the board GPS, whatever else is built. Without CONFIG_GPS
 // the weak stand-ins answer "no GPS" (ui_svc_stub.c)
 #include "config.h"
+#if CONFIG_POSITION
+#include "ui_svc.h"
+#include "position/position.h"
+#include "hal_time.h"
+bool ui_svc_place(int32_t *lat_e7, int32_t *lon_e7)
+{
+	position_fix_t f;
+	if (position_fix(&f, hal_millis()) == POSITION_SRC_NONE)
+		return false;
+	*lat_e7 = f.lat;
+	*lon_e7 = f.lon;
+	return true;
+}
+#endif
 #if CONFIG_GPS
 #include "ui_svc.h"
 #include "position/position.h"

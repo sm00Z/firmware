@@ -40,6 +40,31 @@ static const struct {
 	{ TRN(TITLE_CALL_LOG, "Call log"), "log history heard calls p25 trunk", SCR_CALL_LOG },	// scanner fork
 #if CONFIG_CALL_RECORD
 	{ TRN(CALLS_TITLE_RECORDINGS, "Recordings"), "record replay play calls voice", SCR_RECORDINGS },	// sm00Z
+#if CONFIG_ALERTS
+	{ TRN(ALERTS_TITLE_LIST, "Alerts"), "page emergency weather warning", SCR_ALERTS },	// sm00Z
+#endif
+#endif
+#if CONFIG_AIS
+	{ TRN(SHIPS_TITLE_LIST, "Boats"), "ais ships vessels marine radar", SCR_SHIPS },	// sm00Z
+#endif
+#if CONFIG_ACARS
+	{ TRN(ACARS_TITLE_LIST, "Aircraft"), "acars planes airplanes flights messages", SCR_AIRCRAFT },	// sm00Z
+#endif
+#if CONFIG_SPECTRUM
+	{ TRN(SPECTRUM_TITLE, "Spectrum"), "waterfall signals panorama rf sweep", SCR_SPECTRUM },	// sm00Z
+#endif
+#if CONFIG_TONE_LEARN
+	{ TRN(LEARNED_TITLE, "Learned tones"), "learn pager two tone fire dispatch", SCR_LEARNED_TONES },	// sm00Z
+#endif
+#if CONFIG_PAGERS
+	{ TRN(PAGERS_TITLE_LIST, "Pagers"), "pager messages pocsag capcode", SCR_PAGERS },	// sm00Z
+#endif
+#if CONFIG_SCAN_ZONES
+	{ TRN(SCANSETS_TITLE, "Zones to Scan"), "scan several zones sets groups all", SCR_SCAN_ZONES },	// sm00Z
+#endif
+#if CONFIG_TEN_CODES
+	{ TRN(TENCODES_TITLE_LIST, "10-codes"), "ten codes police meaning signal", SCR_TEN_CODES },	// sm00Z
+	{ TRN(TENCODES_FIND_LOCAL, "Code 1, 2, 3"), "location response place codes status", SCR_LOCAL_CODES },
 #endif
 		{ TRN(TITLE_TOOLS, "Tools"), NULL, SCR_TOOLS },
 	{ TRN(TITLE_SETTINGS, "Settings"), NULL, SCR_SETTINGS },
@@ -538,12 +563,18 @@ static void find_select(uint16_t i, bool hold)
 	ui_target_t t;
 	switch (r->kind) {
 	case FR_CHANNEL:
+		if (codeplug_zone(v->zone_index, &zone) && r->ref < zone.count && !ui_channel_usable(zone.channels[r->ref]))
+			break;
 		if (v->vfo)
 			radio_req_vfo(false);
 		radio_req_zone_pos((uint16_t)r->ref);
 		ui_go_home();
 		break;
 	case FR_ZONE:
+#if CONFIG_DUAL_WATCH
+		if (ui_dual_zone_pick((uint16_t)r->ref))	// dual watch: as the Zones list
+			break;
+#endif
 		radio_req_zone((uint16_t)r->ref);
 		ui_go_home();
 		break;

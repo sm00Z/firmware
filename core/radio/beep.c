@@ -110,7 +110,7 @@ static int32_t cw_amp;
 static bool cw_manual;
 #endif
 
-#if CONFIG_SIG_TONES
+#if BEEP_STEPS
 // Custom patterns (BEEP_CUSTOM): two copies, alternating
 static beep_seg_t cust[2][BEEP_CUSTOM_MAX];
 static uint8_t cust_n[2];
@@ -119,7 +119,7 @@ static uint8_t cust_next;
 
 // Handed from the radio task to the audio side
 static uint8_t req_pattern;
-#if CONFIG_SIG_TONES
+#if BEEP_STEPS
 static uint8_t req_slot;
 #endif
 static uint8_t req_level;
@@ -139,6 +139,7 @@ static uint32_t seen_blocks;
 static uint8_t stall_polls;
 static uint8_t cb_lead;		// lead-in blocks played since the route turned on
 static uint8_t mix_lead;	// the voice stream's lead-in blocks for the pending pattern (beep_mix)
+static uint8_t mix_hold;	// blocks the voice stream's route is still held for beeps
 
 void beep_init(const hal_audio_t *audio)
 {
@@ -177,6 +178,14 @@ void beep_warm(uint32_t now_ms)
 	}
 }
 
+void beep_awake(void)
+{
+	if (aud != NULL && !warm_on && aud->speaker_warm != NULL && aud->speaker_hang_s != 0) {
+		beep_warm(last_now);
+		warm_since = last_now - aud->speaker_lead_ms;
+	}
+}
+
 bool beep_warm_on(void)
 {
 	return warm_on;
@@ -204,7 +213,7 @@ bool beep_streaming(void)
 
 void beep_play(beep_t b, uint8_t level, bool shared)
 {
-	bool custom = CONFIG_SIG_TONES && b == BEEP_CUSTOM;
+	bool custom = BEEP_STEPS && b == BEEP_CUSTOM;
 #if CONFIG_CW
 	custom = custom || b == BEEP_MORSE;
 #endif
@@ -248,7 +257,7 @@ void beep_play(beep_t b, uint8_t level, bool shared)
 	stats.played++;
 }
 
-#if CONFIG_SIG_TONES
+#if BEEP_STEPS
 void beep_play_custom(const beep_seg_t *segs, uint8_t n, uint8_t level, bool shared)
 {
 	bool tone = false;
@@ -439,7 +448,7 @@ static bool tone_mix(int16_t *spk)
 			count = 0;
 		} else
 #endif
-#if CONFIG_SIG_TONES
+#if BEEP_STEPS
 		if (cb_pattern == BEEP_CUSTOM) {
 			segs = cust[req_slot];
 			count = cust_n[req_slot];
@@ -499,18 +508,27 @@ bool beep_mix(int16_t *spk)
 {
 	// A pattern the amplifier isn't ready for (cold, or only just powered): its lead-in in silence with the speaker
 	// routed, as on the own stream. A DMR call leaves the voice stream running until the radio leaves DMR, so most
-	// beeps on a DMR channel come this way. Warm, the route settling is the voice stream's: the tone at once
+	// beeps on a DMR channel come this way. Warm, one block, as on the own stream: a board can empty its speaker queue
+	// when the route turns on or off, the block being filled included (audio_pcm.c), and a key press's beep is no longer
+	// than that. So the route is on a block before the tone, and held after it until the queue has played
 	if (LOAD(req_seq) == cb_seq) {
 		mix_lead = 0;		// nothing pending
 	} else if (!cb_active) {
 		uint8_t want = lead_target;
-		if (want > 1 && mix_lead < want) {
+		if ((want > 1 || mix_hold == 0) && mix_lead < want) {
 			mix_lead++;
 			stats.leads++;
 			return true;
 		}
 	}
-	return tone_mix(spk);
+	if (tone_mix(spk)) {
+		mix_hold = ROUTE_HOLD_BLOCKS;
+		return true;
+	}
+	if (mix_hold != 0) {
+		mix_hold--;
+	}
+	return mix_hold != 0;
 }
 
 void beep_audio_block(const int16_t *mic, int16_t *spk, void *ctx)

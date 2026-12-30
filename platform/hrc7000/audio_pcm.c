@@ -43,7 +43,9 @@
 #endif
 
 #define AUDIO_TASK_PRIORITY	5	// above the radio task: a late block is an audible gap
+#ifndef AUDIO_TASK_STACK
 #define AUDIO_TASK_STACK	1536	// words: the vocoder in the callback
+#endif
 #define HALF			C7_PCM_SAMPLES	// 80
 #define SPK_BLOCKS		4	// two primed blocks, a third for decode jitter, one reserved for the producer
 #define SPK_PRIME_BLOCKS	2	// queued before the first push after the queue was emptied (spk_drop)

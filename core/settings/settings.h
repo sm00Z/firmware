@@ -13,6 +13,7 @@
 #ifndef RFOUNDRY_SETTINGS_H
 #define RFOUNDRY_SETTINGS_H
 
+#include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -131,7 +132,7 @@ typedef struct {
 	uint16_t roam_check_s;		// beacon check interval, 0 = off
 	uint8_t roam_zones[SETTINGS_ROAM_ZONE_BYTES];	// bit z % 8 of byte z / 8: zone z is a roaming zone
 	// More of the UI's settings (docs/spec/ui.md 4; appended for uifix)
-	uint8_t theme;			// 0 dark, 1 light, 2 high contrast (color displays)
+	uint8_t theme;			// 0 dark, 1 light, 2 high contrast, 3 red on black (color displays)
 	uint8_t ui_flags;		// SETTINGS_UI_* bits
 	uint8_t updown_home;		// what Up / Down change on Home: 0 channel, 1 zone, 2 talk target
 	uint8_t low_batt_pct;		// warn at this battery percent (5-30), 0 = only the board's low voltage
@@ -276,7 +277,16 @@ typedef struct {
 				// an older record keeps it on
 	uint8_t rs_mdc_level;	// N2UGS: MDC-1200 burst level, 1-20 (RADIO_MDC_LEVEL_DEFAULT for 0, an older record)
 	uint8_t rec_mode;	// sm00Z: the calls recorded, RADIO_REC_ALL (0, an older record), _PRIO or _OFF (radio/radio_rec.h)
-	uint8_t reserved_mdc[2];
+	uint8_t alert[2];	// sm00Z: the alerts' sounds (alert_sound.h), 4 bits a kind from the first byte's low half; then
+				// SETTINGS_ALERT_* in the second byte's high half. 0 (an older record): Standard
+	uint8_t key_sound;	// sm00Z: a key press's sound, pitch and volume (radio.h RADIO_KEY_*), 0 = soft, medium, 5
+	uint8_t cp_lock;	// sm00Z: what the codeplug password covers, SETTINGS_LOCK_*; 0 (an older record): both
+	uint8_t fm_rec;		// sm00Z: percent of the recordings' space that FM and AM channels have, 0 (an older record): none
+	uint8_t pager_sound;	// sm00Z: bits 0-3 the sound of a page for one of the owner's pagers, ALERT_SND_*; bits 4-5 how often
+				// an alert on the screen sounds again, UI_REMIND_*; bits 6-7 the wait for a P25 trunked reply,
+				// RADIO_P25_REPLY_*. 0 (an older record): Standard, never, no wait
+	uint8_t alert_screen[4];	// sm00Z: an alert's screen, a byte a kind (ALERT_SND_*): bits 0-3 how long it is shown, UI_SHOW_*;
+				// bits 4-7 its color, UI_ALERT_COLOR_*. 0 (an older record): until it is dismissed, its own color
 } settings_t;
 
 // Pages: settings_t is stored as records of SETTINGS_PAGE_BYTES each (settings-store.md 2.1). Only the pages its size
@@ -292,8 +302,21 @@ typedef struct {
 // cp_flags: the owner kept another firmware's codeplug as the radio's own ("Use anyway", docs/spec/codeplug-native.md
 // 2); app.c keeps it equal to codeplug_acceptance(), which a codeplug written by a CPS or TFTP drops
 #define SETTINGS_CP_ACCEPTED		0x01u
+#define SETTINGS_LOCK_READ	0x01u	// cp_lock (docs/spec/codeplug-lock.md)
+#define SETTINGS_LOCK_WRITE	0x02u
+#define SETTINGS_LOCK_BOTH	0x03u
+#define SETTINGS_LOCK_WIPE	0x80u	// a factory reset asked for: the next start erases the codeplug, then the password
+#define SETTINGS_ALERT_WEATHER_SHIFT	5		// alert[1], 2 bits: WEATHER_* (weather/weather.h)
+#define SETTINGS_ALERT_WEATHER_QUIET	0x80u	// alert[1]: a weather channel is silent but for an alert
+#define SETTINGS_ALERT_ALL_EMERGENCIES	0x10u	// alert[1]: emergencies of talk groups not followed are listed too
+#define SETTINGS_HOME_IMPERIAL		0x20u	// distances, speeds and altitudes in miles, mph and feet (0 = metric)
+#define SETTINGS_HOME_NO_FIRE_QUIET	0x40u	// quiet until paged off: every channel is heard (0 = as the channels say)
 #define SETTINGS_CP_RX_EXT		0x02u	// receive past the band table is on
 #define SETTINGS_CP_RX_EXT_SET		0x04u	// the boot default was applied or the owner changed the setting
+#define SETTINGS_CP_OPT_SCAN_P25T	0x08u	// sm00Z (0 = off, an older record): P25 trunked channels in a zone scan
+#define SETTINGS_CP_OPT_SCAN_THOROUGH	0x10u	// ... the slower, surer VFO scan
+#define SETTINGS_CP_OPT_MONITOR_DMR	0x20u	// ... Monitor Scan stops on a DMR control channel
+#define SETTINGS_CP_OPT_WEAK_UHF	0x40u	// ... more gain for weak 600-900 MHz signals
 #define SETTINGS_T3_STUN		0x80u	// t3_stun: a stun is kept (bits 0-6 say on which system)
 #define SETTINGS_T3_KILLED		0x01u	// t3_kill: killed
 
@@ -307,7 +330,8 @@ typedef struct {
 
 // Zone shares are accepted unless the user turned them off: 0 (a record from before, or never set) and the old Ask
 // (1) both accept
-static inline bool settings_zs_accept(const settings_t *s) { return s->zs_offers != SETTINGS_ZS_OFF; }
+static inline bool settings_zs_accept_of(uint8_t zs_offers) { return zs_offers != SETTINGS_ZS_OFF; }
+static inline bool settings_zs_accept(const settings_t *s) { return settings_zs_accept_of(s->zs_offers); }
 
 // The DMR VFO's talk target (docs/spec/settings-store.md 3): a 24-bit ID and a private call flag, packed into bytes
 // that were reserved or held a small value, so the record stays 236 bytes and an older record reads as "none" (0).
@@ -363,25 +387,40 @@ static inline void settings_set_aprs_cp_ssid(settings_t *s, uint8_t ssid_plus_1)
 #define SETTINGS_ACCENT_COLOR	0x07u
 #define SETTINGS_ACCENT_PLAIN	0x08u
 
-// theme and updown_home hold 0..2 in bits 0-1; their upper bits hold the crash report's target (below), and
+// theme holds 0..3 and updown_home 0..2 in bits 0-1; their upper bits hold the crash report's target (below), and
 // updown_home bit 7 Home's talk line order (0, older records: talkgroup number first, 1: its name first)
 #define SETTINGS_SMALL_MASK	0x03u
 #define SETTINGS_HOME_LABEL_FIRST	0x80u
-static inline uint8_t settings_theme(const settings_t *s) { return (s->theme & 3u) <= 2u ? s->theme & 3u : 0; }
-static inline uint8_t settings_updown_home(const settings_t *s)
+// Each reader has an _of form that takes the field's value, for a caller that read just that field (SETTINGS_FIELD)
+static inline uint8_t settings_theme_of(uint8_t theme)	// 3, red on black, is dark for a build without it
 {
-	return (s->updown_home & 3u) <= 2u ? s->updown_home & 3u : 0;
+#if defined(CONFIG_THEME_RED) && CONFIG_THEME_RED
+	return theme & 3u;
+#else
+	return (theme & 3u) <= 2u ? theme & 3u : 0;
+#endif
 }
+static inline uint8_t settings_theme(const settings_t *s) { return settings_theme_of(s->theme); }
+static inline uint8_t settings_updown_home_of(uint8_t updown_home)
+{
+	return (updown_home & 3u) <= 2u ? updown_home & 3u : 0;
+}
+static inline uint8_t settings_updown_home(const settings_t *s) { return settings_updown_home_of(s->updown_home); }
 
 // The crash report (docs/spec/crash-log.md 5.2), packed into spare bits so the record stays 236 bytes and an older
 // record reads as off with no target: the mode (0 off, 1 ask, 2 send at once) in accent bits 4-5; the target's
 // codeplug contact number (0 none, else 1..CODEPLUG_CONTACTS_MAX, 11 bits) bits 0-5 in theme bits 2-7 and bits 6-10
 // in updown_home bits 2-6. Firmware from before reads theme and updown_home with these bits as out of range: dark
 // and Up/Down = channel
-static inline uint8_t settings_crash_mode(const settings_t *s) { return (s->accent >> 4) & 3u; }
+static inline uint8_t settings_crash_mode_of(uint8_t accent) { return (accent >> 4) & 3u; }
+static inline uint8_t settings_crash_mode(const settings_t *s) { return settings_crash_mode_of(s->accent); }
+static inline uint16_t settings_crash_contact_of(uint8_t theme, uint8_t updown_home)
+{
+	return (uint16_t)((theme >> 2) | (((updown_home >> 2) & 0x1Fu) << 6));
+}
 static inline uint16_t settings_crash_contact(const settings_t *s)
 {
-	return (uint16_t)((s->theme >> 2) | (((s->updown_home >> 2) & 0x1Fu) << 6));
+	return settings_crash_contact_of(s->theme, s->updown_home);
 }
 static inline void settings_set_crash_mode(settings_t *s, uint8_t mode)
 {
@@ -393,8 +432,11 @@ static inline void settings_set_crash_contact(settings_t *s, uint16_t num)
 	s->updown_home = (uint8_t)((s->updown_home & 0x83u) | (((num >> 6) & 0x1Fu) << 2));
 }
 
-// settings_t.sound_flags (bits 1..3 reserved, 0)
+// settings_t.sound_flags (bit 3 is free)
 #define SETTINGS_KNOB_LOCK		0x01u	// the volume knob does nothing while the keys are locked (Settings > Key lock > Knob when locked Off)
+#define SETTINGS_TRACE			0x08u	// sm00Z: the debugging log is on (storage/tracelog.h)
+#define SETTINGS_KEYS_QUIET		0x02u	// sm00Z: no key beeps while a call is heard (Settings > Sound > Keys in calls Off)
+#define SETTINGS_TONE_LEARN		0x04u	// sm00Z: pager tones are learned (Settings > Audio > Learn pager tones)
 #define SETTINGS_TONES_OFF_SHIFT	4	// radio_settings_t.tones_off, the radio's own copy of the codeplug's tone keys
 #define SETTINGS_TONES_OFF_MASK		0xF0u
 
@@ -483,6 +525,7 @@ static inline void settings_set_tones_off(settings_t *s, uint8_t off)
 #define SETTINGS_APRS2_MESSAGING	0x04u	// we take messages ('=' / '@' positions, acks)
 #define SETTINGS_APRS2_DMR_UDT		0x08u	// digital APRS as an ETSI UDT location (else Motorola LRRP)
 #define SETTINGS_APRS2_TO_IS		0x10u	// our own beacons to APRS-IS through the host helper
+#define SETTINGS_APRS2_RX_MUTE		0x40u	// sm00Z: the speaker silent on the APRS frequency (decoding goes on)
 #define SETTINGS_APRS2_DMR_GPS		0x20u	// our position in DMR voice calls (ETSI GPS Info LC, CONFIG_DMR_GPS)
 // aprs_misc bit 7: the position service's settings are set (core/position: aprs_lat, aprs_lon, aprs_alt_m,
 // aprs_pos_src, the ambiguity and SETTINGS_APRS2_DMR_GPS). They are also taken when aprs_stored is 1
@@ -515,6 +558,13 @@ settings_load_t settings_init(void);
 
 // A consistent copy
 void settings_read(settings_t *out);
+// One field of the settings in force, zero-extended: size bytes (1, 2 or 4) at byte offset of settings_t, copied under the
+// same lock as settings_read. For a caller deep in a task's stack, where a whole settings_t (a few hundred bytes) doesn't
+// fit; 0 for any other size or a range outside the struct. SETTINGS_FIELD(brightness) says it with the field's name and
+// type: a signed field comes back with its sign
+uint32_t settings_read_field(size_t offset, size_t size);
+#define SETTINGS_FIELD(f) ((__typeof__(((settings_t *)0)->f))settings_read_field(offsetof(settings_t, f), \
+							      sizeof(((settings_t *)0)->f)))
 // Change: begin returns the live copy (under a short lock), end releases it and notes the time if anything changed
 settings_t *settings_begin(void);
 void settings_end(uint32_t now_ms);

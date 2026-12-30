@@ -438,7 +438,7 @@ assuming 500 ms steps (`codeplug.c` `GEN_HANG_UNIT_MS`, `dmr-voice.md` 7); that 
 | 0x27 | 3 | Per-channel DMR ID override, 24-bit BE, valid when flag 1 bit 7 is set. When unset, the CPS writes 00 16 00 (the vendor defaults of the fields these bytes replaced) |
 | 0x2A | 1 | SFR byte B (ours; was unused, see below) |
 | 0x2B | 1 | RX group list (TG list) index, 1-based, 0 = none |
-| 0x2C | 1 | Color code 0-15 |
+| 0x2C | 1 | bits 0-3 color code. Bits 4-7 (ours): 1 = a DMR channel that hears everything on its frequency (`dmr-voice.md` 1), 2 = an FM or AM channel whose calls are recorded (`call-recording.md` 5); any other value is ignored, and kept by a build without the option |
 | 0x2D | 1 | APRS configuration index, 1-based, 0 = none |
 | 0x2E | 2 | TX contact index, LE, 1-based, 0 = none |
 | 0x30 | 1 | flag1: bits 0-1 talker alias TX on TS1, bits 2-3 on TS2 (0 off, 1 APRS, 2 text, 3 both). RadioFoundry reads APRS as "our position in this channel's calls" (GPS Info, `dmr-voice.md` 3.1), in builds without APRS too |

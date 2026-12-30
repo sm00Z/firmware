@@ -14,6 +14,9 @@
 
 #include "../config.h"
 #include "../air/air_framer.h"
+#if CONFIG_P25_ALIAS
+#include "p25_lsd.h"
+#endif
 #if CONFIG_AIR_AES
 #include "p25_aes.h"
 #if CONFIG_P25_DES
@@ -111,6 +114,7 @@ uint16_t p25_ldu_voice_sym(uint8_t n);
 // Link control words of conventional voice (5.5): a group call (LCF 0x00) and a unit to unit call (LCF 0x03)
 #define P25_LCF_GROUP		0x00
 #define P25_LCF_UNIT		0x03
+#define P25_LCF_RELEASE		0x4F	// call termination / cancellation (TIA-102.AABF 7.3.8): the channel is released
 #define P25_SERVICE_ENCRYPTED	0x40
 #define P25_TGID_EVERYONE	0xFFFFu	// the talk group every radio takes
 typedef struct {
@@ -127,6 +131,17 @@ typedef struct {
 // False: a format this does not know (lc->lcf and mfid are still set)
 bool p25_lc_parse(const uint8_t raw[P25_LC_BYTES], p25_lc_t *lc);
 void p25_lc_build(const p25_lc_t *lc, uint8_t raw[P25_LC_BYTES]);
+
+// A manufacturer-specific word (MFID 0x90, format 0x06) that says where the sender is (docs/spec/p25.md 4.1): some
+// radios send it in every second LDU1 of a call, in turn with the call's own word. It names no unit: the sender is the
+// source of the call it comes in. Learned from the air, not from a published format
+#define P25_LCF_MFR_POSITION	0x06
+#define P25_MFID_POSITION	0x90
+// True: raw is that word; lat and lon are where it says, in 1e-7 degree, north and east positive (a step of the word
+// is 90 / 2^23 degree of latitude and twice that of longitude, about 1.2 m). False: another word, lat and lon untouched
+bool p25_lc_position(const uint8_t raw[P25_LC_BYTES], int32_t *lat, int32_t *lon);
+// The word for a place, for tests and bench tools (nothing in the firmware sends it). flag: its third octet
+void p25_lc_position_build(uint8_t flag, int32_t lat, int32_t lon, uint8_t raw[P25_LC_BYTES]);
 
 // ── Receive: units from the framer ──
 typedef struct {
@@ -173,6 +188,17 @@ typedef struct {
 	uint16_t kid;
 	bool decrypt;		// the algorithm, key id and message indicator are known: the call layer
 				// hands its voice on decrypted (CONFIG_AIR_AES)
+#if CONFIG_P25_GPS
+	// The caller said where it is (p25_lc_position), in 1e-7 degree. It can come before the link control that
+	// names the caller (have_lc): whose position it is is known only then
+	bool have_pos;
+	int32_t lat, lon;
+#endif
+#if CONFIG_P25_ALIAS
+	// The caller's name from the low speed data (p25_lsd.h), "" none so far. As the position, it can come before
+	// the link control that names the caller
+	char alias[P25_LSD_NAME_MAX + 1];
+#endif
 	int16_t rssi_dbm;
 } p25_call_t;
 
@@ -203,6 +229,10 @@ typedef struct {
 #endif
 	p25_call_t call;
 	p25_call_stats_t stats;
+#if CONFIG_P25_ALIAS
+	p25_lsd_name_t lsd;	// the name message being collected from the call's low speed data
+	uint8_t lsd_duid;	// the LDU its last octets came in, 0xFF none: the same kind twice means one was lost between
+#endif
 #if CONFIG_AIR_AES
 	const uint8_t *enc_key;	// key for calls that match the algorithm and KID, or NULL
 	uint16_t enc_kid;

@@ -185,7 +185,7 @@ keyring references intact and omit the Basic key number and raw traffic keys.
 ### Basic Privacy and RAS
 
 Motorola Basic Privacy uses the existing AMBE+2 transform. Key 179 uses table seed `0xDCB9`. Digital Monitor
-can acquire six sequential voice bursts when RAS invalidates the LC. A valid EMB privacy bit stays effective
+can acquire six sequential voice bursts when RAS invalidates the LC. On such a call only, a valid EMB PI bit (not burst F's, a reverse channel) stays effective
 through the rest of that call, including burst A, which carries voice sync in place of EMB. The configured Motorola
 Basic key also applies to an unidentified call on the configured color code and slot when the repeater omits the EMB
 privacy bit. Without signalling an unidentified clear call on the same color code and slot cannot be distinguished

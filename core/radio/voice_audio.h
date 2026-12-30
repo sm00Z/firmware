@@ -54,6 +54,13 @@ uint8_t voice_audio_eq_style(bool mic);
 void voice_audio_gate(bool open);
 bool voice_audio_gate_open(void);
 
+// sm00Z: the speaker silent whatever the gate says (quiet until paged)
+void voice_audio_hold(bool on);
+// sm00Z: every decoded block (8 kHz) before the gate, the hold and the EQ, in the audio callback; NULL: none. The callback
+// runs above the radio task and doesn't wait, so once this returns to that task the old one isn't running
+typedef void (*voice_audio_tap_t)(const int16_t *pcm, int n);
+void voice_audio_tap(voice_audio_tap_t fn);
+
 // One block, in place: the speaker's (the gate, then the EQ) and the microphone's (the EQ)
 void voice_audio_rx(int16_t *pcm, int n);
 void voice_audio_tx(int16_t *pcm, int n);

@@ -114,15 +114,15 @@ static uint8_t path_from_codeplug(const codeplug_aprs_t *cp)
 // A path or SSID in the codeplug we haven't taken yet (a CPS wrote it) replaces ours: they live in both places and the
 // last one changed wins (aprs.md 11). Outside the lock. noinline: inlined, its frame sits under the codeplug read in
 // aprs_ax25_identity, the start-up task's deepest path
-static void __attribute__((noinline)) take_codeplug(const settings_t *st, const codeplug_aprs_t *cp)
+static void __attribute__((noinline)) take_codeplug(uint8_t old_path, uint8_t old_ssid, const codeplug_aprs_t *cp)
 {
 	uint8_t path = path_from_codeplug(cp);
-	bool new_path = path < APRS_PATH_COUNT && settings_aprs_cp_path(st) != path + 1u;
-	bool new_ssid = cp->ssid <= 15 && settings_aprs_cp_ssid(st) != cp->ssid + 1u;
+	bool new_path = path < APRS_PATH_COUNT && old_path != path + 1u;
+	bool new_ssid = cp->ssid <= 15 && old_ssid != cp->ssid + 1u;
 	// None taken yet (a record from before the marker) and the codeplug says 0: most likely a byte no CPS user ever set,
 	// and taking it would drop our SSID from every packet. Mark it taken and keep ours; a later CPS write of another
 	// SSID is taken as usual, and 0 can still be set on the radio
-	bool keep_ssid = new_ssid && cp->ssid == 0 && settings_aprs_cp_ssid(st) == 0;
+	bool keep_ssid = new_ssid && cp->ssid == 0 && old_ssid == 0;
 	if (!new_path && !new_ssid) {
 		return;
 	}
@@ -208,13 +208,12 @@ bool aprs_to_codeplug(void)
 
 // Who we are: the debug link's test call, the settings' radio name, the codeplug's callsign; its first word, upper
 // case, without an SSID (ours comes from the configuration). Reads storage: outside the lock
-void aprs_ax25_identity(void)
+static void __attribute__((noinline)) identity_settings(char *name, uint8_t *path, uint8_t *ssid)
 {
-	char name[CODEPLUG_NAME_LEN + 1];
 	settings_t st;
-	codeplug_aprs_t cp;
 	settings_read(&st);
-	bool have_cp = codeplug_aprs(1, &cp);
+	*path = settings_aprs_cp_path(&st);
+	*ssid = settings_aprs_cp_ssid(&st);
 	LOCK();
 	memcpy(name, aprs_s.test_call, sizeof(aprs_s.test_call));
 	UNLOCK();
@@ -222,6 +221,15 @@ void aprs_ax25_identity(void)
 		memcpy(name, st.radio_name, SETTINGS_NAME_LEN);
 		name[SETTINGS_NAME_LEN] = '\0';
 	}
+}
+
+void aprs_ax25_identity(void)
+{
+	char name[CODEPLUG_NAME_LEN + 1];
+	uint8_t path, ssid;
+	codeplug_aprs_t cp;
+	identity_settings(name, &path, &ssid);
+	bool have_cp = codeplug_aprs(1, &cp);
 	if (name[0] == '\0') {
 		codeplug_radio_name(name);
 	}
@@ -254,7 +262,7 @@ void aprs_ax25_identity(void)
 	aprs_s.cp_serial = codeplug_serial();
 	aprs_s.ident_ms = aprs_s.now;
 	if (have_cp) {
-		take_codeplug(&st, &cp);
+		take_codeplug(path, ssid, &cp);
 	}
 }
 
@@ -289,6 +297,7 @@ static uint8_t rf_block(void)
 }
 
 
+#if !CONFIG_RX_ONLY
 // Queue an AX.25 UI frame from us (lock held); path: a comma list or "" / NULL
 static bool queue_frame(uint8_t kind, const char *path, const char *info, size_t n)
 {
@@ -349,6 +358,20 @@ static void queue_drop(uint8_t count)
 	memmove(&aprs_s.q[0], &aprs_s.q[count], (size_t)(aprs_s.qn - count) * sizeof(qframe_t));
 	aprs_s.qn = (uint8_t)(aprs_s.qn - count);
 }
+#else
+// A listen-only build queues nothing for the air: the callers go on as with a full queue
+static bool queue_frame(uint8_t kind, const char *path, const char *info, size_t n)
+{
+	(void)kind, (void)path, (void)info, (void)n;
+	return false;
+}
+
+static bool queue_raw(uint8_t kind, const uint8_t *frame, size_t n)
+{
+	(void)kind, (void)frame, (void)n;
+	return false;
+}
+#endif
 
 // --- Host output (lock held) ---
 
@@ -805,11 +828,13 @@ void aprs_rx_frame(const uint8_t *frame, size_t n, uint32_t now_ms)
 	if (p.type == APRS_T_THIRD_PARTY && aprs_s.me_ok) {
 		third_party_in(&f);
 	}
-	if (aprs_s.cfg.igate && aprs_s.cfg.kiss && aprs_s.me_ok && CONFIG_APRS_IGATE &&
+#if CONFIG_APRS_IGATE
+	if (aprs_s.cfg.igate && aprs_s.cfg.kiss && aprs_s.me_ok &&
 	    aprs_igate_rf_to_is(&aprs_s.dedup_gate, &f, &aprs_s.me, now_ms, aprs_s.gate, sizeof(aprs_s.gate)) == APRS_GATE_OK) {
 		host_is_line(aprs_s.gate, strlen(aprs_s.gate));
 		aprs_s.v.igated++;
 	}
+#endif
 	if (aprs_s.cfg.digi != APRS_DIGI_OFF && aprs_s.me_ok && aprs_s.block == APRS_OK) {
 		ax25_frame_t out;
 		uint8_t buf[AX25_FRAME_MAX];
@@ -1035,6 +1060,13 @@ void aprs_rx_stats(aprs_rx_stats_t *out)
 }
 #endif
 
+#if CONFIG_APRS_OWN
+bool aprs_rx_mutes(uint32_t rx_hz)
+{
+	return aprs_s.cfg.rx_mute && rx_hz != 0 && rx_hz == aprs_cfg_freq(&aprs_s.cfg);
+}
+#endif
+
 #if CONFIG_MDC1200 && CONFIG_APRS_RX
 bool aprs_rx_claims(uint32_t rx_hz)
 {
@@ -1071,6 +1103,7 @@ bool aprs_rf_pending(void)
 	return p;
 }
 
+#if !CONFIG_RX_ONLY
 #if CONFIG_MDC1200
 _Static_assert(sizeof(aprs_s.tones) >= MDC1200_BURST_BYTES, "a MDC-1200 burst fits the APRS tone buffer");
 
@@ -1160,6 +1193,18 @@ void aprs_rf_done(aprs_rf_result_t r, uint32_t now_ms)
 	aprs_changed();
 	UNLOCK();
 }
+#else
+bool aprs_rf_take(aprs_rf_job_t *job, uint32_t now_ms)
+{
+	(void)job, (void)now_ms;
+	return false;
+}
+
+void aprs_rf_done(aprs_rf_result_t r, uint32_t now_ms)
+{
+	(void)r, (void)now_ms;
+}
+#endif
 
 uint8_t aprs_tx_power(uint8_t current)
 {

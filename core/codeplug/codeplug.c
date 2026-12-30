@@ -63,7 +63,9 @@ static uint32_t fl_base = DEFAULT_FLASH_BASE;
 #define SFRB_CRC_MASK	0x30u
 #define SFRB_CRC_RECHECK 0x20u	// legacy 0xFF and 0xBF both leave rechecking off
 #define CH_RX_GROUP	0x2Bu
-#define CH_CC		0x2Cu
+#define CH_CC		0x2Cu	// bits 0-3; bits 4-7 (ours) 1: the channel hears everything, 2: FM or AM, recorded; any other value nothing said
+#define CC_HEAR_ALL	0x10u
+#define CC_RECORD	0x20u
 #define CH_CONTACT	0x2Eu
 #define CH_FLAG1	0x30u	// bits 0-1 talker alias on TS1, 2-3 on TS2: 0 off, 1 APRS, 2 text, 3 both
 #define CH_FLAG2	0x31u
@@ -436,6 +438,7 @@ static uint32_t zone_addr(unsigned slot)
 	return ZONE_DATA + slot * zone_record;
 }
 
+#if CONFIG_DMR
 static uint32_t contact_addr(uint16_t index)
 {
 #if CONFIG_CPSTORE
@@ -445,6 +448,7 @@ static uint32_t contact_addr(uint16_t index)
 #endif
 	return CONTACT_BASE + (index - 1u) * CONTACT_SIZE;
 }
+#endif
 
 static bool is_used(uint16_t number)
 {
@@ -895,6 +899,12 @@ bool codeplug_openfw_decode(const uint8_t *r, channel_t *out)
 	out->squelch = r[CH_SQUELCH] <= CODEPLUG_SQUELCH_OPEN ? r[CH_SQUELCH] : 10u;
 	out->rx_only = (r[CH_FLAG4] & FLAG4_RX_ONLY) != 0;
 	out->color_code = r[CH_CC] & 0x0Fu;
+#if CONFIG_CHANNEL_HEAR_ALL
+	out->hear_all = out->mode == RADIO_MODE_DMR && (r[CH_CC] & 0xF0u) == CC_HEAR_ALL;
+#endif
+#if CONFIG_FM_RECORD
+	out->record = (r[CH_CC] & 0xF0u) == CC_RECORD;	// AM's record is a DMR stand-in: its kind comes later
+#endif
 	out->timeslot = (r[CH_FLAG2] & FLAG2_TS2) ? 2 : 1;
 	out->contact = le16(&r[CH_CONTACT]);
 	out->listen_list = r[CH_RX_GROUP];
@@ -961,7 +971,20 @@ void codeplug_openfw_encode(const channel_t *ch, uint8_t *r)
 				(ch->vox ? FLAG4_VOX : 0) | (ch->scan_skip ? FLAG4_ZONE_SKIP : 0) |
 				(ch->rx_only ? FLAG4_RX_ONLY : 0) | (ch->bw == RADIO_BW_25K ? FLAG4_25K : 0));
 	r[CH_FLAG2] = (uint8_t)((r[CH_FLAG2] & ~FLAG2_TS2) | (ch->timeslot == 2 ? FLAG2_TS2 : 0));
-	r[CH_CC] = ch->color_code & 0x0Fu;
+	uint8_t option = r[CH_CC] & 0xF0u;	// another firmware's stays
+#if CONFIG_CHANNEL_HEAR_ALL
+	if (option != CC_RECORD)
+		option = 0;
+	if (ch->mode == RADIO_MODE_DMR && ch->hear_all)
+		option = CC_HEAR_ALL;
+#endif
+#if CONFIG_FM_RECORD
+	if (option == CC_RECORD)
+		option = 0;
+	if (ch->record && (ch->mode == RADIO_MODE_FM || ch->kind == CODEPLUG_KIND_AM))
+		option = CC_RECORD;
+#endif
+	r[CH_CC] = (uint8_t)(option | (ch->color_code & 0x0Fu));
 	put16(&r[CH_CONTACT], ch->contact);
 	r[CH_RX_GROUP] = (uint8_t)(ch->listen_list <= 0xFFu ? ch->listen_list : 0);
 	r[CH_LFLAG1] = (uint8_t)((r[CH_LFLAG1] & ~(LFLAG1_ID | LFLAG1_NO_BEEP | LFLAG1_NO_ECO | LFLAG1_DMO)) |
@@ -1619,6 +1642,25 @@ bool codeplug_set_quick_keys(const uint16_t in[CODEPLUG_QUICK_KEYS])
 	return ok;
 }
 
+bool codeplug_settings_forget(void)
+{
+	// What the settings menus keep in the codeplug: absent, each is the radio's own default. The channels stay
+#define G(k)	{ CODEPLUG_KEY_##k, CODEPLUG_KV_REMOVE, NULL }
+	static const codeplug_kv_op_t gone[] = {
+		G(CALL_END_TONE), G(TOT_WARN_TONE), G(BATTERY_TONE), G(TX_DENY_TONE), G(W2_UPDOWN), G(W2_AUTO_LOCK),
+		G(W2_HOME), G(W2_TG_SHOW), G(W2_SPLASH), G(W2_NIGHT_COLOR), G(W2_NIGHT_LEVEL), G(W2_SCAN_SHOW),
+		G(W2_STYLE), G(W2_STYLE_EXTRA), G(W2_MODE), G(W2_UTC_OFF), G(W2_RX_SENS), G(W2_EQ_RX), G(SCAN_VFO_AUTO),
+		G(SCAN_SETTINGS),
+	};
+#undef G
+	bool ok = codeplug_kv_write(gone, sizeof gone / sizeof gone[0]);
+	uint16_t slots[CODEPLUG_QUICK_KEYS];
+	static const uint16_t none[CODEPLUG_QUICK_KEYS];
+	if (codeplug_quick_keys(slots) && memcmp(slots, none, sizeof none) != 0)
+		ok = codeplug_set_quick_keys(none) && ok;
+	return ok;
+}
+
 void codeplug_boot_text(char line1[CODEPLUG_NAME_LEN + 1], char line2[CODEPLUG_NAME_LEN + 1])
 {
 	uint8_t b[2u * CODEPLUG_NAME_LEN];
@@ -1869,6 +1911,47 @@ bool codeplug_contacts_each(codeplug_contact_fn fn, void *ctx)
 	return codeplug_contacts_from(1, fn, ctx);
 }
 
+#if CONFIG_CPSTORE
+// sm00Z: the last contact number in use, so a pass over the contacts ends there and not at the store's 10,000th place
+// (0.4 s of empty records at each key of a search). Every contact is in the store's index or among those edited since;
+// one deleted since only makes the pass longer. An index that can't be right: all of them. Under the storage lock
+static uint16_t contacts_end(void)
+{
+	static uint32_t known;		// the serial it was found for, + 1
+	static uint16_t end;
+	const uint16_t max = codeplug_contacts_max();
+	uint16_t n;
+
+	if (known == serial + 1u) {
+		return end;
+	}
+	const uint16_t all = cpstore_index_find(0xFFFFFFFFu);
+	known = 0;
+	end = 0;
+	// Many entries a read: as many as lie one after another in a sector
+	for (uint16_t at = 0, got; at < all && end < max; at = (uint16_t)(at + got)) {
+		const uint32_t addr = cpstore_addr(CPSTORE_CONTACT_INDEX, at);
+		got = (uint16_t)(all - at);
+		got = got < sizeof(scan_blk) / 6u ? got : (uint16_t)(sizeof(scan_blk) / 6u);
+		while (got > 1u && cpstore_addr(CPSTORE_CONTACT_INDEX, (uint16_t)(at + got - 1u)) != addr + (got - 1u) * 6u) {
+			got--;
+		}
+		if (!flash_read(addr, scan_blk, got * 6u)) {
+			return max;
+		}
+		for (uint16_t i = 0; i < got; i++) {
+			n = (uint16_t)(scan_blk[i * 6u + 4u] | scan_blk[i * 6u + 5u] << 8);
+			end = n == 0 || n > max ? max : n > end ? n : end;
+		}
+	}
+	for (uint16_t at = 0; end < max && (n = cpstore_edited(at)) != 0; at++) {
+		end = n > max ? max : n > end ? n : end;
+	}
+	known = serial + 1u;
+	return end;
+}
+#endif
+
 bool codeplug_contacts_from(uint16_t contact, codeplug_contact_fn fn, void *ctx)
 {
 	if (source != CODEPLUG_OPENFW) {
@@ -1878,7 +1961,14 @@ bool codeplug_contacts_from(uint16_t contact, codeplug_contact_fn fn, void *ctx)
 	bool ok = true, go = true;
 	unsigned got = 0;
 	// The lock is taken per read, so the radio task's own reads wait for one block's callbacks at most
-	const unsigned max = codeplug_contacts_max();
+	unsigned max = codeplug_contacts_max();
+#if CONFIG_CPSTORE
+	storage_lock();
+	if (IN_STORE && !in_scan) {
+		max = contacts_end();
+	}
+	storage_unlock();
+#endif
 	for (unsigned first = contact - 1u; first < max && ok && go; first += got) {
 		unsigned n = max - first < CONTACTS_PER_READ ? max - first : CONTACTS_PER_READ;
 		storage_lock();

@@ -68,6 +68,10 @@ void dmr_lc_unpack(const uint8_t in[DMR_LC_BYTES], dmr_lc_t *lc);
 // FLCO 0 (group) or 3 (private): an LC that names a voice call's addresses
 bool dmr_lc_is_voice(const uint8_t lc[DMR_LC_BYTES]);
 
+// A Motorola Capacity Plus group call's LC (FLCO 4 with FID 0x10: 8-bit talk group, the rest channel, 16-bit caller) as
+// the standard group call it is, so everything after knows it. Any other LC is left as it is
+void dmr_lc_standard(uint8_t lc[DMR_LC_BYTES]);
+
 // --- RS(12,9) over GF(256) (primitive polynomial 0x11D, generator roots alpha^1..alpha^3) ---
 
 // Parity of 9 octets, highest power first, unmasked
@@ -81,6 +85,21 @@ int dmr_lc_decode_full(const uint8_t in[DMR_LC_FULL_BYTES], uint8_t mask, uint8_
 // --- CRC-CCITT (B.3.7): polynomial 0x1021, initial 0, inverted, then XOR the data type mask ---
 
 uint16_t dmr_crc_ccitt(const uint8_t *buf, uint8_t len);
+
+// --- Messages whose check failed (RadioFoundry core/fec/rx_seen, 34c479f2) ---
+//
+// A channel's Accept invalid CRC (channel_t.accept_bad_crc): a message whose check fails is taken only when the same
+// bytes failed recently. Some systems send every control message and LC with a check the standard rejects, and repeat
+// them constantly; a burst damaged on the air rarely comes out the same twice. A control channel's whole rotation has
+// to fit (Alohas, its broadcasts, one message per adjacent site), or each message is pushed out before its next copy
+#define RX_SEEN_N	12u
+
+typedef struct {
+	uint16_t h[RX_SEEN_N];	// hashes, not the bytes: 2 octets each. The one heard last comes first
+} rx_seen_t;
+
+// True when the n octets at d failed recently. They are kept either way, in place of the ones not heard for longest
+bool rx_seen(rx_seen_t *s, const uint8_t *d, uint8_t n);
 // buf[0..9] -> buf[10..11] = CRC ^ mask, MSB first
 void dmr_crc16_append(uint8_t buf[12], uint16_t mask);
 #define DMR_CRC_MASK_CSBK		0xA5A5

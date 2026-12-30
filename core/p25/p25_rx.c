@@ -140,6 +140,7 @@ const air_mode_t p25_air_mode = {
 		.sync = { {
 			.id = 0,
 			.nsyms = 24,
+			.flags = AIR_SYNC_EQUALIZE,	// default simulcast echo mitigation on discriminator taps
 			.max_errs = 4,
 			.frame_at = 0,
 			.syms = { 0x55, 0x75, 0xF5, 0xFF, 0x77, 0xFF },	// 8.3

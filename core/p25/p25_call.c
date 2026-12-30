@@ -19,6 +19,10 @@ static void call_start(p25_call_rx_t *c, const p25_rx_unit_t *u, bool late)
 	c->call.rssi_dbm = u->rssi_dbm;
 	c->active = true;
 	c->stats.calls++;
+#if CONFIG_P25_ALIAS
+	p25_lsd_name_reset(&c->lsd);
+	c->lsd_duid = 0xFF;
+#endif
 #if CONFIG_AIR_AES
 	c->mi_valid = false;
 #endif
@@ -184,6 +188,20 @@ static void on_unit(const p25_rx_unit_t *u, void *ctx)
 					c->call.algid = 0;
 					changed = true;
 				}
+#if CONFIG_P25_GPS
+			} else {
+				// Not the call's own word: the one that says where the caller is, perhaps (it comes in
+				// turn with the call's own, and leaves the call's fields as they are)
+				int32_t lat, lon;
+
+				if (p25_lc_position(raw, &lat, &lon) &&
+				    (!c->call.have_pos || lat != c->call.lat || lon != c->call.lon)) {
+					c->call.have_pos = true;
+					c->call.lat = lat;
+					c->call.lon = lon;
+					changed = true;
+				}
+#endif
 			}
 		} else {
 			uint8_t es[P25_ES_BYTES];
@@ -210,6 +228,22 @@ static void on_unit(const p25_rx_unit_t *u, void *ctx)
 #endif
 			}
 		}
+#if CONFIG_P25_ALIAS
+		{
+			// The low speed data of both kinds of LDU are one stream, in which a radio may repeat its name
+			// (p25_lsd.h). It is in the clear in an encrypted call too. Octets that failed their code, and
+			// those after an LDU that never came (two of one kind in a row), do not continue the stream
+			uint8_t lsd[P25_LSD_OCTETS];
+
+			if (u->duid == c->lsd_duid)
+				p25_lsd_name_gap(&c->lsd);
+			c->lsd_duid = u->duid;
+			if (p25_ldu_lsd_get(u->air, lsd) < 0)
+				p25_lsd_name_gap(&c->lsd);
+			else if (p25_lsd_name_put(&c->lsd, lsd, c->call.alias))
+				changed = true;
+		}
+#endif
 		break;
 	case P25_DUID_TDU:
 	case P25_DUID_TDULC:

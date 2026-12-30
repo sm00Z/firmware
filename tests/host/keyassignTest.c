@@ -160,7 +160,7 @@ static void test_toggles(void)
 	      KEYFN_POWER == 4 && KEYFN_ZONE_UP == 5 && KEYFN_ZONE_DOWN == 6 && KEYFN_SCAN == 7 && KEYFN_EMERGENCY == 8);
 	CHECK(KEYFN_HEAR_ALL == 9 && KEYFN_MONITOR_LATCH == 10 && KEYFN_DMR_REPLAY == 20 && KEYFN_NIGHT == 21 &&
 	      KEYFN_SCAN_MODE == 22 && KEYFN_BRIGHT_DARK == 23 && KEYFN_APRS_MAP == 24 && KEYFN_RETIRED_1 == 25 && KEYFN_ZONE_FOLLOW == 26 &&
-	      KEYFN_COUNT == 27);
+	      KEYFN_HOLD_TG == 27 && KEYFN_SCAN_SKIP == 28 && KEYFN_MONITOR_TOGGLE == 29 && KEYFN_COUNT == 30);
 	for (unsigned i = 0; i < sizeof t / sizeof t[0]; i++) {
 		uint16_t s[KEYASSIGN_SLOTS] = { 0 };
 		CHECK(t[i].fn == t[i].value);

@@ -48,6 +48,14 @@ bool radio_dstar_fits(void);
 #define CODEPLUG_RUNS_DSTAR	0
 #endif
 
+// What receives System Fusion: the build (CONFIG_YSF) and a board whose air interface carries it (core/radio/radio_ysf.c)
+#if CONFIG_YSF
+bool radio_ysf_fits(void);
+#define CODEPLUG_RUNS_YSF	radio_ysf_fits()
+#else
+#define CODEPLUG_RUNS_YSF	0
+#endif
+
 // Channel kinds: the first byte of a channel tag
 #define CODEPLUG_KINDS(X) \
 	X(1, DMR_TRUNK, "T3", CONFIG_DMR_TRUNK)	/* DMR Tier III trunked (radio/radio_trunk.h) */ \
@@ -55,7 +63,7 @@ bool radio_dstar_fits(void);
 	X(3, P25_TRUNK, "P25T", CONFIG_P25_TRUNK && CODEPLUG_RUNS_P25)	/* P25 trunked, receive only (radio_p25.c) */ \
 	X(4, NXDN, "NXDN", CODEPLUG_RUNS_NXDN)	/* NXDN conventional: the radio core runs it (core/radio/radio_nxdn.c) */ \
 	X(5, AM, "AM", CONFIG_AM_RX)	/* AM, receive only, on any frequency the receiver tunes; a board whose receiver can't parks it (radio_sm.c) */ \
-	X(6, YSF, "YSF", 0)	/* sm00Z: not received (removed in v2.0.3): only its number and name, for the codeplugs that have one */ \
+	X(6, YSF, "YSF", CODEPLUG_RUNS_YSF)	/* System Fusion, receive only (core/radio/radio_ysf.c) */ \
 	X(7, M17, "M17", CODEPLUG_RUNS_M17)	/* M17 stream mode voice: the radio core runs it (core/radio/radio_m17.c) */ \
 	X(8, NXDN_SCRAMBLER, "NXDN-S", CONFIG_NXDN_SCRAMBLER && CODEPLUG_RUNS_NXDN)	/* conventional NXDN, 15-bit voice scrambler */ \
 	X(9, DSTAR, "D-STAR", CODEPLUG_RUNS_DSTAR)	/* D-STAR DV simplex */

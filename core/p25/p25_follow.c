@@ -5,11 +5,14 @@
 #include "../config.h"
 #if CONFIG_P25_TRUNK	// the whole file
 #include "p25_follow.h"
+#if CONFIG_TRACE_LOG
+#include "../storage/tracelog.h"
+#endif
 
 #include <string.h>
 
 // It sits in memory the caller places, with the engine; the tightest radio lends both from its vocoder
-_Static_assert(sizeof(p25_follow_t) <= 768, "the trunking follower grew past its budget");	// scanner fork: 768 (upstream 480), roaming, priority and the looks at other sites
+_Static_assert(sizeof(p25_follow_t) <= 848, "the trunking follower grew past its budget");	// scanner fork: 848 (upstream 480), roaming, priority, the looks at other sites and the channels left quiet
 
 #define IDEN_VALID	0x01
 #define IDEN_PROG	0x02	// programmed: never replaced off air
@@ -21,8 +24,8 @@ _Static_assert(sizeof(p25_follow_t) <= 768, "the trunking follower grew past its
 
 enum { PH_DWELL, PH_IDENT, PH_BACKOFF };
 // Why a voice channel is left
-enum { LEAVE_TERM, LEAVE_ENC, LEAVE_OTHER, LEAVE_PROBE, LEAVE_WRONG };	// LEAVE_PROBE: W2WFP, a look found no reply;
-// LEAVE_WRONG: sm00Z (RadioFoundry d290b8a5), the channel carried another call than granted
+enum { LEAVE_TERM, LEAVE_ENC, LEAVE_OTHER, LEAVE_PROBE, LEAVE_WRONG, LEAVE_SILENT };	// LEAVE_PROBE: W2WFP, a look found no reply;
+// LEAVE_WRONG: sm00Z (RadioFoundry d290b8a5), the channel carried another call than granted; LEAVE_SILENT: sm00Z, no voice came
 
 static bool elapsed(uint32_t now, uint32_t since, uint32_t ms)
 {
@@ -41,8 +44,74 @@ static void count8(uint8_t *c)
 		(*c)++;
 }
 
+#if CONFIG_TRACE_LOG
+// The debugging log (docs/spec/debug-log.md)
+static uint32_t trace_now;
+static uint8_t trace_level(const p25_follow_t *f) { return f->rssi_have ? (uint8_t)-f->rssi_avg : 0; }
+
+static void trace_why(const p25_follow_t *f, uint8_t kind, uint8_t why, uint16_t tg)
+{
+	uint8_t b[3] = { (uint8_t)tg, (uint8_t)(tg >> 8), why };
+	tracelog_put(kind, trace_level(f), b, sizeof b, trace_now);
+}
+
+// A block or a packet as it came: calls every time (Motorola's 2, a patch's, too), one that goes on (Motorola's 3) every 8 s,
+// what says the same all day once
+static void trace_message(const p25_follow_t *f, const p25_rx_unit_t *u, const uint8_t *blk, const uint8_t *data)
+{
+	uint8_t b[TRACE_DATA], op = blk[data ? 7 : 0] & 0x3F, mfid = blk[data ? 2 : 1], kind = data ? TRACE_P25_PACKET : TRACE_P25_BLOCK;
+	uint8_t len = data ? 18 : 12;
+
+	memcpy(b, blk, 10);
+	if (data) {
+		memcpy(&b[10], data, 8);
+	} else {
+		b[0] &= 0x7F;	// (the unit's last block, or not)
+		b[10] = (uint8_t)u->nac;
+		b[11] = (uint8_t)(u->nac >> 8);
+	}
+	if (mfid <= 1 ? op == P25_OP_GRP_V_UPDT || op == P25_OP_GRP_V_UPDT_EXP || op == P25_OP_UU_V_UPDT : mfid == 0x90 && op == 3)
+		tracelog_again(kind, trace_level(f), b, len, trace_now);
+	else if (mfid <= 1 ? op <= P25_OP_UU_V_UPDT : mfid == 0x90 && op == 2)
+		tracelog_put(kind, trace_level(f), b, len, trace_now);
+	else	// (0x30, the slots' clock, is another one every time)
+		tracelog_once(kind, trace_level(f), b, len, op == 0x30 && !data ? 2 : len, trace_now);
+}
+
+// A voice channel's units: a run of the same kind is one entry, written when another comes or the channel is left
+static struct { uint32_t since; uint16_t n, nac; uint8_t duid; } trace_run;
+static void trace_run_end(const p25_follow_t *f)
+{
+	uint8_t b[9] = { (uint8_t)trace_run.nac, (uint8_t)(trace_run.nac >> 8), (uint8_t)trace_run.n, (uint8_t)(trace_run.n >> 8), trace_run.duid };
+	memcpy(&b[5], &trace_run.since, 4);
+	if (trace_run.n)
+		tracelog_put(TRACE_P25_UNITS, trace_level(f), b, sizeof b, trace_now);
+	trace_run.n = 0;
+}
+
+static void trace_voice(const p25_follow_t *f, uint8_t duid, uint16_t nac)
+{
+	if (duid == P25_DUID_LDU2)
+		duid = P25_DUID_LDU1;
+	if (duid != trace_run.duid || nac != trace_run.nac)
+		trace_run_end(f);
+	trace_run.duid = duid;
+	trace_run.nac = nac;
+	if (trace_run.n++ == 0)
+		trace_run.since = trace_now;
+}
+#endif
+
 static void tune(p25_follow_t *f, uint32_t hz, uint8_t what, uint32_t id)
 {
+#if CONFIG_TRACE_LOG
+	uint8_t b[9];
+	trace_run_end(f);
+	memcpy(b, &hz, 4);
+	memcpy(&b[4], &id, 4);
+	b[8] = f->surveying ? TRACE_TUNE_LOOK : what;
+	tracelog_put(TRACE_P25_TUNE, trace_level(f), b, sizeof b, trace_now);
+#endif
 	f->tuning = true;
 	f->acc.heard = false;
 	if (f->hooks->tune)
@@ -130,7 +199,7 @@ static uint16_t cc_count(const p25_follow_t *f)
 	return (uint16_t)(cc_set(f) + f->nlearn);
 }
 
-static uint32_t cc_hz(const p25_follow_t *f, uint16_t i)
+static uint32_t cc_known_hz(const p25_follow_t *f, uint16_t i)
 {
 	if (i < f->cfg->ncc) {
 		const p25_follow_cc_t *c = &f->cfg->cc[i];
@@ -140,6 +209,19 @@ static uint32_t cc_hz(const p25_follow_t *f, uint16_t i)
 	if (i < cc_set(f))
 		return f->cfg->more[i - f->cfg->ncc];
 	return i < cc_count(f) ? chan_hz(f, f->learn[i - cc_set(f)]) : 0;
+}
+
+static bool tunes(const p25_follow_t *f, uint32_t hz)
+{
+	return !f->hooks->tunes || f->hooks->tunes(hz);
+}
+
+// ... that the receiver can tune to, else 0
+static uint32_t cc_hz(const p25_follow_t *f, uint16_t i)
+{
+	uint32_t hz = cc_known_hz(f, i);
+
+	return hz && tunes(f, hz) ? hz : 0;
 }
 
 // The inbound frequency of control channel i: programmed, else its receive frequency plus its identifier's offset (its
@@ -417,6 +499,7 @@ static void patch_set(p25_follow_t *f, uint16_t sg, uint16_t member, uint8_t opt
 
 static void hunt_start(p25_follow_t *f, uint32_t now)
 {
+	memset(f->quiet, 0, sizeof f->quiet);	// (another site's channel numbers are other channels)
 	patch_clear(f);	// sm00Z: patches are the system's
 	f->pend = false;	// scanner fork: priority
 	f->plook = false;
@@ -645,6 +728,8 @@ static bool any_wacn(const p25_follow_cfg_t *c) { return c->wacn == 0 || c->wacn
 static bool any_sysid(const p25_follow_cfg_t *c) { return c->sysid == 0 || c->sysid > 0xFFFu; } // 0 hears any
 
 // ── Following ──
+static uint32_t reply_ms(const p25_follow_t *f);
+
 static bool group_wanted(const p25_follow_t *f, uint16_t tg, uint32_t now)
 {
 	const p25_follow_cfg_t *c = f->cfg;
@@ -671,6 +756,23 @@ static void emerg_note(p25_follow_t *f, uint16_t tg, uint32_t src)
 	f->view.emerg_src = src;
 }
 
+// sm00Z: an emergency announced that the radio doesn't follow
+static void emerg_other(p25_follow_t *f, uint16_t tg, uint32_t src, bool emergency)
+{
+#if CONFIG_ALERTS
+	if (!emergency)
+		return;
+	f->view.other_serial++;
+	f->view.other_tg = tg;
+	f->view.other_src = src;
+#else
+	(void)f;
+	(void)tg;
+	(void)src;
+	(void)emergency;
+#endif
+}
+
 // Scanner fork: a talk group's priority level (0: none)
 // sm00Z: a patch of a Priority 1 talk group is Priority 1
 static uint8_t prio_of(const p25_follow_t *f, uint16_t tg)
@@ -680,8 +782,52 @@ static uint8_t prio_of(const p25_follow_t *f, uint16_t tg)
 	return lv ? lv : patch_of(f, tg) ? P25_FOLLOW_PATCH_P1 : 0;
 }
 
+// The channel and group among those left with nobody talking, not long ago; -1 none
+static int8_t quiet_find(const p25_follow_t *f, uint16_t ch, uint16_t tg, uint32_t now)
+{
+	for (int8_t k = 0; k < 4; k++)
+		if (f->quiet[k].tg == tg && f->quiet[k].ch == ch && !elapsed(now, f->quiet[k].t, P25_FOLLOW_SILENT_MS))
+			return k;
+	return -1;
+}
+
+// empty: no voice was found there. held: the site keeps the channel for nobody. A reply on it may not be announced, so
+// the first looks come quickly; after QUIET_QUICK of them, or after a wait for the reply, one every REJOIN, so the
+// control channel (the other calls) is heard meanwhile
+#define QUIET_HELD	0x80u	// quiet[].n: held, with the looks since in the other bits
+#define QUIET_QUICK	10u
+static void quiet_put(p25_follow_t *f, uint32_t now, bool empty, bool held)
+{
+	int8_t k = quiet_find(f, f->left_ch, f->view.tg, now);
+	uint8_t n = k >= 0 && empty ? f->quiet[k].n & 0x7Fu : 0;
+
+	if (k < 0) {
+		k = 0;
+		for (int8_t j = 1; j < 4; j++)
+			if (!f->quiet[j].tg || (f->quiet[k].tg && now - f->quiet[j].t > now - f->quiet[k].t))
+				k = j;
+	}
+	f->quiet[k].ch = f->left_ch;
+	f->quiet[k].tg = f->view.tg;
+	f->quiet[k].src = f->view.src;
+	f->quiet[k].t = now;
+	f->quiet[k].heard = now;
+	if (empty)	// a look, or a call taken as new whose voice never came: that count starts over
+		n = !f->probe ? 1 : n < 0x7Fu ? (uint8_t)(n + 1) : n;
+	if (held && f->tdu_wait) {	// the wait for the reply stands for the quick looks it took the time of
+		uint32_t past = (now - f->t_left) / (P25_FOLLOW_HANG_MS / QUIET_QUICK);
+
+		n = past < QUIET_QUICK ? (uint8_t)past : QUIET_QUICK;
+	}
+	f->quiet[k].n = held ? (uint8_t)(QUIET_HELD | n) : n;
+}
+
 static void refuse(p25_follow_t *f, uint8_t why, uint16_t tg)
 {
+#if CONFIG_TRACE_LOG
+	if (f->view.refused != why || f->view.refused_tg != tg)	// (its grant is repeated twice a second)
+		trace_why(f, TRACE_P25_REFUSE, why, tg);
+#endif
 	f->view.refused = why;
 	f->view.refused_tg = tg;
 }
@@ -694,13 +840,16 @@ static bool consider(p25_follow_t *f, uint8_t op, bool unit, uint16_t ch, uint16
 	const p25_follow_iden_e *i = &f->iden[ch >> 12];
 	bool update = op != P25_OP_GRP_V_GRANT && op != P25_OP_UU_V_GRANT;
 	uint32_t hz;
+	// sm00Z: only a radio that transmits has calls of its own; to a listener an ID like its own is another radio
+	bool own = (c->flags & P25_FOLLOW_TX) && src && src == c->unit_id;
 
 	if (unit) {
 		if ((c->flags & P25_FOLLOW_NO_UNIT) || !c->unit_id || (dst != c->unit_id && src != c->unit_id))
 			return false;
 	} else if (!group_wanted(f, tg, now)) {
+		emerg_other(f, tg, src, has_svc && (svc & P25_SVC_EMERGENCY));
 		return false;
-	} else if (src && src == c->unit_id) {
+	} else if (own) {
 		// A group call that names us as its talker is not one to listen to: the site repeating the grant of a call
 		// we don't hold (its answer to our request is acc_grant's), or another unit with our identity
 		return false;
@@ -712,14 +861,59 @@ static bool consider(p25_follow_t *f, uint8_t op, bool unit, uint16_t ch, uint16
 	// the radio, back on the control channel late, missed its grant. Such an update gets a short look at the channel
 	// (probe) instead of being skipped: voice there keeps it, nothing brings it back, the next look a little later
 	bool look = false;
+	// sm00Z (RadioFoundry 34c479f2): a channel the site still held after the wait for a reply: no quick looks, one every
+	// REJOIN, so the control channel (the other calls) is heard meanwhile
+	bool slow = f->left_silent && elapsed(now, f->t_hold, reply_ms(f));
 	// sm00Z (RadioFoundry d290b8a5): a channel just found carrying another call than granted: its grants repeated
 	// are not taken again for a moment either
-	if ((update || f->left_enc || f->left_wrong || (src && src == c->unit_id)) && ch == f->left_ch && tg == f->left_tg && !elapsed(now, f->t_left, P25_FOLLOW_REJOIN_MS)) {
+	// (a call held back by the priority window was looked at here before the window)
+	int8_t q = f->prio_go || unit || own || f->left_enc || f->left_wrong ? -1 : quiet_find(f, ch, tg, now);
+	if (q >= 0 && !update && src != f->quiet[q].src)
+		q = -1;		// another radio's: a reply, taken at once
+	if (q >= 0) {
+		// Old announcements go on without a break; after one it is a new call, the same radio's perhaps
+		bool fresh = elapsed(now, f->quiet[q].heard, P25_FOLLOW_STALE_GAP_MS) &&
+			     elapsed(now, f->t_state, P25_FOLLOW_STALE_GAP_MS);	// (t_state: how long this channel is listened to)
+
+		f->quiet[q].heard = now;
+		if (fresh)
+			q = -1;
+	}
+	if (q >= 0) {
+		// A channel left with nobody talking, announced again: a look, sooner at first than after some that found none
+		uint8_t n = f->quiet[q].n;
+		bool quick = n & QUIET_HELD ? (n & 0x7Fu) < QUIET_QUICK : n < 3;
+
+		if (n && !elapsed(now, f->quiet[q].t, quick ? P25_FOLLOW_PROBE_GAP_MS : P25_FOLLOW_REJOIN_MS))
+			return false;
+		if (f->pend && f->pend_tg != tg)
+			return false;
+		// (the first grant after the call may be the next one of the same radio: it gets the full wait for voice)
+		look = update || n;
+	} else if ((update || f->left_enc || f->left_wrong || own) && ch == f->left_ch && tg == f->left_tg &&
+	    !elapsed(now, f->t_left, slow ? P25_FOLLOW_SILENT_MS : P25_FOLLOW_REJOIN_MS)) {
 		if (f->left_enc)
 			f->t_left = now;
-		if (f->left_enc || f->left_wrong || !update || (src && src == c->unit_id) || (f->probed && !elapsed(now, f->t_left, P25_FOLLOW_PROBE_GAP_MS)))
+		if (f->left_enc || f->left_wrong || !update || own ||
+		    ((slow || f->probed) && !elapsed(now, f->t_left, slow ? P25_FOLLOW_REJOIN_MS : P25_FOLLOW_PROBE_GAP_MS)))
 			return false;
+		if (f->pend && f->pend_tg != tg)
+			return false;	// sm00Z: another call is about to be followed: a look would lose it
 		look = true;
+	}
+	// sm00Z: a site puts the updates of a call that ended and a new call's grant in one message, in any order: the look
+	// at the old channel waits until all of it is read, or the new call is lost to it
+	if (look && f->in_unit && !f->old_go && f->view.state == P25_FOLLOW_CONTROL) {
+		if (!f->old_kept) {
+			f->old_kept = true;
+			f->old.op = op;
+			f->old.ch = ch;
+			f->old.tg = tg;
+			f->old.src = src;
+			f->old.has_svc = has_svc;
+			f->old.svc = svc;
+		}
+		return false;
 	}
 	// Scanner fork: priority. On the control channel a group call below the top level is held back a moment for a
 	// better one; the best held is followed when the window ends (p25_follow_tick)
@@ -746,10 +940,11 @@ static bool consider(p25_follow_t *f, uint8_t op, bool unit, uint16_t ch, uint16
 	}
 	if (has_svc && (svc & P25_SVC_PROTECTED) && (c->flags & P25_FOLLOW_SKIP_ENC)) {
 		count(&f->view.enc_skip);
+		emerg_other(f, tg, src, emerg);
 		refuse(f, P25_REFUSE_ENC, tg);
 		f->left_ch = ch;
 		f->left_tg = tg;
-		f->left_wrong = false;
+		f->left_wrong = f->left_silent = false;
 		f->left_enc = true;
 		f->t_left = now;
 		return false;
@@ -759,22 +954,30 @@ static bool consider(p25_follow_t *f, uint8_t op, bool unit, uint16_t ch, uint16
 		refuse(f, P25_REFUSE_NO_IDEN, tg);
 		return false;
 	}
-	if (i->flags & IDEN_TDMA) {
+	if ((i->flags & IDEN_TDMA) && (!c->phase2 || i->slots != 2)) {
 		count(&f->view.tdma);
 		refuse(f, P25_REFUSE_TDMA, tg);
 		return false;
 	}
+	if (!tunes(f, hz)) {	// stay on the control channel: the calls to other groups are heard
+		refuse(f, P25_REFUSE_NO_TUNE, tg);
+		return false;
+	}
+	// A two-slot carrier's channel numbers count its slots: the carrier is the number over the slots (chan_hz), the
+	// slot what is left
+	f->view.slot = (i->flags & IDEN_TDMA) ? (uint8_t)((ch & 0xFFFu) % i->slots) : 0xFF;
 	f->view.state = P25_FOLLOW_VOICE;
 	f->view.voice_hz = hz;
 	f->view.unit_call = unit;
 	f->view.enc = has_svc && (svc & P25_SVC_PROTECTED);
+	f->view.clear = has_svc && !(svc & P25_SVC_PROTECTED);
 	f->view.tg = unit ? 0 : tg;
 	f->view.dst = unit ? dst : 0;
 	f->view.src = src;
 	f->left_ch = ch;
 	f->tdu_wait = false;
 	f->probe = look;
-	f->voice_heard = false;
+	f->voice_heard = f->new_src = false;
 	f->t_call = f->t_good = now;
 	f->pend = false;	// scanner fork: priority
 	f->plook = false;
@@ -798,27 +1001,39 @@ static bool consider(p25_follow_t *f, uint8_t op, bool unit, uint16_t ch, uint16
 }
 
 // Back to the control channel held. why: LEAVE_*; a call that ended on its terminator, or was found encrypted, is
-// not joined again on its updates
-static void leave(p25_follow_t *f, uint8_t why, uint32_t now)
+// not joined again on its updates. held (sm00Z): the site holds the channel, for nobody
+static void leave_as(p25_follow_t *f, uint8_t why, bool held, uint32_t now)
 {
-	bool keep = why != LEAVE_OTHER;
+	bool keep = why != LEAVE_OTHER && why != LEAVE_SILENT;
+
+#if CONFIG_TRACE_LOG
+	trace_why(f, TRACE_P25_LEAVE, why, f->view.tg);
+#endif
+
+	if (!f->view.unit_call && f->view.tg && f->view.slot == 0xFF &&
+	    (why == LEAVE_TERM || why == LEAVE_PROBE || why == LEAVE_SILENT))
+		quiet_put(f, now, why != LEAVE_TERM, held);
 
 	f->pend = false;	// scanner fork: priority
 	f->plook = false;
 	f->view.prio_lv = 0;
 
-	f->tdu_wait = false;
 	f->probe = false;
 	f->probed = why == LEAVE_PROBE;
+	f->left_silent = held || (f->probed && f->left_silent);
 
-	if (!f->view.unit_call && f->cfg->hold_ms && why != LEAVE_ENC && why != LEAVE_WRONG) {
+	// sm00Z (RadioFoundry 34c479f2): the hold counts from the last voice: the wait for a reply was part of it. A look that
+	// heard no voice holds nothing: repeated, it would keep the other groups waiting for good
+	if (!f->view.unit_call && why != LEAVE_ENC && why != LEAVE_WRONG && why != LEAVE_PROBE) {
 		f->hold_tg = f->view.tg;
-		f->t_hold = now;
+		f->t_hold = f->tdu_wait ? f->t_left : held ? f->t_call : now;	// (held without a wait: no voice came at all)
 	}
+	f->tdu_wait = false;
 	f->left_tg = keep ? f->view.tg : 0;
 	f->left_ch = keep ? f->left_ch : 0;
 	f->left_wrong = why == LEAVE_WRONG;
 	f->left_enc = why == LEAVE_ENC;
+	f->view.slot = 0xFF;
 	f->t_left = now;
 	f->view.cc = f->good;
 	f->view.cc_hz = cc_hz(f, f->good);
@@ -833,6 +1048,102 @@ static void leave(p25_follow_t *f, uint8_t why, uint32_t now)
 	tune(f, f->view.cc_hz, P25_FOLLOW_TUNE_CONTROL, 0);
 }
 
+static void leave(p25_follow_t *f, uint8_t why, uint32_t now)
+{
+	leave_as(f, why, false, now);
+}
+
+// ── sm00Z (RadioFoundry 34c479f2): between overs ──
+// sm00Z: the wait for a reply as set (Settings > Listening), instead of P25_FOLLOW_HANG_MS
+static uint32_t reply_ms(const p25_follow_t *f)
+{
+	uint16_t r = f->cfg->reply_ms;
+
+	// (every group followed: only a simple terminator is waited on, and that is not the setting's)
+	if (f->cfg->flags & P25_FOLLOW_ALL_GROUPS)
+		return P25_FOLLOW_HANG_MS;
+	return r == P25_FOLLOW_REPLY_NEVER ? 0 : r ? r : P25_FOLLOW_HANG_MS;
+}
+
+// How long the site's terminators keep the radio on a group's channel after voice. 0: they don't (a unit call, or every
+// group followed without a hold: others may be talking), except a simple one, for P25_FOLLOW_REPLY_HANG_MS (W2WFP)
+static uint32_t hang_ms(const p25_follow_t *f)
+{
+	uint32_t hold = f->cfg->hold_ms;
+
+	if (f->view.unit_call)
+		return 0;
+	return hold > reply_ms(f) || (f->cfg->flags & P25_FOLLOW_ALL_GROUPS) ? hold : reply_ms(f);
+}
+
+// The voice channel followed says nobody talks: an over's end, not the call's. plain: a simple terminator; released: the
+// channel's own word that it is over; own: it names the call granted
+static void over_end(p25_follow_t *f, bool plain, bool released, bool own, uint32_t now)
+{
+	uint32_t hang = hang_ms(f);
+
+	if (f->probe) {
+		leave_as(f, LEAVE_PROBE, !released, now);	// the look found it held for nobody still
+		return;
+	}
+	// sm00Z (XE1POC 0e9d40d, a28024e): a reused voice channel can still carry the previous call's terminator when we first
+	// tune to it: before any voice only one naming the call granted counts. A site can send them ahead of the call's
+	// first voice too: as long as they come, that voice has the hang time to begin
+	if (!f->voice_heard && !f->tdu_wait && !own) {
+		// (the first voice waited for, not a reply: whatever the wait for one is, and on every kind of channel)
+		if (!f->view.unit_call && !elapsed(now, f->t_call, P25_FOLLOW_HANG_MS))
+			f->t_good = now;
+		return;
+	}
+	bool never = !hang && !reply_ms(f);
+	if (released || f->view.unit_call || (!hang && !plain) || never) {
+		// (without a wait the site still holds the channel: one look at it now and then for a late reply)
+		leave_as(f, LEAVE_TERM, never && !released && !f->view.unit_call, now);
+		return;
+	}
+	if (!f->tdu_wait) {
+		f->tdu_wait = true;
+		f->t_left = now;	// (not left yet: the wait's start)
+		f->new_src = true;	// who answers is another talker
+		f->view.clear = false;
+	}
+	f->tdu_plain = plain;
+	f->t_good = f->t_call = now;	// (the longest call counts from the reply)
+}
+
+// The wait for a reply, every tick: over when the site stops holding the channel, or holds it for nobody too long
+static void wait_tick(p25_follow_t *f, uint32_t now)
+{
+	uint32_t most = hang_ms(f), quiet = reply_ms(f);
+
+	if (quiet > P25_FOLLOW_REPLY_HANG_MS)
+		quiet = P25_FOLLOW_REPLY_HANG_MS;
+	if (f->tdu_plain && most < quiet)
+		most = quiet;
+	bool gone = elapsed(now, f->t_good, P25_FOLLOW_HANG_LOST_MS);
+	if (elapsed(now, f->t_left, most) || !(listed(f, f->view.tg) || patch_of(f, f->view.tg)) ||
+	    (gone && (!f->tdu_plain || elapsed(now, f->t_left, quiet))))
+		leave_as(f, LEAVE_TERM, !gone, now);
+}
+
+// Whether it is time to look back at the control channel for a call of a higher level
+static bool plook_due(const p25_follow_t *f, uint32_t now)
+{
+	const p25_follow_cfg_t *c = f->cfg;
+	uint32_t ms = c->prio_check_ms ? c->prio_check_ms : P25_FOLLOW_PRIO_CHECK_MS;
+
+	if (!c->nprio || f->view.unit_call || f->cur_lv >= c->prio_max || c->prio_check_ms == P25_FOLLOW_PRIO_NEVER ||
+	    f->good >= cc_count(f))
+		return false;
+	// Between overs nothing is lost by a look but the first moment of a reply: sooner, so a higher call waits no longer
+	// than it would without the wait. Not once the site is silent, nor with every group followed: those waits end first
+	if (f->tdu_wait) {
+		if (!hang_ms(f) || !elapsed(now, f->t_left, P25_FOLLOW_PRIO_REPLY_MS) || elapsed(now, f->t_good, P25_FOLLOW_HANG_LOST_MS))
+			return false;
+		ms = P25_FOLLOW_PRIO_REPLY_MS;
+	}
+	return elapsed(now, f->t_plook, ms) && cc_hz(f, f->good);
+}
 
 // ── The transmit side: registration, affiliation, voice requests (docs/spec/p25-trunking.md 5) ──
 static bool tx_on(const p25_follow_t *f)
@@ -1410,7 +1721,7 @@ void p25_follow_begin(p25_follow_t *f, const p25_follow_cfg_t *cfg, const p25_fo
 	f->again = f->ret = P25_FOLLOW_CC_NONE;	// sm00Z
 	f->view.wacn = UINT32_MAX;
 	f->view.sysid = UINT16_MAX;
-	f->view.rfss = f->view.site = 0xFF;
+	f->view.rfss = f->view.site = f->view.slot = 0xFF;
 	for (uint8_t n = 0; cfg->iden && n < P25_FOLLOW_IDENS; n++) {
 		const p25_follow_iden_t *p = &cfg->iden[n];
 		p25_follow_iden_e *i = &f->iden[n];
@@ -1516,12 +1827,11 @@ static void plook_block(p25_follow_t *f, const uint8_t blk[P25_TSBK_BYTES], uint
 
 // sm00Z (XE1POC a28024e): a TDULC whose link control is the granted group call's: its group and its talker. A tail
 // left by the previous call on the channel has another talker (a plain TDU carries no link control: it can't tell)
-static bool term_names_grant(const p25_follow_t *f, const p25_rx_unit_t *u)
+static bool term_names_grant(const p25_follow_t *f, const uint8_t raw[P25_LC_BYTES])
 {
-	uint8_t raw[P25_LC_BYTES];
 	p25_lc_t lc;
 
-	if (f->view.unit_call || !f->view.src || p25_tdulc_get(u->air, raw) < 0 || !p25_lc_parse(raw, &lc))
+	if (f->view.unit_call || !f->view.src || !p25_lc_parse(raw, &lc))
 		return false;
 	return lc.lcf == P25_LCF_GROUP && lc.tgid == f->view.tg && lc.src == f->view.src;
 }
@@ -1532,14 +1842,23 @@ void p25_follow_unit(p25_follow_t *f, const p25_rx_unit_t *u, uint32_t now)
 
 	if (f->tuning || f->view.state == P25_FOLLOW_OFF || f->surveying)	// scanner fork: a survey only measures
 		return;
+#if CONFIG_TRACE_LOG
+	trace_now = now;
+	if (f->view.state == P25_FOLLOW_VOICE && !f->plook)
+		trace_voice(f, u->duid, u->nac);
+#endif
 	if (f->plook) {
 		// Scanner fork: priority: on the control channel for a look: its grants only
 		if (u->duid == P25_DUID_TSDU) {
 			view_begin(f);
 			uint8_t n = u->nsyms <= p25_blocks_syms(1) ? 1 : u->nsyms <= p25_blocks_syms(2) ? 2 : 3;
 			for (uint8_t k = 0; k < n && f->plook && !f->tuning; k++)
-				if (p25_block_get(u->air, k, blk) >= 0)
+				if (p25_block_get(u->air, k, blk) >= 0) {
+#if CONFIG_TRACE_LOG
+					trace_message(f, u, blk, NULL);
+#endif
 					plook_block(f, blk, now);
+				}
 			view_end(f);
 		}
 		return;
@@ -1554,13 +1873,24 @@ void p25_follow_unit(p25_follow_t *f, const p25_rx_unit_t *u, uint32_t now)
 		if (nss)
 			f->acc.busy = p25_status_get(u->air, (uint16_t)(nss - 1)) == P25_SS_BUSY;
 
+		f->in_unit = true;
+		f->old_kept = false;
 		for (uint8_t k = 0; k < n && !f->tuning; k++) {
 			if (p25_block_get(u->air, k, blk) < 0) {
 				f->view.crc_fail++;
 				continue;
 			}
 			f->view.blocks++;
+#if CONFIG_TRACE_LOG
+			trace_message(f, u, blk, NULL);
+#endif
 			on_block(f, blk, u->nac, now);
+		}
+		f->in_unit = false;
+		if (f->old_kept && !f->tuning && f->view.state == P25_FOLLOW_CONTROL) {
+			f->old_go = true;
+			consider(f, f->old.op, false, f->old.ch, f->old.tg, 0, f->old.src, f->old.has_svc, f->old.svc, now);
+			f->old_go = false;
 		}
 		break;
 	}
@@ -1578,12 +1908,28 @@ void p25_follow_unit(p25_follow_t *f, const p25_rx_unit_t *u, uint32_t now)
 			// are read as their one-block forms. One data block, its packet CRC checked
 			uint8_t d[P25_TSBK_BYTES];
 			p25_tsbk_t m;
+#if CONFIG_TRACE_LOG
+			if (h.blocks == 1 && u->nsyms >= p25_blocks_syms(2) && p25_block_raw(u->air, 1, d) >= 0 && p25_packet_crc_ok(d, 8))
+				trace_message(f, u, blk, d);
+#endif
 			if (h.format == P25_PDU_FMT_AMBTC && h.mfid == 0 && h.blocks == 1 &&
 			    (h.opcode == P25_OP_NET_STS_BCST || h.opcode == P25_OP_RFSS_STS_BCST ||
 			     h.opcode == P25_OP_ADJ_STS_BCST) && u->nsyms >= p25_blocks_syms(2)) {
 				if (p25_block_raw(u->air, 1, d) >= 0 && p25_packet_crc_ok(d, 8) && p25_mbt_status(&h, blk, d, &m)) {
 					f->view.blocks++;
 					on_msg(f, &m, true, u->nac, now);
+				} else {
+					f->view.crc_fail++;
+				}
+			} else if (h.format == P25_PDU_FMT_AMBTC && h.mfid == 0 && h.opcode == P25_OP_GRP_V_GRANT && h.blocks == 1 &&
+				   u->nsyms >= p25_blocks_syms(2)) {
+				// sm00Z: a group's grant with both channels, as its one-block form. Its data block starts with two reserved
+				// octets, unlike the supergroup's below: the channel (T) is at 2, the channel (R) at 4, the group at 6
+				if (p25_block_raw(u->air, 1, d) >= 0 && p25_packet_crc_ok(d, 8)) {
+					uint8_t g[P25_TSBK_BYTES] = { P25_TSBK_LB | P25_OP_GRP_V_GRANT, 0, blk[8], d[2], d[3], d[6],
+								      d[7], blk[3], blk[4], blk[5] };
+					f->view.blocks++;
+					on_block(f, g, u->nac, now);
 				} else {
 					f->view.crc_fail++;
 				}
@@ -1618,31 +1964,30 @@ void p25_follow_unit(p25_follow_t *f, const p25_rx_unit_t *u, uint32_t now)
 		}
 		break;
 	case P25_DUID_TDU:
+	case P25_DUID_TDULC: {
 		// W2WFP (w2wfp.md 27): a talker let go. A site that keeps the channel for the group (message trunking, hang
 		// time) answers the reply there, its grant only updated on the control channel, which the rejoin rule above
-		// skips: stay for the reply until the site releases the channel (TDULC) or nothing comes
-		if (f->view.state == P25_FOLLOW_VOICE && f->view.req != P25_REQ_TALK && !f->view.unit_call) {
-			if (!f->tdu_wait) {
-				f->tdu_wait = true;
-				f->t_left = now;	// (not left yet: the wait's start)
-			}
-			break;
-		}
-		/* fall through */
-	case P25_DUID_TDULC:
+		// skips: stay for the reply until the site releases the channel or nothing comes (over_end, wait_tick)
 		// (on our own voice channel the caller ends it: p25_follow_talk_end)
-		// sm00Z (XE1POC 0e9d40d, a28024e): a reused voice channel can still carry the previous call's terminator
-		// when we first tune to it: before any voice, only a TDULC naming the call granted (its group and its
-		// talker) ends it; else voice or the no-voice time does. A look (probe) is of the call just left: its
-		// terminator ends the look as before
-		if (f->view.state == P25_FOLLOW_VOICE && f->view.req != P25_REQ_TALK &&
-		    (f->voice_heard || f->probe || (u->duid == P25_DUID_TDULC && term_names_grant(f, u))))
-			leave(f, f->probe ? LEAVE_PROBE : LEAVE_TERM, now);
+		bool lc = u->duid == P25_DUID_TDULC && f->view.state == P25_FOLLOW_VOICE && p25_tdulc_get(u->air, blk) >= 0;
+
+		if (f->view.state == P25_FOLLOW_VOICE && f->view.req != P25_REQ_TALK)
+			over_end(f, u->duid == P25_DUID_TDU, lc && blk[0] == P25_LCF_RELEASE, lc && term_names_grant(f, blk), now);
 		break;
+	}
 	default:
 		break;
 	}
 	view_end(f);
+}
+
+// The call names its talker: the grant's stands, but the reply on a channel kept is another one's
+static void talker(p25_follow_t *f, uint32_t src)
+{
+	if (src && (!f->view.src || (f->new_src && !f->tdu_wait))) {
+		f->view.src = src;
+		f->new_src = false;
+	}
 }
 
 void p25_follow_call(p25_follow_t *f, const p25_call_t *c, uint32_t now)
@@ -1672,8 +2017,8 @@ void p25_follow_call(p25_follow_t *f, const p25_call_t *c, uint32_t now)
 			refuse(f, P25_REFUSE_ENC, f->view.tg);
 			leave(f, LEAVE_ENC, now);
 		}
-	} else if (c->have_lc && !f->view.src) {
-		f->view.src = c->lc.src;
+	} else if (c->have_lc) {
+		talker(f, c->lc.src);
 	}
 	view_end(f);
 }
@@ -1786,8 +2131,55 @@ void p25_follow_rssi(p25_follow_t *f, int16_t dbm, uint32_t now)
 	view_end(f);
 }
 
+#if CONFIG_P25_PHASE2
+void p25_follow_slot(p25_follow_t *f, uint8_t ev, uint32_t src, uint32_t now)
+{
+	if (f->tuning || f->view.state != P25_FOLLOW_VOICE || f->view.slot == 0xFF)
+		return;
+#if CONFIG_TRACE_LOG
+	trace_now = now;
+	trace_voice(f, TRACE_P25_SLOT | ev, 0);
+#endif
+	view_begin(f);
+	switch (ev) {
+	case P25_FOLLOW_SLOT_VOICE:
+		f->t_good = now;
+		f->tdu_wait = f->probe = false;
+		f->voice_heard = true;
+		talker(f, src);
+		break;
+	case P25_FOLLOW_SLOT_END:
+	case P25_FOLLOW_SLOT_FREE:
+		over_end(f, false, ev == P25_FOLLOW_SLOT_FREE, false, now);
+		break;
+	case P25_FOLLOW_SLOT_ENC:
+		f->view.enc = true;
+		if (f->cfg->flags & P25_FOLLOW_SKIP_ENC) {
+			count(&f->view.enc_skip);
+			refuse(f, P25_REFUSE_ENC, f->view.tg);
+			leave(f, LEAVE_ENC, now);
+		}
+		break;
+	default:
+		break;
+	}
+	view_end(f);
+}
+#endif
+
 void p25_follow_tick(p25_follow_t *f, uint32_t now)
 {
+#if CONFIG_TRACE_LOG
+	static uint32_t minute;
+	trace_now = now;
+	if (elapsed(now, minute, 60000)) {
+		uint8_t b[8];
+		minute = now;
+		memcpy(b, &f->view.blocks, 4);
+		memcpy(&b[4], &f->view.crc_fail, 4);
+		tracelog_put(TRACE_P25_COUNT, trace_level(f), b, sizeof b, now);
+	}
+#endif
 	const p25_follow_cfg_t *c = f->cfg;
 
 	if (f->tuning || f->view.state == P25_FOLLOW_OFF)
@@ -1844,13 +2236,10 @@ void p25_follow_tick(p25_follow_t *f, uint32_t now)
 				leave(f, LEAVE_OTHER, now);
 			}
 		} else if (f->probe) {
-			// W2WFP (w2wfp.md 29): the look found no voice: the update was the call that ended
-			if (elapsed(now, f->t_call, P25_FOLLOW_PROBE_MS))
+			// W2WFP (w2wfp.md 29): the look found no voice: the update was the call that ended. (sm00Z: a two-slot
+			// channel takes longer to read)
+			if (elapsed(now, f->t_call, f->view.slot == 0xFF ? P25_FOLLOW_PROBE_MS : P25_FOLLOW_PROBE_SLOT_MS))
 				leave(f, LEAVE_PROBE, now);
-		} else if (f->tdu_wait) {
-			// W2WFP (w2wfp.md 27): no reply and no release: the call is over
-			if (elapsed(now, f->t_left, P25_FOLLOW_REPLY_HANG_MS))
-				leave(f, LEAVE_TERM, now);
 		} else if (f->plook) {
 			// Scanner fork: priority: nothing better on the control channel: back to the call
 			uint16_t look = c->prio_look_ms ? (c->prio_look_ms < P25_FOLLOW_PRIO_LOOK_MIN ? P25_FOLLOW_PRIO_LOOK_MIN :
@@ -1861,17 +2250,19 @@ void p25_follow_tick(p25_follow_t *f, uint32_t now)
 				f->t_good = now;
 				tune(f, f->view.voice_hz, P25_FOLLOW_TUNE_GROUP, f->view.tg);
 			}
-		} else if (c->nprio && !f->view.unit_call && f->cur_lv < c->prio_max && f->good < cc_count(f) &&
-			   c->prio_check_ms != P25_FOLLOW_PRIO_NEVER &&
-			   elapsed(now, f->t_plook, c->prio_check_ms ? c->prio_check_ms : P25_FOLLOW_PRIO_CHECK_MS) && cc_hz(f, f->good)) {
+		} else if (plook_due(f, now)) {
 			// Scanner fork: priority: a look back at the control channel for a call of a higher level
 			f->plook = true;
 			f->t_state = now;
 			count(&f->view.prio_looks);
 			tune(f, cc_hz(f, f->good), P25_FOLLOW_TUNE_CONTROL, 0);
+		} else if (f->tdu_wait) {
+			wait_tick(f, now);
 		} else if (elapsed(now, f->t_good, c->voice_lost_ms ? c->voice_lost_ms : P25_FOLLOW_VOICE_LOST_MS)) {
 			count(&f->view.voice_lost);
-			leave(f, LEAVE_OTHER, now);
+			// (terminators and no voice to the end: held for nobody, looked at again later)
+			bool held = !f->voice_heard && elapsed(f->t_good, f->t_call, P25_FOLLOW_HANG_MS - P25_FOLLOW_HANG_LOST_MS);
+			leave_as(f, held ? LEAVE_TERM : f->voice_heard ? LEAVE_OTHER : LEAVE_SILENT, held, now);
 		} else if (elapsed(now, f->t_call, c->call_max_ms ? c->call_max_ms : P25_FOLLOW_CALL_MAX_MS)) {
 			leave(f, LEAVE_OTHER, now);
 		}

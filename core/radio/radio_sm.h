@@ -43,6 +43,9 @@
 #define RADIO_MDC_RX		(CONFIG_MDC1200 && CONFIG_APRS_RX)
 // Morse sent as beeps is read from the same receive audio, with the same borrowed memory
 #define RADIO_CW_TONES		(CONFIG_CW && RADIO_MDC_RX)
+// sm00Z: fire tones on P25 too, from the decoded voice (docs/spec/paging.md)
+#define RADIO_FIRE_VOICE	(CONFIG_FIRE_VOICE && RADIO_MDC_RX)
+#define RADIO_FIRE_DIGITAL	(RADIO_FIRE_VOICE || CONFIG_DTMF_VOICE)	// pages in digital voice, one kind or both
 #define RADIO_MDC_RX_LEAD_MS	1000u	// an ID heard this long before the squelch opened belongs to that reception
 #define RADIO_POLL_MS		25	// status poll and squelch period
 #define RADIO_RETUNE_SETTLE_MS	400	// RREQ_RETUNE: tune once the reference trim has held this long
@@ -80,6 +83,17 @@
 // far above the close line (open threshold + RADIO_SQL_HYST_DB) closes after one poll, which halves the squelch tail
 // (radio-features.md 3.5)
 #define RADIO_SQL_FAST_CLOSE_DB	12
+// A voice peak: on a 12.5 kHz channel, speech above about 2 kHz (fricatives) raises the noise reading over the close
+// line for 100-300 ms, past the fast close line when the sender deviates wide, while the carrier stays as strong as it
+// was. Noise over the line with the signal strength within RADIO_SQL_PEAK_RSSI_DB of the last poll the squelch held
+// closes only after RADIO_SQL_PEAK_POLLS polls (400 ms: the longest sibilant plus 100 ms; radio-features.md 3.5).
+// Only for a carrier RADIO_SQL_PEAK_FLOOR_DB or more over the receiver's floor (sql_floor, learned on idle polls,
+// rising RADIO_SQL_FLOOR_RISE_POLLS polls a dB): when that carrier goes or fades, its strength falls by more than
+// RADIO_SQL_PEAK_RSSI_DB in the same poll or the next, and the squelch closes as before
+#define RADIO_SQL_PEAK_RSSI_DB	3
+#define RADIO_SQL_PEAK_POLLS	16
+#define RADIO_SQL_PEAK_FLOOR_DB	10
+#define RADIO_SQL_FLOOR_RISE_POLLS	4
 // DMR scan: a stop also hears a carrier by its signal strength, as the squelch levels do on noise: level 1 above
 // RADIO_DMR_SQL_L1_DBM, RADIO_SQL_DB_PER_STEP more a level (5, the default, above -100 dBm). Some receivers' noise
 // reading doesn't follow a DMR signal (gotchas 17.3)
@@ -96,7 +110,7 @@
 // counts as heard after RADIO_TONE_ON_POLLS matching polls in a row and as gone after RADIO_TONE_OFF_POLLS missing
 // polls in a row (the chip's own detector already takes some 100-250 ms to report a match)
 #define RADIO_TONE_ON_POLLS	2
-#define RADIO_TONE_OFF_POLLS	8
+#define RADIO_TONE_OFF_POLLS	8	// a confirmed DCS turn-off counts half of them, so two such polls close
 
 // RSSI moves smaller than this don't bump the view serial (the snapshot still carries the latest value)
 #define RADIO_RSSI_DEADBAND_DB	2
@@ -110,6 +124,8 @@
 
 // Scan defaults and per-stop timing (docs/spec/radio-features.md 2)
 #define RADIO_SCAN_DWELL_MS	25	// VFO: empty-channel dwell after the receiver settle
+#define RADIO_SCAN_THOROUGH_SETTLE_MS 45	// VFO, CONFIG_SCAN_THOROUGH's setting on: about 8 steps a second for 13, and a
+#define RADIO_SCAN_THOROUGH_DWELL_MS 75	// weak or slow-opening signal has three readings instead of one
 #define RADIO_SCAN_ZONE_SETTLE_MS 25	// zone scan: one poll to discard the last stop's readings
 #define RADIO_SCAN_DMR_DWELL_MS (2 * RADIO_POLL_MS)	// an empty DMR stop with three well-spaced RF samples
 #define RADIO_SCAN_DMR_FALLBACK_MS (3 * RADIO_POLL_MS)	// use the third regular poll if sampling was inconclusive
@@ -128,6 +144,12 @@
 					// starts at the retune; a P25 voice frame and its NID come every 180 ms)
 #define RADIO_SCAN_AIR_SYNC_MS	1500	// P25, NXDN: such a call heard, waiting for the field its squelch needs (a P25
 					// late entry's link control comes every 360 ms, an NXDN VCALL in each SACCH superframe)
+// A P25 trunked channel in a zone scan (docs/spec/radio-features.md 2): the follower looks for the site's control channel
+// (view.p25.trunk HUNT) for at most RADIO_SCAN_P25T_ACQ_MS, then stays on it RADIO_SCAN_P25T_DWELL_MS for a grant the
+// channel follows (a call followed holds the scan). A stop that gets no control channel goes on after the first, one that
+// does after the second, so a stop lasts at most the sum
+#define RADIO_SCAN_P25T_ACQ_MS	1500
+#define RADIO_SCAN_P25T_DWELL_MS 1500
 // Dual watch with a second receiver (board.rx2): how often its settings go again (the link drops repeats), how long
 // it may take to say it is on them, and how long after a failure to try it again (meanwhile the main receiver alternates)
 #define RADIO_RX2_REFRESH_MS	2000
@@ -169,8 +191,10 @@ typedef enum {
 	RREQ_VFO,		// arg: 1 on, 0 off
 	RREQ_VFO_STEP,		// arg: direction
 	RREQ_VFO_SET,		// arg: Hz
+	RREQ_FIRE_RESET,	// shut the speaker a page opened
+	RREQ_FMR,		// W2WFP FM radio: arg = the station's Hz, 0 = end it (airband-and-broadcast.md 4.6)
 	RREQ_PTT,		// arg: 1 down, 2 down with a host audio session's audio (radio_req_ptt_host), 0 up
-	RREQ_MONITOR,		// arg: 1 down, 0 up
+	RREQ_MONITOR,		// arg: 1 down, 0 up, 2 up after the key's hold function, 3 FM latch on
 	RREQ_POWER,		// arg: direction
 	RREQ_SQUELCH,		// arg: direction
 	RREQ_CLEAR_TEMP,
@@ -222,6 +246,8 @@ typedef enum {
 	RREQ_AIR_TX,		// ... arg 1 key (arg2: the longest time in ms), 0 unkey
 	RREQ_NXDN_SET,		// radio_task.c: the pending NXDN settings were copied (radio_nxdn_set_settings); applied here
 	RREQ_TONE_SCAN,		// arg: radio_tscan_cmd_t
+	RREQ_PAGERS,		// sm00Z: listen to pagers (arg RADIO_PAGERS_*) or stop
+	RREQ_HEARD,		// sm00Z: listen to boats or aircraft (arg HEARD_* << 8 | RADIO_HEARD_*) or stop
 #if CONFIG_CW
 	RREQ_CW_TOOL,		// action, WPM and pitch packed in arg
 #endif
@@ -316,7 +342,9 @@ typedef struct {
 	uint16_t monitor_saved_number;
 	uint8_t monitor_probe, monitor_fm_polls;
 	bool monitor_saved_vfo, monitor_saved_open;
+	uint8_t monitor_saved_base_mode;
 #if CONFIG_DMR
+	uint32_t monitor_slc_count;	// valid CACH short LCs seen before this DMR probe
 	bool monitor_saved_hear_all, monitor_saved_manual, monitor_saved_one_shot;
 #endif
 #if CONFIG_CW
@@ -337,6 +365,16 @@ typedef struct {
 	bool vfo_seeded;		// vfo_ch holds a frequency
 #if CONFIG_AM_RX
 	uint8_t vfo_am_mask;		// manual AM selection, one bit per VFO, for this power-on session
+#endif
+#if CONFIG_BCAST_FM || CONFIG_HEARD_LISTS
+	// W2WFP FM radio (airband-and-broadcast.md 4.6): what view.ch was before the station, put back when it ends.
+	// sm00Z: the boats' and aircraft's channels the same way
+	channel_t away_ch;
+	bool away_vfo;
+	uint8_t away_base_mode;
+#endif
+#if CONFIG_HEARD_LISTS
+	uint32_t heard_ms;		// when they were asked for
 #endif
 	uint32_t vfo_step_set;		// the VFO's step as set, 0 = auto: from the width (view.vfo_step_hz has the one in use)
 	uint32_t vfo_talk_id;		// the DMR VFO's talk target (CONFIG_VFO_DMR), 0 = none chosen: talkgroup 9
@@ -394,9 +432,14 @@ typedef struct {
 	bool retune_due;		// the reference trim changed: tune at retune_due_ms (RREQ_RETUNE)
 	uint32_t retune_due_ms;
 	uint32_t tx_start_ms;
+	// view.monitor is the FM latch (RREQ_MONITOR 3), not a held key: it lasts as long as its channel
+	bool monitor_latch, monitor_vfo;
+	uint16_t monitor_ch;
 	uint8_t close_count;		// polls in a row above the close threshold
 	uint8_t tone_count;		// polls in a row disagreeing with view.tone_ok (debounce)
 	int16_t rssi_published;
+	int16_t sql_rssi;		// the signal strength on the last poll the squelch held (close_need)
+	int16_t sql_floor;		// the receiver's floor, from idle polls (track_floor); INT16_MAX not known
 #if CONFIG_DMR
 	int16_t rssi_ring[RADIO_RSSI_HOLD_POLLS];	// the last polls' readings while the DMR path runs (peak hold)
 	uint8_t rssi_ring_n;		// readings in the ring (0 outside DMR)
@@ -453,6 +496,10 @@ typedef struct {
 	// w2_resume_ms (1: PTT held, 2: waiting since w2_resume_at); the user scanning the zone alone (no list)
 	uint32_t w2_resume_at;
 	uint16_t w2_resume_ms;
+#if CONFIG_SCAN_P25T
+	uint32_t trunk_scan_step;	// scan.steps when trunk_ctl_ms was taken: a new stop starts it again
+	uint32_t trunk_ctl_ms;		// when the follower first showed the control channel on this stop, 0 not yet
+#endif
 	uint8_t w2_resume;
 	bool w2_zone_only;
 	// W2WFP (w2wfp.md 24): after our NXDN call, waiting until w2_conf_until for the repeater's release with our unit
@@ -485,6 +532,15 @@ typedef struct {
 	// W2WFP (docs/spec/w2wfp.md 18): the stop the receiver is on, a zone position or a scan list entry (scan.list), and
 	// the scan list's entries read from the codeplug a chunk at a time (scan_list_entry): the list is never held whole
 	uint16_t scan_pos;
+#if CONFIG_SCAN_ZONES
+	struct {	// a scan of several zones (docs/spec/scan-sets.md)
+		uint8_t sys[8], nsys;	// the P25 trunked systems its channels are of
+		uint8_t seen;		// a bit each: its stop was made this round
+		uint8_t ungot;		// zones whose talk groups aren't in the scan yet
+		bool fed;		// the follower has this system's
+		bool retune;		// the stop the receiver is on has to be tuned again (a talk group skipped)
+	} many;
+#endif
 	struct {
 		uint8_t list;	// the list the entries are from (0: nothing read)
 		uint8_t chunk;	// the first entry in buf
@@ -537,6 +593,9 @@ typedef struct {
 #endif
 #if CONFIG_FIRE_TONES
 	firetone_t fire;		// fire tones (N2UGS): this channel's departments and the decoder
+	bool fire_open;			// a page opened the speaker (a department of a channel that waits for one)
+	bool fire_key;			// ... the Monitor key did, on a digital channel: until pressed again
+	uint32_t fire_open_ms;
 	uint16_t fire_ch;		// the channel fire was loaded for, 0xFFFF: not loaded
 	bool fire_on;			// the channel watches departments
 #endif
@@ -684,6 +743,9 @@ typedef struct {
 	uint8_t t3_send_burst[1 + T3_UDT_BLOCKS_MAX][T3_CSBK_BYTES];
 	uint32_t t3_now;		// the clock at the last t3_tick (for the data service's start, which has none)
 #endif
+#if CONFIG_PAGERS
+	uint32_t pagers_hz;		// the channel the pagers page listens to
+#endif
 #if CONFIG_CW
 	struct cw_rx cw_envelope;
 #if RADIO_CW_TONES
@@ -738,6 +800,15 @@ typedef struct {
 extern radio_t3_view_t radio_t3v;
 void radio_sm_t3_brief(radio_sm_t *sm);
 #endif
+#if CONFIG_DMR_ROAMING
+extern radio_roam_detail_t radio_roamd;	// roaming's detail; view.roam is its brief
+#endif
+#define RADIO_SAFE_AFTER_CRASHES	2u	// crashes in a row of this build (no clean run between) before a safe start
+// Whether this start is a safe one, set before radio_sm_init (docs/spec/crash-log.md 3.1): it starts on the build's own
+// VFO and saves that at once, so a channel or frequency that crashes the radio can't do it at every start
+void radio_sm_boot_safe(bool safe);
+// The safe start key: the board's last side key held at power-on without PTT. keys: board.input->scan()
+bool radio_boot_key_safe(uint32_t keys);
 void radio_sm_init(radio_sm_t *sm, uint32_t now_ms);
 uint8_t radio_sm_scan_list_of(uint16_t ch);	// N2UGS: the first scan list naming ch (1-based), 0 none
 void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms);

@@ -604,7 +604,7 @@ static void soft_modem(void)
 			rx.e.hooks = hooks;
 			rx.e.ctx = &rx;
 			air_framer_init(&fr, &m17_air_mode, &rx.e, rx.e.frame, rx.e.soft, M17_FRAME_SYMS);
-			CHECK(air_softmodem_rx_open(&m, &m17_air_mode.profile, 8000, 2000, out_chunk, &fr));
+			CHECK(air_softmodem_rx_open(&m, &m17_air_mode.profile, 8000, 2000, 0, out_chunk, &fr));
 			for (uint32_t from = 0; from < tap_n; from += 256)
 				air_softmodem_rx(&m, tap + from, (uint16_t)(tap_n - from < 256 ? tap_n - from : 256),
 						 0x10000000u + from * 125u);
@@ -620,9 +620,30 @@ static void soft_modem(void)
 	}
 }
 
+// N2UGS: version 3 TYPE values read as the older layout (spec 3.0: payload 15-12, encryption 11-9, signed 8, META 7-4,
+// CAN 3-0); an older TYPE is unchanged
+static void type_v3(void)
+{
+	CHECK(m17_type_from_v3(0x0005) == 0x0005);			// older voice, CAN 0
+	CHECK(m17_type_from_v3(0x0002) == M17_TYPE_PACKET(0));		// older packet
+	CHECK(m17_type_from_v3(0xF000) == M17_TYPE_PACKET(0));		// packet, CAN 0
+	CHECK(m17_type_from_v3(0xF005) == M17_TYPE_PACKET(5));		// packet, CAN 5
+	CHECK(m17_type_from_v3(0x2000) == M17_TYPE_VOICE(0));		// 3200 voice
+	CHECK(m17_type_from_v3(0x2030) == M17_TYPE_VOICE(0));		// voice + META text: subtype 0
+	CHECK(m17_type_from_v3(0x2007) == M17_TYPE_VOICE(7));
+	uint16_t g = m17_type_from_v3(0x2010);				// META GNSS: subtype 1, not text
+	CHECK((g & M17_TYPE_STREAM) && M17_TYPE_DT(g) == M17_DT_VOICE && M17_TYPE_ENC(g) == 0 && ((g >> 5) & 3u) == 1);
+	uint16_t e = m17_type_from_v3(0x2800);				// AES-256: encrypted, never played
+	CHECK(M17_TYPE_ENC(e) != 0);
+	uint16_t f = m17_type_from_v3(0xF800);				// encrypted packet: not clear data
+	CHECK(!(f & M17_TYPE_STREAM) && M17_TYPE_ENC(f) != 0);
+	CHECK(M17_TYPE_DT(m17_type_from_v3(0x3000)) == M17_DT_VOICE_DATA);
+}
+
 int main(void)
 {
 	crc_vectors();
+	type_v3();
 	addresses();
 	lsf_frames();
 	stream_frames();

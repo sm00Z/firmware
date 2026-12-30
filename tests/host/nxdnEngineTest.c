@@ -766,7 +766,7 @@ static void testSoftModem(void)
 			memset(&sm, 0, sizeof sm);
 			nxdn_call_rx_init(&c, 5, &sm_sink, NULL);
 			air_framer_init(&fr, &nxdn_air_mode, &c.rx, fbuf, fsoft, NXDN_FRAME_SYMS);
-			CHECK(air_softmodem_rx_open(&m, p, 8000, 2000, out_chunk, &fr), "open");
+			CHECK(air_softmodem_rx_open(&m, p, 8000, 2000, 0, out_chunk, &fr), "open");
 			for (uint32_t from = 0; from < n; from += 256)
 				air_softmodem_rx(&m, all + from, (uint16_t)(n - from < 256 ? n - from : 256), 0x10000000u + from * 125u);
 			whole += sm.starts == 1 && !sm.late && sm.voice >= 48 && sm.ends == 1;
@@ -936,6 +936,43 @@ static void testScramble(bool rate9600)
 }
 #endif
 
+// A 9600 half-rate call whose frame without voice has its LICH damaged: what is in that frame's voice halves isn't played,
+// with the SACCH read (part 1) or not (part 3); the frames with voice are heard whole
+static void testIdleFrameLost(void)
+{
+	nxdn_engine_cfg_t rx = base_cfg(true);
+	nxdn_vcall_t v = { .msg = NXDN_MSG_VCALL, .call_type = NXDN_CALL_GROUP, .voice_opt = NXDN_VOICE_9600_EHR, .src = 1001, .dst = rx.tx_dst };
+	nxdn_call_tx_t tx;
+
+	begin(1, &rx, &hooks);
+	nxdn_call_tx_begin(&tx, &v, rx.tx_ran, NXDN_DIR_INBOUND, true);
+	for (int k = -2; k < 8; k++) {	// the preamble and the header, then two superframes
+		uint8_t frame[NXDN_FRAME_BYTES];
+		uint16_t first, n;
+		while (k >= 0 && nxdn_call_tx_wants_voice(&tx))
+			CHECK(nxdn_call_tx_voice(&tx, silence), "a voice frame");
+		n = nxdn_call_tx_ready(&tx, &first);
+		CHECK(first == 0 && n != 0, "a whole frame or the preamble");
+		memcpy(frame, nxdn_call_tx_syms(&tx), n / 4);
+		if (k == 1 || k == 3) {
+			uint16_t last = NXDN_LICH_SYM + 7u;
+			air_sym_put(frame, last, (uint8_t)(air_sym_get(frame, last) ^ 2u));
+			CHECK(nxdn_lich_get(frame, NULL) < 0, "the LICH is damaged");
+			for (uint16_t i = NXDN_SACCH_SYM; k == 3 && i < NXDN_VCH_SYM(0); i++)
+				air_sym_put(frame, i, (uint8_t)(rng() & 3u));
+		}
+		for (uint16_t i = 0; i < n; i += 48u) {
+			uint16_t count = n - i < 48 ? (uint16_t)(n - i) : 48u;
+			deliver(&prov[1], frame + i / 4, count);
+			prov[1].now_us += count * 1000000u / 4800u;
+		}
+		nxdn_call_tx_sent(&tx, n);
+		if (k >= 0)
+			CHECK(r[1].nvoice == 4u * (unsigned)(k / 2 + 1), "frame %d: %u voice frames", k, r[1].nvoice);
+	}
+	nxdn_engine_end(&r[1].e);
+}
+
 int main(void)
 {
 	testCall(false);
@@ -951,6 +988,7 @@ int main(void)
 	doubled = true;		// the HR_C7000's 2400 symbols/s
 	testCall(false);
 	doubled = false;
+	testIdleFrameLost();
 	testSquelch();
 	testAllCall();
 	testSoftModem();

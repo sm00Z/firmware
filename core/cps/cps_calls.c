@@ -12,6 +12,7 @@
 #include "radio/radio_rec.h"
 #include "storage/callhist.h"
 #include "storage/callrec.h"
+#include "storage/tracelog.h"
 
 #define GONE_MS		3000u	// no request for so long: the computer went away
 #define PCM_RING	12u	// blocks of 20 ms decoded ahead of the cable
@@ -290,10 +291,31 @@ size_t cps_calls_cmd(const uint8_t *req, uint16_t len, uint8_t *out, size_t cap,
 		}
 		break;
 	}
+#if CONFIG_TRACE_LOG
+	case CPSC_OP_TRACE: {
+		if (n != 5)
+			return only(out, DL_ST_BAD_ARG);
+		uint32_t e = get32(a), last = tracelog_last(), count = tracelog_count();
+		e = e == 0 || e > last ? last : e;
+		for (w = 2; k < a[4] && w + 4u + TRACE_CONTENT <= cap && e != 0 && last - e < count; k++, e--) {
+			if (!tracelog_get(e, out + w + 4))
+				memset(out + w + 4, 0, TRACE_CONTENT);
+			put32(out + w, e);
+			w += 4u + TRACE_CONTENT;
+		}
+		break;
+	}
+#endif
 	case CPSC_OP_PCM:
 		return op_pcm(a, n, out, cap, now);
 	case CPSC_OP_SET:
-		if (n < 1 || (a[0] != CPSC_SET_CLEAR_LOG && n != 1u + CPSC_REF))
+#if CONFIG_TRACE_LOG
+		if (n >= 1 && a[0] == CPSC_SET_CLEAR_TRACE) {
+			tracelog_clear();
+			return only(out, DL_ST_OK);
+		}
+#endif
+		if (n < 1 || a[0] > CPSC_SET_CLEAR_LOG || (a[0] != CPSC_SET_CLEAR_LOG && n != 1u + CPSC_REF))
 			return only(out, DL_ST_BAD_ARG);
 		if (a[0] == CPSC_SET_CLEAR_LOG) {
 			callhist_clear();

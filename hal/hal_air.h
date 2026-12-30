@@ -17,7 +17,10 @@
 #define AIR_CHUNK_SYMS_MAX	144	// one 30 ms record at 4800 symbols/s: the most a chunk holds, either direction
 #define AIR_SOFT_OUTER		96	// soft value of a +3 symbol at the profile's deviation; +1 is a third of it
 
-typedef enum { AIR_SHAPE_RRC, AIR_SHAPE_C4FM, AIR_SHAPE_GAUSS, AIR_SHAPE_NRZ } air_shape_t;
+// AIR_SHAPE_HDQPSK: a phase step of n x pi/4 a symbol (n = +-1, +-3), received as the frequency it takes (receive only)
+typedef enum { AIR_SHAPE_RRC, AIR_SHAPE_C4FM, AIR_SHAPE_GAUSS, AIR_SHAPE_NRZ, AIR_SHAPE_HDQPSK } air_shape_t;
+// A shape no provider transmits: a provider may offer receive alone for it
+static inline bool air_shape_rx_only(uint8_t shape) { return shape == AIR_SHAPE_HDQPSK; }
 typedef enum { AIR_TIMING_CONTINUOUS, AIR_TIMING_TDMA } air_timing_t;
 
 // air_sync_t.flags
@@ -25,6 +28,7 @@ typedef enum { AIR_TIMING_CONTINUOUS, AIR_TIMING_TDMA } air_timing_t;
 // Recurs exactly every sync_any_syms symbols while on air (a short pattern that payload imitates often): while a
 // receiver holds a lock it takes this pattern only there, or two spacings on (one missed)
 #define AIR_SYNC_PERIODIC	0x02
+#define AIR_SYNC_EQUALIZE	0x04	// train a short RX equalizer on a full outer-level sync
 
 // One fixed pattern a mode puts on air. A provider with a correlator of its own takes the first ones it can use (a
 // modem chip: 24 symbols, all outer, not START_ONLY), as many as it holds, so a mode lists its patterns most useful
@@ -45,6 +49,7 @@ typedef struct {
 	uint8_t levels;			// 2 or 4
 	uint8_t shape;			// air_shape_t
 	uint8_t shape_param;		// roll-off or BT, x 100
+	uint8_t shaper;			// 1: the pulse also carries the shaper sin(pi f T) / (pi f T) (NXDN, TS 1-A 3.4)
 	uint16_t dev_outer_hz;		// deviation of the outer symbol; the inner one is a third of it (4 levels)
 	uint8_t timing;			// air_timing_t
 	uint8_t bw;			// radio_bw_t the mode wants
@@ -56,10 +61,18 @@ typedef struct {
 	// The longest run of symbols between two syncs of any length inside a transmission (a mode whose recurring
 	// sync is shorter than 24 symbols); 0 = sync_every_syms. The soft modem holds its timing this long
 	uint16_t sync_any_syms;
+	// What a soft modem receiving the profile adds (AIR_RX_*): a mode's own choice, 0 for the plain receiver. Only
+	// where the build has them (CONFIG_AIR_RX_ADAPT) and the session lent their memory (air_softmodem_lend)
+	uint8_t rx_opts;
 	uint8_t idle;			// four dibits a provider sends when a continuous transmission runs dry
 	uint8_t nsyncs;
 	air_sync_t sync[AIR_SYNCS_MAX];
 } air_profile_t;
+
+// air_profile_t.rx_opts (docs/spec/air-interface.md 6.3)
+#define AIR_RX_EQ		0x01	// an adaptive equalizer on the symbols: inter-symbol interference a repeater adds
+#define AIR_RX_TONE		0x02	// a CTCSS tone found under the signal and notched out of the samples
+#define AIR_RX_DCS		0x04	// a DCS code found under the signal, its waveform learned and taken off the samples
 
 // What a provider answers for a profile (fit). 0 = can't
 enum {
@@ -135,6 +148,36 @@ typedef struct {
 	uint32_t lost_ms;	// ... the first since start-up: its uptime (0: none) and four words of the platform's interrupt
 	uint32_t lost_regs[4];	// controller just before the poll that found it, as the provider's source lists them
 } air_rx_counts_t;
+
+// A tap provider receiving this long with no copy half (one comes every few tens of ms), in a session or for the
+// board's baseband tap, sets the copy up again and counts it in copy_restarts: a copy that stopped would otherwise stay
+// deaf until the session or the tap ends
+#define AIR_COPY_STALL_US	200000u
+
+// The platform's record of the first copy restart (air_rx_counts_t.lost_ms, lost_regs), one copy for every platform
+typedef struct {
+	uint32_t seen;		// copy_restarts at the last note (0 again when a session or the tap starts)
+	uint32_t ms;
+	uint32_t regs[4];
+} air_lost_rec_t;
+
+// After the provider's poll, atomic against every other task (the stats reset and the view run in others; a lock
+// that masks only the modem's sources is not enough): true when copy_restarts rose since the last note, keeping
+// regs and the time when it is the first
+static inline bool air_lost_note(air_lost_rec_t *r, uint32_t restarts, const uint32_t regs[4], uint32_t now_ms)
+{
+	if (restarts == r->seen) {
+		return false;
+	}
+	r->seen = restarts;
+	if (r->ms == 0) {
+		for (unsigned i = 0; i < 4u; i++) {
+			r->regs[i] = regs[i];
+		}
+		r->ms = now_ms | 1u;
+	}
+	return true;
+}
 
 // A provider. One session at a time: open ... close. The core stops the board's DMR stack before open (the provider
 // may run on its chip, interrupts and task) and starts it again after close. What every provider keeps while a

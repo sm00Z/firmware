@@ -368,7 +368,7 @@ bool codeplug_zone(uint16_t i, zone_t *out)
 	*out = i == 0 ? zone : zone2;
 	return true;
 }
-static const contact_t contacts[] = { { "Local", 9, CONTACT_GROUP, 0 } };
+static const contact_t contacts[] = { { "Local", 9, CONTACT_GROUP, 0 }, { "Net", 99, CONTACT_GROUP, 0 } };
 uint32_t codeplug_dmr_id(void) { return 9996543; }
 // The settings area holds the Settings > Sound tone keys (one-byte bools, -1 absent; kv_tone_set) and, for the W2WFP scan
 // lists (docs/spec/w2wfp.md 18), four byte-string lists and a zone map
@@ -463,14 +463,26 @@ int codeplug_kv_next(codeplug_kv_cursor_t *c, uint16_t *key, void *buf, uint16_t
 uint8_t codeplug_kv_serial(void) { return kv_serial; }
 bool codeplug_contact(uint16_t index, contact_t *out)
 {
-	if (index != 1) {
+	if (index < 1 || index > sizeof(contacts) / sizeof(contacts[0])) {
 		return false;
 	}
-	*out = contacts[0];
+	*out = contacts[index - 1];
 	return true;
 }
 #include "sim/codeplug_lists.h"
-bool codeplug_listen_list(uint16_t index, listen_list_t *out) { (void)index; (void)out; return false; }
+// RX group list 1: Local and Net
+bool codeplug_listen_list(uint16_t index, listen_list_t *out)
+{
+	if (index != 1) {
+		return false;
+	}
+	memset(out, 0, sizeof(*out));
+	strcpy(out->name, "Both");
+	out->count = 2;
+	out->contacts[0] = 1;
+	out->contacts[1] = 2;
+	return true;
+}
 bool codeplug_eeprom_addr(uint32_t off, uint32_t *addr) { *addr = off; return false; }
 // W2WFP mode-aware contacts walk the list only when a mode is set (w2wfp.md 20): none here
 bool codeplug_contacts_each(codeplug_contact_fn fn, void *ctx) { (void)fn; (void)ctx; return false; }
@@ -783,6 +795,27 @@ static void test_scan_engine(void)
 
 // ---- the battery monitor on its own ----
 
+// The percentage warnings: the owner's level and once at each lower one; charging makes them due again
+static void test_battery_percent(void)
+{
+	uint8_t last = 0;
+	CHECK(batt_pct_alert(&last, 80, 15) == 0 && batt_pct_alert(&last, 16, 15) == 0);
+	CHECK(batt_pct_alert(&last, 15, 15) == 15 && batt_pct_alert(&last, 15, 15) == 0 && batt_pct_alert(&last, 11, 15) == 0);
+	CHECK(batt_pct_alert(&last, 0, 15) == 0);			// no reading
+	CHECK(batt_pct_alert(&last, 10, 15) == 10 && batt_pct_alert(&last, 12, 15) == 0 && batt_pct_alert(&last, 10, 15) == 0);
+	CHECK(batt_pct_alert(&last, 4, 15) == 5 && batt_pct_alert(&last, 1, 15) == 0);
+	CHECK(batt_pct_alert(&last, 13, 15) == 0 && batt_pct_alert(&last, 10, 15) == 10);	// charged past 10 %
+	CHECK(batt_pct_alert(&last, 90, 15) == 0 && batt_pct_alert(&last, 15, 15) == 15);
+	last = 0;
+	CHECK(batt_pct_alert(&last, 8, 15) == 10 && batt_pct_alert(&last, 8, 15) == 0);	// switched on below: one warning
+	last = 0;
+	CHECK(batt_pct_alert(&last, 5, 0) == 0 && last == 0);		// Off stays silent
+	CHECK(batt_pct_alert(&last, 30, 30) == 30 && batt_pct_alert(&last, 25, 30) == 25 && batt_pct_alert(&last, 20, 30) == 0 &&
+	      batt_pct_alert(&last, 15, 30) == 15);
+	last = 0;
+	CHECK(batt_pct_alert(&last, 5, 5) == 5 && batt_pct_alert(&last, 1, 5) == 0);
+}
+
 static void test_battery_module(void)
 {
 	batt_t b;
@@ -955,6 +988,78 @@ static void test_beep_custom(void)
 	CHECK(c >= 2 * 1500 * (60 * 8 - 60) / 8000 - 3 && c <= 2 * 1500 * (60 * 8 - 60) / 8000 + 3);
 }
 
+#if CONFIG_KEY_SOUND
+// The key press's own sound: its pitch, length and level, whatever the other tones' volume is, and every press alike
+static int key_play(int *peak, int *cross)
+{
+	static int16_t out[60 * AUDIO_BLOCK_SAMPLES];
+	int n = 0, first = -1, last = -1;
+	req(RREQ_BEEP, BEEP_KEY);
+	for (*peak = *cross = 0; beep_busy() && n < 60; n++) {
+		beep_audio_block(mic, out + n * AUDIO_BLOCK_SAMPLES, NULL);
+	}
+	for (int i = 0; i < n * AUDIO_BLOCK_SAMPLES; i++) {
+		int v = out[i] < 0 ? -out[i] : out[i];
+		*peak = v > *peak ? v : *peak;
+		if (v > 0) {
+			first = first < 0 ? i : first;
+			last = i;
+		}
+		*cross += i != 0 && (out[i] < 0) != (out[i - 1] < 0);
+	}
+	return first < 0 ? 0 : last - first + 1;
+}
+
+static void test_key_sound(void)
+{
+	start();
+	int peak, cross, soft, was;
+	CHECK(RADIO_KEY_VOLUME(0) == 5 && RADIO_KEY_BYTE(0, 0, 5) == 0);
+	radio_settings_t s = sm.set;
+	CHECK(s.key_sound == 0);
+	int len = key_play(&soft, &cross);	// soft, medium, 5: 20 ms of 700 Hz, 10 dB under the beep
+	CHECK(len > 150 && len <= 160 && cross >= 26 && cross <= 30 && soft > 2000 && soft < 2900);
+	s.beep_level = 0;			// the other tones silent: not the key's
+	s.key_sound = RADIO_KEY_BYTE(RADIO_KEY_SOUND_BEEP, RADIO_KEY_PITCH_HIGH, 5);
+	sm.set = s;
+	len = key_play(&peak, &cross);
+	CHECK(len > 300 && len <= 320 && cross >= 78 && cross <= 82 && peak > 3 * soft - 700 && peak < 3 * soft + 900);
+	s.key_sound = RADIO_KEY_BYTE(RADIO_KEY_SOUND_CLICK, RADIO_KEY_PITCH_LOW, 10);
+	sm.set = s;
+	was = peak;
+	len = key_play(&peak, &cross);
+	CHECK(len > 30 && len <= 48 && peak > was);
+	s.key_sound = RADIO_KEY_BYTE(RADIO_KEY_SOUND_SOFT, RADIO_KEY_PITCH_LOW, 1);
+	sm.set = s;
+	CHECK(key_play(&peak, &cross) > 100 && peak > 0);	// the lowest volume is still a sound
+	s.key_sound = RADIO_KEY_BYTE(RADIO_KEY_SOUND_BEEP, RADIO_KEY_PITCH_LOW, 0);
+	sm.set = s;
+	CHECK(key_play(&peak, &cross) == 0);
+	s.key_beep = false;
+	s.key_sound = 0;
+	sm.set = s;
+	CHECK(key_play(&peak, &cross) == 0);	// Key tones off
+	// Keys in calls: On, over a reception as in the quiet; Off, silent during it and back after it, other tones as before
+	s.key_beep = true;
+	s.beep_level = 50;
+	sm.set = s;
+	for (int off = 0; off < 2; off++) {
+		radio_keys_quiet(off != 0);
+		sm.audio_out = 1;
+		CHECK((key_play(&peak, &cross) > 100) == !off);
+		req(RREQ_BEEP, BEEP_MESSAGE);
+		CHECK(beep_busy());
+		while (beep_busy()) {
+			int16_t out[AUDIO_BLOCK_SAMPLES];
+			beep_audio_block(mic, out, NULL);
+		}
+		sm.audio_out = 0;
+		CHECK(key_play(&peak, &cross) > 100);
+	}
+	radio_keys_quiet(false);
+}
+#endif
+
 static void test_beep_module(void)
 {
 	memset(&aud, 0, sizeof(aud));
@@ -1057,12 +1162,20 @@ static void test_beep_module(void)
 	for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++) {
 		blk[i] = 1000;
 	}
+	// The route's lead-in block first: a tone in the block that turns the route on is lost with it (beepMixTest)
+	CHECK(beep_mix(blk) && blk[20] == 1000);
 	CHECK(beep_mix(blk));
 	CHECK(blk[0] == 1000 && blk[20] != 1000);
 	// The MOTOTRBO chirp: 4 x 40 ms = 1280 samples = 8 blocks; the ninth is quiet
 	for (int i = 0; i < 7; i++) {
 		CHECK(beep_mix(blk));
 	}
+	// ... and the route held while the queue plays, the voice left alone
+	for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++) {
+		blk[i] = 1000;
+	}
+	CHECK(beep_mix(blk) && blk[20] == 1000 && !beep_busy());
+	CHECK(beep_mix(blk) && beep_mix(blk));
 	CHECK(!beep_mix(blk));
 	// Saturation
 	beep_play(BEEP_ERROR, 100, true);
@@ -1185,8 +1298,21 @@ static void test_beep_module(void)
 	CHECK(beep_warm_on() && warm_state);
 	beep_service(false, 3100);
 	CHECK(!beep_warm_on() && !warm_state && warm_calls == 2);
+	// sm00Z: over a channel that plays the amplifier is on: one block, not the full lead
+	beep_reset_stats();
+	beep_awake();
+	beep_play(BEEP_KEY, 100, false);
+	for (int i = 0; i < 12; i++) {
+		beep_audio_block(mic, blk, NULL);
+		beep_service(false, 3110);
+	}
+	beep_get_stats(&ws);
+	CHECK(ws.leads == 1 && beep_warm_on());
+	beep_service(false, 5200);
+	CHECK(!beep_warm_on());
+	warm_calls = 2;
 	// Shared (a DMR call left the voice stream running) with the amplifier cold: the same lead-in, mixed in as silence
-	// with the speaker routed, then the tone; warm past the lead, the tone in the first block
+	// with the speaker routed, then the tone; warm past the lead, one block, and none while the route is held
 	beep_reset_stats();
 	beep_play(BEEP_KEY, 100, true);		// powers the amplifier at 3100: the full lead
 	for (int b = 0; b < 4; b++) {
@@ -1205,11 +1331,20 @@ static void test_beep_module(void)
 	for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++) {
 		blk[i] = 1000;
 	}
+	CHECK(beep_mix(blk) && blk[42] == 1000);
+	CHECK(beep_mix(blk) && blk[42] != 1000);
+	while (beep_busy()) {
+		beep_mix(blk);
+	}
+	beep_play(BEEP_KEY, 100, true);
+	for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++) {
+		blk[i] = 1000;
+	}
 	CHECK(beep_mix(blk) && blk[42] != 1000);
 	while (beep_mix(blk)) {
 	}
 	beep_get_stats(&ws);
-	CHECK(ws.leads == 3);
+	CHECK(ws.leads == 4);
 	beep_service(true, 5200);
 	CHECK(!beep_warm_on() && !warm_state);
 	// A board without the hook or with no hang: never warm
@@ -2422,6 +2557,68 @@ static void all_dmr(void)
 // the probe ended at once; and the probe (700 ms) was shorter than a late entry that takes its LC from the second
 // superframe. Now: a carrier seen in the last 150 ms counts, and bursts with the channel's color code extend the
 // probe to 1.5 s. The call must hold the scan on the first visit, whatever the superframe phase
+// #1515: skip a DMR stop during its reply window. The stack kept the window across the retune to the next stop, the
+// same repeater and talk group, so the answer on the skipped stop's talk group held the scan there for the whole
+// resume delay. Leaving a stop ends its reply window: the answer is not heard where nothing listens to it
+static uint8_t skip_reply_s;
+static void set_skip_reply(radio_settings_t *s)
+{
+	s->scan_delay_ms = 30000;
+	s->reply_s = skip_reply_s;
+}
+
+static void test_scan_skip_reply_window(void)
+{
+	for (skip_reply_s = 0; skip_reply_s <= 10; skip_reply_s += 10) {
+		start();
+		all_dmr();
+		chans[6].listen_list = 1;		// position 5 also hears talk group 99
+		chans[7].rx_hz = chans[7].tx_hz = 438500000;	// position 6: the same repeater, talk group 9 only
+		settings(set_skip_reply);
+		signal_on(0, 438500000, 30, no_tone);
+		hw.sig[0].tdma = true;
+		air.on = true;
+		air.hz = 438500000;
+		air.t0 = now + 300;
+		air.dst = 99;
+		air.lc_at = 1;
+		req(RREQ_ZONE_POS, 6);
+		req(RREQ_SCAN, RSCAN_ZONE);
+		for (int i = 0; i < 400 && !(sm.view.zone_pos == 5 && sm.view.scan_phase == SCAN_PH_HOLD); i++) {
+			run(25);
+		}
+		CHECK(sm.view.zone_pos == 5 && sm.view.scan_phase == SCAN_PH_HOLD && sm.view.dmr.state == RDMR_RX);
+		run(2000);
+		air.on = false;
+		hw.sig[0].hz = 0;
+		run(1000);
+		CHECK(sm.view.zone_pos == 5 && sm.view.scan_phase == SCAN_PH_RESUME);
+		CHECK(sm.view.dmr.reply_active == (skip_reply_s != 0));
+		req(RREQ_SCAN, RSCAN_NUISANCE);
+		CHECK(sm.view.zone_pos == 6 && sm.view.scan_phase == SCAN_PH_LISTEN);
+		// The answer on talk group 99, 3 s long: nothing left in the scan listens to it
+		run(500);
+		hw.sig[0].hz = 438500000;
+		air.on = true;
+		air.joined = false;
+		air.sf = 0;
+		air.t0 = now + 100;
+		uint32_t stopped = 0;
+		bool visited = false;
+		for (int i = 0; i < 1600; i++) {
+			run(25);
+			if (i == 120) {
+				air.on = false;
+				hw.sig[0].hz = 0;
+			}
+			stopped += sm.view.scan_phase >= SCAN_PH_HOLD ? 25u : 0u;
+			visited |= sm.view.zone_pos == 5;
+		}
+		CHECK(stopped == 0 && !visited && sm.view.scan == SCAN_ZONE);
+		req(RREQ_SCAN, RSCAN_STOP);
+	}
+}
+
 static void test_scan_dmr_mid_call(void)
 {
 	for (uint8_t lc_at = 1; lc_at <= 2; lc_at++) {
@@ -2764,6 +2961,22 @@ static bool wait_on(radio_dual_ref_t r, uint32_t ms)
 		run(25);
 	}
 	return on_ref(r);
+}
+
+// Digital monitor belongs to one side. Stopping while listening to A must not turn it on for B.
+static void test_dual_stop_monitor(void)
+{
+	const radio_dual_ref_t a = { false, 0, 0 }, b = { false, 0, 5 };
+	start();
+	all_dmr();
+	req(RREQ_ZONE_POS, 0);
+	req(RREQ_DMR_HEAR_ALL, 1);
+	dual(a, b, 1);
+	CHECK(wait_on(b, 1000) && !sm.view.dmr.hear_all);
+	CHECK(wait_on(a, 1000) && sm.view.dmr.hear_all);
+	dual_stop();
+	CHECK(sm.view.scan == SCAN_OFF && on_ref(b));
+	CHECK(!sm.view.dmr.hear_all_latch && !sm.view.dmr.hear_all);
 }
 
 static void test_dual_watch(void)
@@ -5580,6 +5793,7 @@ int main(void)
 	test_radio_task_deadlines();
 	test_scan_engine();
 	test_battery_module();
+	test_battery_percent();
 	test_beep_module();
 	test_beep_sweep();
 	test_beep_custom();
@@ -5607,6 +5821,13 @@ int main(void)
 	test_mixed_scan();
 	test_dmr_scan_reply_delay();
 	test_scan_dmr_mid_call();
+#if CONFIG_KEY_SOUND
+	test_key_sound();
+#endif
+	test_scan_skip_reply_window();
+#if CONFIG_DUAL_WATCH
+	test_dual_stop_monitor();
+#endif
 	test_scan_monitor_from_fm();
 	test_scan_dmr_digital_monitor();
 	test_scan_dmr_kept_timing();

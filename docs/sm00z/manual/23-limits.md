@@ -20,6 +20,12 @@
 | Sites remembered | 255 |
 | Patches followed at once | 4 |
 | Fire tone departments | 255, and 32 for a channel |
+| Sets of zones to scan | 8, of up to 32 zones |
+| Presets of the FM radio | 20 |
+| Your own pagers | 32 |
+| Weather alert places | 10 |
+| Your own 10-codes, response or location codes | 60, 25 |
+| Boats | 24 |
 | Call log | About 10,000 calls |
 | Recordings | About 3½ hours of P25, or 5 hours of DMR |
 | APRS stations | 12 |
@@ -30,6 +36,11 @@
 
 - The volume knob is wired to the amplifier. The firmware can't show the volume, and the knob can't wake the screen.
 - Speaker EQ works on digital voice only.
+- Weather alerts are heard only while the radio is on a weather channel, pagers only while their page is open.
+- NXDN, M17, D-STAR and System Fusion calls aren't recorded.
+- M17 voice sounds rougher than it could: a better decoder doesn't fit.
+- A setting changed in the last 3 seconds before the battery is pulled out can be lost.
+- Emergencies on P25 channels that aren't trunked, and on NXDN, raise no alert.
 - Zone following follows coverage, not county lines.
 - Morse is read from taps and from beeps sent as sound, but not while someone talks over the beeps.
 - A forgotten startup PIN can only be removed by restoring a full backup made before it was set.
@@ -38,7 +49,12 @@
 
 ## Not yet confirmed on a real radio
 
+- P25 Phase 2, System Fusion, M17, D-STAR and Motorola Capacity Plus.
+- Weather alerts, pagers, boats and aircraft.
+- Pages in digital voice, and learned pager tones.
+- Recording of FM and air band channels.
 - Monitor Scan, Morse, names from the DMR ID database and for MDC units, received DMR text messages.
+- The Weak UHF boost.
 - Zone following while driving.
 - Setting a priority from the call log.
 - Recovery inside the Windows editor. The same page in sm00Z Rescue was used on a radio.

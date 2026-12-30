@@ -5,7 +5,7 @@
 // and the fast codeplug protocol (CODEPLUG, docs/spec/cps-fast.md; tools/cps_fast.py --exec):
 //
 //   cpsSim [--populate] [--image FILE] [--dump FILE] [--list] [--detail] [--iddb ID]... [--no-staging]
-//          [--features LIST]
+//          [--features LIST] [--board NAME]
 //
 // --populate stores a small codeplug first, --image loads a flash image (file offset = flash address), --dump
 // writes the flash to FILE when stdin closes, --list prints the stored channels, contacts and zones and exits.
@@ -17,6 +17,7 @@
 // chip's last 4 MB, so a host can be shown an older radio (without CPS_FAST or IDDB_COMPACT).
 #include <errno.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,6 +30,7 @@
 #include "codeplug/codeplug.h"
 #include "codeplug/dmr_iddb.h"
 #include "settings/settings.h"
+#include "settings/settings_pin.h"
 #include "storage/storage.h"
 #include "sim/sim_flash.h"
 
@@ -252,20 +254,34 @@ static void detail(const uint32_t *ids, unsigned id_count)
 static dl_parser_t dl;
 static uint8_t dl_reply[DL_HDR + DL_REPLY_MAX + 2u];
 
+static const char *board_name = "sim";	// --board: the name of a radio the host knows
 static const char *features = "FM,DMR,CPS_FAST,"
 #if CONFIG_CALL_RECORD
-	"CALL_RECORD,"
+	"CALL_RECORD,TRACE_LOG,"
 #endif
 #if CONFIG_IDDB_COMPACT
 	"IDDB_COMPACT,"
 #endif
 	"HOSTLINK,DEBUGLINK";
 
+#if CONFIG_CODEPLUG_LOCK
+static const char *password;
+static uint8_t covers;
+uint32_t hal_millis(void) { return millis(); }
+// SIGUSR1: a minute went by without a request, as the lock sees it
+static void quiet(int sig) { (void)sig; settings_pin_prompt(true); settings_pin_prompt(false); }
+#endif
+
 static size_t dl_handle(uint8_t cmd, const uint8_t *req, uint16_t len, uint8_t *o, size_t cap)
 {
 	switch (cmd) {
 	case DL_CMD_VERSION: {
-		int n = snprintf((char *)o + 1, cap - 1, "proto=1\nboard=sim\nfeatures=%s\n", features);
+		int n = snprintf((char *)o + 1, cap - 1, "proto=1\nboard=%s\nfeatures=%s\n", board_name, features);
+#if CONFIG_CODEPLUG_LOCK
+		if (n > 0 && n < (int)cap - 40 && settings_lock_what() != 0)	// as debuglink.c says it
+			n += snprintf((char *)o + 1 + n, cap - 1 - (size_t)n, "cps_read_pin=1\ncp_lock=%u\n%s", settings_lock_what(),
+				      settings_programming_allowed() ? "" : "programming_locked=1\n");
+#endif
 		o[0] = DL_ST_OK;
 		return 1u + (size_t)(n < 0 ? 0 : n < (int)cap - 1 ? n : (int)cap - 2);
 	}
@@ -313,6 +329,8 @@ int main(int argc, char **argv)
 	unsigned calls = 0;
 	map.openfw_end = map.native_addr = 0xB00000u;
 	map.history_addr = HIST_AT;
+	map.trace_addr = TRACE_AT;
+	map.trace_size = 0x4000u;
 	map.history_size = 0x4000u;
 #endif
 
@@ -359,11 +377,18 @@ int main(int argc, char **argv)
 		} else if (strcmp(argv[i], "--calls") == 0 && i + 1 < argc) {
 			calls = (unsigned)atoi(argv[++i]);
 #endif
+		} else if (strcmp(argv[i], "--board") == 0 && i + 1 < argc) {
+			board_name = argv[++i];
+#if CONFIG_CODEPLUG_LOCK
+		} else if (strcmp(argv[i], "--password") == 0 && i + 2 < argc) {	// six digits, and what they cover (1 reading, 2 writing, 3 both)
+			password = argv[++i];
+			covers = (uint8_t)atoi(argv[++i]);
+#endif
 		} else if (strcmp(argv[i], "--features") == 0 && i + 1 < argc) {
 			features = argv[++i];
 		} else {
 			fprintf(stderr, "usage: cpsSim [--populate] [--image FILE] [--dump FILE] [--list] [--detail] [--iddb ID]... "
-				"[--no-staging] [--features LIST]\n");
+				"[--no-staging] [--features LIST] [--board NAME]\n");
 			return 2;
 		}
 	}
@@ -386,6 +411,14 @@ int main(int argc, char **argv)
 
 #if CONFIG_CALL_RECORD
 	calls_make(calls);
+#endif
+#if CONFIG_CODEPLUG_LOCK
+	settings_pin_boot();
+	signal(SIGUSR1, quiet);
+	if (password != NULL) {
+		settings_read_pin_set((uint32_t)atoi(password), 4711);
+		settings_lock_cover(covers);
+	}
 #endif
 
 	if (listing || details) {

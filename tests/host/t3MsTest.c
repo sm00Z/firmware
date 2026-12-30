@@ -167,6 +167,21 @@ static void test_hunt(void)
 	adv(&ms, 3 * (T3_DWELL_MS + 10));
 	CHECK(ms.state == T3_HUNT && last.chan.rx_hz == 452000000u, "wrapped to the first, at %u", last.chan.rx_hz);
 
+	// sm00Z: the control channel used last comes first; silent, the search goes on as ever
+	setup();
+	cfg.first = cfg.ctrl[2];
+	t3_ms_start(&ms, &cfg, T);
+	poll_all(&ms);
+	CHECK(last.chan.rx_hz == RX(154), "the last one first, at %u", last.chan.rx_hz);
+	camp(&ms, 300);
+	CHECK(ms.state == T3_CAMPED && ms.confirmed, "camped at once: %s", t3_state_name(ms.state));
+	setup();
+	cfg.first = cfg.ctrl[2];
+	t3_ms_start(&ms, &cfg, T);
+	poll_all(&ms);
+	adv(&ms, T3_DWELL_MS + 20);
+	CHECK(last.chan.rx_hz == 452000000u, "then the list, at %u", last.chan.rx_hz);
+
 	// Without listen-only, Reg = 1 means registration is needed; Reg = 0 that it isn't
 	setup();
 	cfg.opts &= (uint16_t)~T3_OPT_LISTEN_ONLY;
@@ -284,6 +299,19 @@ static void test_follow(void)
 	CHECK(ms.state == T3_FOLLOW, "P_CLEAR on the other slot is ignored");
 	send(&ms, 2, CC, &c);
 	CHECK(ms.state == T3_CAMPED && last.chan.rx_hz == RX(154), "P_CLEAR returns");
+
+	// One that sends the radio to another control channel by its number: with the color code of the one before, as the
+	// channel plan has none
+	camp(&ms, T3_REGRANT_MS + 60);
+	send(&ms, 1, CC, &g);
+	CHECK(ms.state == T3_FOLLOW, "followed before the move");
+	adv(&ms, 200);
+	c.u.clear.lpcn = 300;
+	send(&ms, 2, CC, &c);
+	CHECK(ms.state == T3_CAMPED && last.chan.rx_hz == RX(300) && ms.tscc.cc == CC, "P_CLEAR to channel 300: at %u, color code %u",
+	      last.chan.rx_hz, ms.tscc.cc);
+	c.u.clear.lpcn = T3_LPCN_NULL;
+	hunt_to_ours(&ms);
 
 	// A private call to the radio
 	camp(&ms, 300);
@@ -483,6 +511,25 @@ static void test_learn(void)
 	CHECK(ms.state == T3_FOLLOW, "P_CLEAR in the TSCC's color code isn't the payload's");
 	send(&ms, 2, 3, &cl);
 	CHECK(ms.state == T3_CAMPED, "P_CLEAR in the payload's color code");
+
+	// A clear that sends the radio to another control channel, its frequencies and color code appended
+	camp(&ms, T3_REGRANT_MS + 120);
+	send_mbc(&ms, 1, &h, &cg);
+	CHECK(ms.state == T3_FOLLOW, "clear to another control channel: followed");
+	adv(&ms, 100);
+	t3_csbk_t mv = cl;
+	mv.lb = false;
+	mv.u.clear.lpcn = T3_LPCN_ABSOLUTE;
+	t3_cdef_t nc = { 5, 0, 2200, RX(300) + 5000000u, RX(300) };
+	uint8_t m[T3_CSBK_BYTES];
+	CHECK(t3_csbk_build(&mv, T3_CRC_MASK_MBC_HDR, m), "clear built");
+	rx(&ms, 2, T3_DT_MBC_HDR, 3, m);
+	adv(&ms, 60);
+	t3_cdef_build(&nc, mv.op, m);
+	rx(&ms, 2, T3_DT_MBC_CONT, 3, m);
+	CHECK(ms.state == T3_CAMPED && last.chan.rx_hz == RX(300) && ms.tscc.cc == 5, "clear to another control channel: at %u, color code %u",
+	      last.chan.rx_hz, ms.tscc.cc);
+	hunt_to_ours(&ms);
 
 	// A header whose continuation never comes doesn't act on the next one
 	camp(&ms, T3_REGRANT_MS + 100);
@@ -958,8 +1005,118 @@ static void test_stop(void)
 	CHECK(ms.state == T3_OFF && nact == n0, "stopped engine is silent");
 }
 
+// Accept invalid CRC (t3_ms_t.accept_bad_crc): a PDU that fails its CRC is taken when the same bytes failed recently, a
+// voice grant at once when it names a listed talkgroup and a channel the radio knows. Without it, never
+static void bad_start(t3_ms_t *ms, bool accept)
+{
+	cfg.opts |= T3_OPT_LISTEN_ONLY;
+	t3_ms_start(ms, &cfg, T);
+	ms->accept_bad_crc = accept;
+	poll_all(ms);
+	adv(ms, T3_SETTLE_MS);
+}
+
+static void bad_rx(t3_ms_t *ms, const t3_csbk_t *p)
+{
+	uint8_t d[T3_CSBK_BYTES];
+	t3_csbk_build(p, T3_CRC_MASK_CSBK, d);
+	d[10] ^= 0x01;		// the CRC itself: the content stays right
+	adv(ms, 60);
+	rx(ms, 1, T3_DT_CSBK, CC, d);
+}
+
+static void test_accept_bad_crc(void)
+{
+	t3_ms_t ms;
+	uint8_t d[T3_CSBK_BYTES];
+	setup();
+	t3_csbk_t p = { .lb = true, .op = T3_OP_C_ALOHA };
+	p.u.aloha.syscode = ours;
+	p.u.aloha.reg = true;
+	bad_start(&ms, true);
+	bad_rx(&ms, &p);
+	CHECK(ms.state == T3_HUNT && ms.st.crc_bad == 1, "the first one is dropped: %s", t3_state_name(ms.state));
+	bad_rx(&ms, &p);
+	CHECK(ms.state == T3_CAMPED && ms.st.crc_bad == 1 && ms.st.csbk == 0, "the same one again is taken: %s",
+	      t3_state_name(ms.state));
+
+	// An MBC whose header failed is taken when the whole MBC repeats; one whose continuation failed likewise
+	t3_csbk_t h = { .lb = false, .op = T3_OP_C_BCAST };
+	h.u.bcast.type = T3_ANN_CHAN_FREQ;
+	h.u.bcast.syscode = ours;
+	h.u.bcast.parms2 = 2000;
+	t3_cdef_t c = { 0, 0, 2000, 465000000u, 460000000u };
+	cfg.plan.learn = true;
+	for (int part = 0; part < 2; part++) {
+		for (int i = 0; i < 2; i++) {
+			uint32_t learned = ms.st.learned;
+			adv(&ms, 60);
+			t3_csbk_build(&h, T3_CRC_MASK_MBC_HDR, d);
+			d[11] ^= part ? 0 : 1;
+			rx(&ms, 1, T3_DT_MBC_HDR, CC, d);
+			adv(&ms, 60);
+			c.rx_hz = 460000000u + (part ? 12500u : 0u);
+			t3_cdef_build(&c, h.op, d);
+			d[11] ^= part ? 1 : 0;
+			rx(&ms, 1, T3_DT_MBC_CONT, CC, d);
+			CHECK((ms.st.learned != learned) == (i == 1), "MBC part %d, copy %d: taken only the second time", part, i);
+		}
+	}
+
+	// A grant heard once: taken for a talkgroup in the list on a channel of the plan, dropped for any other
+	const t3_csbk_t once[] = { grant(T3_OP_TV_GRANT, 154, 1, 9999u, 1234u), grant(T3_OP_TV_GRANT, 159, 1, TG_A, 1234u),
+				   grant(T3_OP_PV_GRANT, 154, 1, 1111u, 1234u), grant(T3_OP_TV_GRANT, 154, 1, TG_A, 1234u) };
+	setup();
+	memset(&cfg.plan.fixed, 0, sizeof(cfg.plan.fixed));	// the programmed channels only
+	bad_start(&ms, true);
+	aloha(&ms, CC, ours, true);
+	for (unsigned i = 0; i < 4; i++) {
+		bad_rx(&ms, &once[i]);
+		CHECK((ms.state == T3_FOLLOW) == (i == 3), "grant %u: %s", i, t3_state_name(ms.state));
+	}
+	CHECK(ms.st.crc_bad == 3 && ms.call.dst == TG_A, "one grant taken");
+	// A fixed plan has a frequency for any number, so there one copy proves nothing
+	setup();
+	bad_start(&ms, true);
+	aloha(&ms, CC, ours, true);
+	for (unsigned i = 0; i < 2; i++) {
+		bad_rx(&ms, &once[1]);
+		CHECK((ms.state == T3_FOLLOW) == (i == 1), "fixed plan, copy %u: %s", i, t3_state_name(ms.state));
+	}
+	// ... but a table's row beside it does
+	const t3_chan_t row = { .lcn = 159, .cc = T3_CC_ANY, .rx_hz = 451000000u, .tx_hz = 456000000u };
+	setup();
+	cfg.plan.table = &row;
+	cfg.plan.ntable = 1;
+	bad_start(&ms, true);
+	aloha(&ms, CC, ours, true);
+	bad_rx(&ms, &once[1]);
+	CHECK(ms.state == T3_FOLLOW, "a table's channel beside a fixed plan: %s", t3_state_name(ms.state));
+
+	// A control channel's whole rotation is taken from its second round: more messages than one per opcode
+	setup();
+	bad_start(&ms, true);
+	for (int round = 0; round < 3; round++) {
+		for (int i = 0; i < 10; i++) {
+			t3_csbk_t b = p;
+			b.u.aloha.backoff = (uint8_t)i;
+			bad_rx(&ms, &b);
+		}
+	}
+	CHECK(ms.st.crc_bad == 10 && ms.state == T3_CAMPED, "dropped %u", (unsigned)ms.st.crc_bad);
+
+	// Without the option the same CSBK is dropped every time
+	setup();
+	bad_start(&ms, false);
+	for (int i = 0; i < 4; i++) {
+		bad_rx(&ms, &p);
+	}
+	CHECK(ms.state == T3_HUNT && ms.st.crc_bad == 4, "off: dropped, %s", t3_state_name(ms.state));
+}
+
 int main(void)
 {
+	test_accept_bad_crc();
 	test_hunt();
 	test_settle_crc_cc();
 	test_follow();
