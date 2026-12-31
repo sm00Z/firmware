@@ -370,6 +370,7 @@ bool ui_wx_menu_colors(bool bright, ui_colors_t *c);
 void ui_wx_card(int x, int y, int w, int h);
 void ui_wx_select(int x, int y, int w, int h, color_t c);
 void ui_wx_tile(uint8_t icon, int x, int y, int size, bool focus);
+void ui_w2_upper(char *s);	// a text as capitals (Tactical, the WaveX menu)
 // The title's height under the status row: as ui_w2_style_top draws it
 int ui_wx_top_h(const char *prefix, const char *name);
 #endif

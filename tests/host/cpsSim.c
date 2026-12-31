@@ -52,6 +52,9 @@ static hal_flash_map_t map = {
 #if CONFIG_CALL_RECORD
 #include "sim/calls_sim.h"
 #endif
+#if CONFIG_SSTV
+#include "sim/pics_sim.h"
+#endif
 
 static uint32_t radio_type(void) { return 8; }
 static const hal_cps_t cps_info = { .radio_type = radio_type };
@@ -259,6 +262,9 @@ static const char *features = "FM,DMR,CPS_FAST,"
 #if CONFIG_CALL_RECORD
 	"CALL_RECORD,TRACE_LOG,"
 #endif
+#if CONFIG_SSTV
+	"SSTV,"
+#endif
 #if CONFIG_IDDB_COMPACT
 	"IDDB_COMPACT,"
 #endif
@@ -333,6 +339,9 @@ int main(int argc, char **argv)
 	map.trace_size = 0x4000u;
 	map.history_size = 0x4000u;
 #endif
+#if CONFIG_SSTV
+	unsigned pics = 0;
+#endif
 
 	for (int i = 1; i < argc; i++) {
 		if (strcmp(argv[i], "--populate") == 0) {
@@ -377,6 +386,12 @@ int main(int argc, char **argv)
 		} else if (strcmp(argv[i], "--calls") == 0 && i + 1 < argc) {
 			calls = (unsigned)atoi(argv[++i]);
 #endif
+#if CONFIG_SSTV
+		} else if (strcmp(argv[i], "--pics") == 0 && i + 1 < argc) {
+			pics = (unsigned)atoi(argv[++i]);
+			map.sstv_addr = PICS_AT;
+			map.sstv_size = SSTV_AREA_BYTES;
+#endif
 		} else if (strcmp(argv[i], "--board") == 0 && i + 1 < argc) {
 			board_name = argv[++i];
 #if CONFIG_CODEPLUG_LOCK
@@ -411,6 +426,9 @@ int main(int argc, char **argv)
 
 #if CONFIG_CALL_RECORD
 	calls_make(calls);
+#endif
+#if CONFIG_SSTV
+	pics_make(pics);
 #endif
 #if CONFIG_CODEPLUG_LOCK
 	settings_pin_boot();
@@ -449,6 +467,9 @@ int main(int argc, char **argv)
 #if CONFIG_CALL_RECORD
 		calls_pass();
 		cps_calls_tick(millis());
+#endif
+#if CONFIG_SSTV
+		sstv_store_poll(false);
 #endif
 	}
 	if (dump != NULL) {

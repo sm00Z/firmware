@@ -507,6 +507,12 @@ void radio_req_vfo_set(uint32_t hz) { post(RREQ_VFO_SET, (int32_t)hz, 0); }
 #if CONFIG_PAGERS
 void radio_req_pagers(uint8_t mode) { post(RREQ_PAGERS, mode, pdMS_TO_TICKS(50)); }
 #endif
+#if CONFIG_SSTV
+void radio_req_sstv(uint8_t what) { post(RREQ_SSTV, what, pdMS_TO_TICKS(50)); }
+#endif
+#if CONFIG_SATELLITES
+void radio_req_satellite(uint32_t hz) { post(RREQ_SATELLITE, (int32_t)hz, pdMS_TO_TICKS(50)); }
+#endif
 #if CONFIG_HEARD_LISTS
 void radio_req_heard(uint8_t kind, uint8_t what) { post(RREQ_HEARD, kind << 8 | what, pdMS_TO_TICKS(50)); }
 #endif

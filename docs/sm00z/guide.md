@@ -3,8 +3,8 @@
 
 # sm00Z guide
 
-How to use a Baofeng DM-32UV with sm00Z v3.7.0, on the radio and in the editor. sm00Z only listens: nothing on it transmits,
-and PTT does nothing. This is the short version. The [sm00Z Manual](manual/) explains everything.
+How to use a Baofeng DM-32UV with sm00Z v3.8.0, on the radio and in the editor. sm00Z only listens: nothing on it transmits.
+Leave PTT alone: it sends nothing, but it stops a scan and the call you hear. This is the short version. The [sm00Z Manual](manual/) explains everything.
 
 To install it, see the [install and update guide](install.md). Every feature is in the
 [feature list](features.md).
@@ -18,7 +18,7 @@ To install it, see the [install and update guide](install.md). Every feature is 
 | **Up**, **Down** | Home: next or previous channel. In lists: move | Repeat |
 | **\*** | Quick settings | Home: lock the keys. Anywhere: unlock them |
 | **#** | In lists: more actions. Home: the last caller | Home: pick the talk group to hear |
-| **0** to **9** | Home: find a channel, zone, contact or setting. In menus: choose that row. In lists: search | Typing a name: the digit itself |
+| **0** to **9** | Home: find a channel, zone, contact or setting. In the VFO: type a frequency. In menus: choose that row. In lists: search | Typing a name: the digit itself |
 | **SK1** (below PTT) | Monitor | – |
 | **SK2** (lower) | The other side, in dual watch | Dual watch |
 | **P1**, **P2** | Home: previous zone, next zone. In menus: left, right | Home: the same |
@@ -72,7 +72,7 @@ firmware. A key that had one now does its default job.
 **Only one talk group.** Hold **#**, choose it, press **OK**. Choose **All talkgroups** to hear everything again.
 
 **The strongest site.** The radio compares the sites when it starts and keeps looking for a stronger one between calls, so it goes back
-by itself after a dropout. It needs a clearly stronger signal (over 6 dB) twice, which keeps it from jumping between two alike.
+by itself after a dropout. It needs a clearly stronger signal (over 6 dB), twice while the site it has is still good. That keeps it from jumping between two alike.
 
 **Zone following.** The radio goes to the zone of the county whose site it hears. Set it in **Systems > Zone follow**:
 
@@ -92,8 +92,8 @@ The radio records the P25 and DMR calls it plays. When it's full, it records ove
 - **Play:** **OK**, **6** Tools, **3** Recordings, then **OK** on one. **#** opens it, to lock or delete it.
 - **FM and air band channels** (experimental) are recorded only after you give them space and choose them ([manual](manual/), chapter 8).
 - **What is recorded:** **Settings > Listening > Record calls**: All, Priority only, Manual, Off.
-- **Manual:** you choose the talk groups, in the editor's **What to record**, or on the radio with **Record its calls** in a talk
-  group's menu. Emergency calls are always recorded.
+- **Manual:** you choose the talk groups, in the editor's **What to record**, or on the radio with **Record its calls** (in WaveX: Record calls)
+  in a talk group's menu. Emergency calls are always recorded.
 - **On the computer:** the editor's **Recordings** page plays them, saves them as WAV files, and saves the call log.
 
 ### The call log
@@ -123,7 +123,8 @@ the last 4, until the radio is turned off. The radio never answers them.
 | What | Where |
 |---|---|
 | Broadcast FM, with presets | **OK**, **0** |
-| Pagers, Boats, Aircraft (experimental) | **OK**, **6** Tools |
+| Pagers, Boats, Aircraft (experimental) | **OK**, **6** Tools. Heard only while their page is open |
+| Satellites, SSTV pictures (experimental, only in a [firmware of your own](#a-firmware-of-your-own)) | **OK**, **6** Tools |
 | The signals around a frequency | Tools, **Spectrum** |
 | An unknown signal | Tools, **Monitor Scan** |
 | Several zones in one scan | Tools, **Scan settings**, **Zones to Scan** |
@@ -140,16 +141,17 @@ The radio keeps working with the old codeplug until the new one is complete, so 
 
 ### Settings: the editor's or the radio's own
 
-Nearly every setting can be made in the editor. Each one starts as **Radio's own** or **Not set**:
+Nearly every setting can be made in the editor. Most start as **Radio's own** or **Not set**:
 
 | In the editor | What happens when you write |
 |---|---|
 | Radio's own / Not set | The radio keeps whatever is set on it |
-| A value | The radio takes it once. You can still change it on the radio, and it stays changed until you write a different value |
+| A value | The radio takes it when you write. You can still change it on the radio. The next write that changes any of these settings sets all the values chosen here again |
 
-Two are kept in the codeplug itself: **Display style** and the **buttons**. The radio writes its own changes into it, so read the
-radio before you write, and they stay as you had them. **Home screen**, **Scan display** and **Clock time zone** can only be
-set in the editor.
+Some are kept in the codeplug itself: **Display style**, the **buttons**, **Zone following**, **Remember P25 sites**, the priority timings and
+the zones to scan. The radio writes its own changes into it, so read the radio before you write, and they stay as you had them.
+**Home screen layout**, **Scan display**, **Clock time zone**, **VFO auto-detect at power up** and the color and brightness of **Night mode**
+can only be set in the editor.
 
 ### Every setting in the editor
 
@@ -170,7 +172,7 @@ set in the editor.
 | Tone volume | 0 to 10 |
 | Scan stop tone | On, Off |
 | Message / alert tones | On, Off |
-| Digital RX level | Normal to -18 dB |
+| Digital RX level | Normal, Auto up, Auto level, or +12 to -18 dB |
 | Quiet until paged | On, Off |
 | Learn pager tones | On, Off |
 
@@ -183,7 +185,7 @@ set in the editor.
 | Home screen layout | Standard, Simple |
 | Night mode | Red or green, and how bright |
 | Brightness | 10 to 100% |
-| Backlight dim / off | 5 s / 20 s to Never |
+| Backlight Dim/Off | 5 s / 20 s to Never |
 | Theme | Dark, Light, High contrast, Red on black |
 | Highlight color | Default, or one of 7 colors |
 | Filled status bar | On, Off |
@@ -192,7 +194,7 @@ set in the editor.
 | Hint row | On, Off |
 | Talkgroup name first | On, Off |
 | Zone name on Home | On, Off |
-| Channel number while scanning | On, Off |
+| Scan channel number | On, Off |
 | Hide second watch pane | On, Off |
 | Units | Metric, Imperial |
 | Status LEDs | Default, Amber while scanning, Off |
@@ -225,7 +227,7 @@ set in the editor.
 | VFO step | Auto to 100 kHz |
 | FM broadcast step | 200 kHz, 100 kHz |
 | Dual watch delay | 0.5 s, 1 s, 1.5 s, 2 s, 3 s, 5 s |
-| Receive past the band table | On, Off |
+| RX past bands | On, Off |
 | Weak UHF boost | On, Off |
 | APRS region | North America (144.39) to Brazil (145.57) |
 | APRS frequency of your own | MHz, 0 for the region’s |
@@ -233,6 +235,7 @@ set in the editor.
 | DMR roaming: look for sites | Synced, Per site, Off |
 | DMR roaming: beacon every | None to 10 min |
 | DMR roaming: beacon length | 1 s to 10 s |
+| Reply window | 0 to 30 s |
 
 **Alerts**
 
@@ -263,9 +266,9 @@ set in the editor.
 | Scan display | Still, or each channel |
 | Empty-channel dwell | 25 ms to 500 ms |
 | Resume after call | 0 s to 10 s |
-| P25 trunked channels in a scan | On, Off |
+| P25 trunked in scan | On, Off |
 | Frequency scan | Fast, Thorough |
-| Monitor Scan finds DMR systems | On, Off |
+| Monitor finds DMR systems | On, Off |
 | VFO scan from | MHz, 0 for the whole band |
 | VFO scan to | MHz, 0 for the whole band |
 
@@ -290,15 +293,15 @@ set in the editor.
 
 <!-- /settings -->
 
-**Only on the radio:** the volume (the knob isn't readable by the firmware) and the frequency trim (**Settings > Advanced**),
-which belongs to one radio and must not be copied to another.
+**Only on the radio:** the volume (the knob isn't readable by the firmware) the frequency trim (**Settings > Advanced**),
+which belongs to one radio and must not be copied to another, and the startup PIN, codeplug password and Programming lock (**Settings > My radio**).
 
 Rows that only matter to a transmitter, such as Talk permit tone, TX timeout and Mic gain, are in neither the radio's menus nor the editor.
 
 ## A firmware of your own
 
 **Flasher > Build your own firmware**: check the features you want, and the Windows program makes the firmware. Most people don't need it: the ready-made one
-has everything. Chapter 19 of the [manual](manual/) explains it.
+has nearly everything. Satellites, SSTV pictures and the debugging log are only in a firmware of your own. Chapter 19 of the [manual](manual/) explains it.
 
 ## Recovery and full backup
 
@@ -328,10 +331,10 @@ Copy your backups to a second drive now and then. They may be the only copy of a
 |---|---|
 | Green | A call |
 | Red | A Priority 1 call |
-| Amber | Looking for the system |
+| Amber | A P25 trunked channel is looking for its system |
 | Flashing red | An emergency call or a fire tone page, until 15 seconds after it |
 | Short amber blink | Scanning, if Status LEDs is set to Scan amber |
-| Fast red and green | The PTT line is stuck: turn the radio off and on |
+| Fast red and green | For half a second: PTT was pressed, nothing is sent. Without end: the PTT line is stuck, turn the radio off and on |
 
 ## How long the memory lasts
 

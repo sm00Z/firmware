@@ -651,6 +651,13 @@ typedef struct {
 	bool pagers, pagers_refused;	// sm00Z: listening to pagers (radio_pagers); not possible on this channel now
 	uint8_t pager_called;		// counts the pages for the owner's
 #endif
+#if CONFIG_SATELLITES
+	uint32_t satellite_hz;	// sm00Z: a satellite is followed: what it sends on; ch.rx_hz is with its shift. 0: none
+#endif
+#if CONFIG_SSTV
+	uint8_t sstv;		// sm00Z: RADIO_LIST_*, SSTV pictures are received (sstv/sstv_store.h has them)
+	bool sstv_away;		// ... on a frequency of its own: RADIO_SSTV_NEXT changes it
+#endif
 #if CONFIG_HEARD_LISTS
 	uint8_t heard;		// sm00Z: RADIO_LIST_*, a page that listens on channels of its own (radio_heard)
 	uint8_t heard_kind;	// which: HEARD_* (storage/heardlog.h)
@@ -855,10 +862,22 @@ enum { RADIO_PAGERS_OFF, RADIO_PAGERS_ALL, RADIO_PAGERS_OWN, RADIO_PAGERS_ON };	
 void radio_req_pagers(uint8_t mode);
 const struct pocsag *radio_pagers(void);
 #endif
+#if CONFIG_SATELLITES
+// sm00Z: receive the satellite looked at (satellite/satellites.h) on hz, moved as it passes, or end that (0). The channel or
+// VFO comes back at the end, or when another request tunes the radio
+void radio_req_satellite(uint32_t hz);
+#endif
+enum { RADIO_LIST_OFF, RADIO_LIST_START, RADIO_LIST_ON, RADIO_LIST_REFUSED };	// START until the receiver is there
+#if CONFIG_SSTV
+// sm00Z: SSTV pictures on the FM channel in use or the satellite followed, from any other channel on the space station's
+// frequencies, the next one with RADIO_SSTV_NEXT: the channel is put back at the end. Any other request ends it, as the channel or the
+// satellite changing does
+enum { RADIO_SSTV_END, RADIO_SSTV_LISTEN, RADIO_SSTV_NEXT };
+void radio_req_sstv(uint8_t what);
+#endif
 #if CONFIG_HEARD_LISTS
 // sm00Z: boats (ais/ais_list.h) or aircraft's messages (acars/acars_list.h), on channels of their own, from any channel: it
 // is put back at the end, or when any other request comes. Any task may read the list while view.heard is RADIO_LIST_ON
-enum { RADIO_LIST_OFF, RADIO_LIST_START, RADIO_LIST_ON, RADIO_LIST_REFUSED };	// START until the receiver is there
 // CLEAR: the list is emptied, it goes on listening. NEXT: the next channel, where the kind has the user pick
 enum { RADIO_HEARD_END, RADIO_HEARD_LISTEN, RADIO_HEARD_CLEAR, RADIO_HEARD_NEXT };
 void radio_req_heard(uint8_t kind, uint8_t what);
@@ -990,6 +1009,7 @@ void radio_req_beep(uint8_t beep);	// or ALERT_REQ_* (alert_sound.h)
 #if CONFIG_ALERTS
 void radio_alert_sounds(const uint8_t set[2]);	// settings_t.alert. Any task
 void radio_pager_sound(uint8_t sound);		// ... settings_t.pager_sound
+void radio_satellite_sound(uint8_t sound);	// ... settings_t.sat_sound
 #endif
 // The same delay_ms later (0 = now): a speaker test can start on a radio whose cable mutes the speaker, after the
 // cable is out. A later request replaces one not yet played

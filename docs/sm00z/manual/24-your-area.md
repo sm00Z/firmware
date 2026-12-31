@@ -33,7 +33,7 @@ Put your own county's zone first: that's the one **Home zone** goes to.
 
 ## Step by step
 
-1. Look up your county and its trunked system on RadioReference.com. The system must be **P25**, on **136-174 or 400-480 MHz**. This radio can't receive 700 and 800 MHz sites.
+1. Look up your county and its trunked system on RadioReference.com. The system must be **P25**, best on **136-174 or 400-480 MHz**. 700 and 800 MHz sites are experimental: turn on **Settings > Advanced > RX past bands**, and the radio tunes 761 to 824 and 849 to 869 MHz. It isn't made for these bands, so reception may be weak. No real system has been confirmed yet.
 2. In the CPS click **New**, and bring the system in as in [chapter 18](18-cps-import.md#from-radioreference), or make it by hand as in [chapter 16](16-cps-trunking.md#make-a-system-by-hand).
 3. Keep only your county's sites in its system. Add a system for each neighbor county you hear.
 4. Make the channels **All** and **Local** ([chapter 14](14-cps-channels.md)). On **Talk groups followed**, choose what each plays.

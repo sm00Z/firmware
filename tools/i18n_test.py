@@ -163,6 +163,11 @@ class Generate(unittest.TestCase):
             errs = i18n.check_translation(msgid, msgstr, msgid) if msgstr else []
             self.assertEqual(bool(errs), msgid in ("Volume ", "Bad"), msgid)
 
+    def test_shorter_choice_of_the_menus_names(self):
+        ok = lambda tr, key=None: not i18n.check_translation("Tools", tr, "x", key=key)
+        self.assertTrue(ok("{Herramientas|Herram.}", "TITLE_TOOLS") and ok("Herramientas", "TITLE_TOOLS"))
+        self.assertFalse(ok("{Herramientas|Herram.}") or ok("Mis {Herramientas|Herram.}", "TITLE_TOOLS"))
+
 
 class Sync(unittest.TestCase):
     def setUp(self):
@@ -294,7 +299,7 @@ class Catalogs(unittest.TestCase):
             to_bytes = i18n.text_to_bytes_wide if wide else i18n.text_to_bytes  # a CJK catalog is UTF-8
             have = {}
             for key, msgid, msgstr, fz in body:
-                usable = msgstr and not fz and not i18n.check_translation(msgid, msgstr, msgid, wide)
+                usable = msgstr and not fz and not i18n.check_translation(msgid, msgstr, msgid, wide, key)
                 if usable and msgid == i18n.bytes_to_text(en[key], key):
                     have[key] = to_bytes(msgstr, msgid)
             for key in ids:

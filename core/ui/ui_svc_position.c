@@ -74,3 +74,37 @@ bool ui_svc_gps_sat(uint8_t i, ui_gps_sat_t *out)
 }
 #endif
 #endif
+#if CONFIG_SATELLITES
+#include "satellite/satellites.h"
+// The clock of the satellites: a second counts, so the fix's age does too, and it goes on without one
+static struct {
+	uint32_t s, ms;		// seconds since 1970 at a hal_millis, 0 not known
+	int16_t tz_min;
+	bool doubt;		// the last fix said another time
+} sat_clock;
+
+int16_t ui_svc_tz_min(void) { return sat_clock.tz_min; }
+
+uint32_t ui_svc_satellites(bool wanted)
+{
+	uint32_t now = hal_millis(), s;
+	position_gps_t g;
+	if (position_gps(&g, now) && g.fix && (s = position_gps_utc(&g)) != 0 && (sat_clock.s == 0 || g.ms - sat_clock.ms >= 1000u)) {
+		// Another time than the clock's counts when the next fix says so too: at midnight the hour can come a moment
+		// before the date
+		uint32_t is = sat_clock.s + (g.ms - sat_clock.ms) / 1000u;
+		sat_clock.doubt = sat_clock.s != 0 && (s > is + 3u || is > s + 3u) && !sat_clock.doubt;
+		sat_clock.s = sat_clock.doubt ? is : s;
+		sat_clock.ms = g.ms;
+		(void)tz_offset_min(g.lat, g.lon, g.date, g.utc_hms, &sat_clock.tz_min);
+	}
+	position_fix_t f;
+	satellite_place_t place;
+	bool here = position_fix(&f, now) != POSITION_SRC_NONE;
+	if (here)
+		place = (satellite_place_t){ f.lat, f.lon, f.alt_m == POSITION_ALT_NONE ? 0 : f.alt_m };
+	s = sat_clock.s != 0 ? sat_clock.s + (now - sat_clock.ms) / 1000u : 0;
+	satellites_poll(wanted, s, here ? &place : NULL);
+	return s;
+}
+#endif

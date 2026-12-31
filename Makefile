@@ -134,6 +134,12 @@ endif
 ifeq ($(CONFIG_ACARS),y)
 CORE_DIRS += core/acars
 endif
+ifeq ($(CONFIG_SATELLITES),y)
+CORE_DIRS += core/satellite
+endif
+ifeq ($(CONFIG_SSTV),y)
+CORE_DIRS += core/sstv
+endif
 ifeq ($(CONFIG_M17),y)
 CORE_DIRS += core/m17
 endif
@@ -412,7 +418,10 @@ $(shell python3 tools/gen_about.py AUTHORS platform/$(PLATFORM)/THIRD_PARTY $(BU
 # (tr_keys.h, rewritten only when a key changed: the dependency files rebuild those); i18n.o is rebuilt when the tables
 # changed. A failure stops the build: the old tables would link without a word
 I18N_OMIT := $(if $(filter y,$(CONFIG_MONITOR_SCAN)),,--without-monitor-scan) \
-             $(if $(filter y,$(CONFIG_CW)),,--without-cw)
+             $(if $(filter y,$(CONFIG_CW)),,--without-cw) \
+             $(if $(filter y,$(CONFIG_SATELLITES)),,--without-satellites) \
+             $(if $(filter y,$(CONFIG_SSTV)),,--without-sstv) \
+             $(if $(filter y,$(CONFIG_RX_ONLY)),--rx-only)
 I18N_GEN := $(shell python3 tools/i18n.py --gen $(BUILD)/gen/lang_tables.h $(I18N_OMIT) || echo i18n-failed)
 ifneq ($(filter i18n-failed,$(I18N_GEN)),)
 $(error tools/i18n.py --gen failed (above))

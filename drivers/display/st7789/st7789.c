@@ -188,6 +188,17 @@ void st7789_write_window_indexed(const st7789_t *p, const uint8_t *fb, const uin
 	b->end();
 }
 
+void st7789_write_row(const st7789_t *p, uint16_t x, uint16_t y, const uint16_t *px, uint16_t w)
+{
+	if (x >= p->width || y >= p->height || w == 0 || w > p->width - x) {
+		return;
+	}
+	p->bus->begin();
+	window(p, x, y, (uint16_t)(x + w), (uint16_t)(y + 1u));
+	p->bus->pixels(px, w);
+	p->bus->end();
+}
+
 void st7789_invert(const st7789_t *p, bool on)
 {
 	p->bus->begin();

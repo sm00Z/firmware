@@ -23,6 +23,7 @@ The last line of a run says how many calls were missed and joined late. The exit
 | `site.c` | A made-up P25 Phase 1 trunked site as symbols, from the firmware's own encoders |
 | `fusion.c` | System Fusion calls on one channel as symbols, from the frame builder of the host tests |
 | `signal.c` | Symbols to the samples the RF chip gives, with noise, echo, fading and a duller or flatter sound path |
+| `picture.c` | SSTV pictures as those samples |
 | `arith.c`, `arith.py` | The emulator's own test: the same sums on the computer and on the emulated processor must give the same. Run it after any change to `emu.c`, with a build's ELF file: it names each instruction form that build uses and the test doesn't |
 | `air.c` | Reads a recording of a real control channel, made with a USB receiver: its messages, and samples for `emu.c` |
 
@@ -38,6 +39,16 @@ Useful runs:
 | Random keys (they change the channel too: only restarts count) | `--runs 8 --seconds 240 monkey=1:5:0.35` |
 | Power cuts inside flash writes | `cutw=8,40,1` |
 | Pictures of the display | `shot=20:/tmp/home.ppm` |
+
+An SSTV picture, for a firmware with `CONFIG_SSTV` (`run.py` leaves the programs and `image.dis` in its folder):
+
+```sh
+picture robot36.s16 20 3                                     # 14 seconds of a carrier, then the picture
+emu image.dis image.bin radio.bin 60 key=3:green key=4:6 key=5:down ... key=9.4:green trace=1 \
+    437550000:robot36.s16 shot=35:half.ppm shot=58:end.ppm    # Tools > SSTV pictures; the keys down to it depend on the features
+```
+
+`trace=1` ends with each task's share of the processor: 71 % idle during a Robot 36 picture.
 
 ## A real site
 

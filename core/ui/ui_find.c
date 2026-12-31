@@ -50,6 +50,12 @@ static const struct {
 #if CONFIG_ACARS
 	{ TRN(ACARS_TITLE_LIST, "Aircraft"), "acars planes airplanes flights messages", SCR_AIRCRAFT },	// sm00Z
 #endif
+#if CONFIG_SATELLITES
+	{ TRN(SAT_TITLE, "Satellites"), "iss space station passes orbit doppler amsat", SCR_SATELLITES },	// sm00Z
+#endif
+#if CONFIG_SSTV
+	{ TRN(SSTV_TITLE, "SSTV pictures"), "slow scan television images space station iss pd120 robot martin scottie", SCR_SSTV },	// sm00Z
+#endif
 #if CONFIG_SPECTRUM
 	{ TRN(SPECTRUM_TITLE, "Spectrum"), "waterfall signals panorama rf sweep", SCR_SPECTRUM },	// sm00Z
 #endif

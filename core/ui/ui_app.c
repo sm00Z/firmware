@@ -176,7 +176,7 @@ static void update_focus_target(void)
 		ui_svc_focus_target(0, false);
 }
 
-#if CONFIG_BACKLIGHT_TEST || CONFIG_TONE_SCAN || CONFIG_STARTUP_PIN || CONFIG_MONITOR_SCAN || CONFIG_CW || CONFIG_PAGERS || CONFIG_HEARD_LISTS || CONFIG_APRS_MAP
+#if CONFIG_BACKLIGHT_TEST || CONFIG_TONE_SCAN || CONFIG_STARTUP_PIN || CONFIG_MONITOR_SCAN || CONFIG_CW || CONFIG_PAGERS || CONFIG_HEARD_LISTS || CONFIG_SATELLITES || CONFIG_SSTV || CONFIG_APRS_MAP
 // Screens from the top down to stack level `from` run their leave hooks.
 static void left(uint8_t from)
 {
@@ -3378,6 +3378,12 @@ static void use_tick(const radio_view_t *v)
 #if CONFIG_HEARD_LISTS
 	signal_tool = signal_tool || v->heard == RADIO_LIST_ON;
 #endif
+#if CONFIG_SATELLITES
+	signal_tool = signal_tool || v->satellite_hz != 0;
+#endif
+#if CONFIG_SSTV
+	signal_tool = signal_tool || v->sstv == RADIO_LIST_ON;
+#endif
 	if (v->state != RS_IDLE || v->scan != 0 || v->hotspot || v->bcast || signal_tool) {
 		last_use_ms = now;
 		off_warned = false;
@@ -3686,6 +3692,14 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
 #endif
 #if UI_ALERT_SCREENS
 	ui_alerted_poll(v);
+#endif
+#if CONFIG_SATELLITES
+	if (!soft_off)
+		ui_satellites_poll(v);
+#endif
+#if CONFIG_SSTV
+	if (!soft_off)
+		ui_sstv_poll();
 #endif
 #if CONFIG_TONE_LEARN
 	ui_learned_poll();

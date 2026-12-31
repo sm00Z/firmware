@@ -66,7 +66,8 @@ int main(void)
 	CHECK(strcmp(TR(TITLE_SETTINGS, "Settings"), "Ajustes") == 0);
 	CHECK(strcmp(tr(settings), "Ajustes") == 0);
 	CHECK(strcmp(tr_en(settings), "Settings") == 0);	// Find matches both
-	CHECK(strcmp(TR(SET_LABEL_LANGUAGE, "Language"), "Idioma/Language") == 0);
+	CHECK(strcmp(TR(SET_LABEL_LANGUAGE, TEXT_ALT_OPEN "Language" TEXT_ALT_NEXT "Lang." TEXT_ALT_CLOSE),
+		     TEXT_ALT_OPEN "Idioma/Language" TEXT_ALT_NEXT "Idioma" TEXT_ALT_CLOSE) == 0);
 	CHECK(strcmp(TR(SET_ROW_POWER_SAVING, "Power saving"), "Ahorro de energ\xED" "a") == 0);
 	CHECK(strcmp(TR(LABEL_POWER, "Power"), "Potencia") == 0);
 	CHECK(strcmp(TR(QUICK_LABEL_POWER, TEXT_ALT_OPEN "Power" TEXT_ALT_NEXT "Pwr" TEXT_ALT_CLOSE),

@@ -39,6 +39,8 @@ void st7789_write_rows_indexed(const st7789_t *p, const uint8_t *fb, const uint1
 // from (x, y) (hal_display_t fb_safe_area: the safe area inside the insets), at scale 1. Clipped to the panel
 void st7789_write_window_indexed(const st7789_t *p, const uint8_t *fb, const uint16_t *palette, uint16_t x, uint16_t y,
 				 uint16_t w, uint16_t y0, uint16_t y1);
+// w RGB565 pixels on row y from x (hal_display_t flush_row)
+void st7789_write_row(const st7789_t *p, uint16_t x, uint16_t y, const uint16_t *px, uint16_t w);
 void st7789_fill(const st7789_t *p, uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1, uint16_t color);
 void st7789_invert(const st7789_t *p, bool on);
 void st7789_display_on(const st7789_t *p, bool on);

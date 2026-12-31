@@ -25,6 +25,7 @@
 #include "dmr/ambe/ambeVoice.h"
 #if CONFIG_CALL_RECORD
 #include "radio/radio_rec.h"
+#include "radio/radio_sstv.h"
 #include "storage/callhist.h"
 uint32_t dmr_iddb_end(void) { return 0; }
 static bool rec_pc_writes;
@@ -215,7 +216,17 @@ static char dtmf_on;		// tx_dtmf: the digit sounding
 static bool r_tx_dtmf(char digit) { dtmf_on = digit; return true; }
 static int16_t ref_trim_ppb = 1;	// ref_trim: the last trim (1: never called)
 static bool r_ref_trim(int16_t ppb) { ref_trim_ppb = ppb; return true; }
-static hal_radio_t fake_radio = { .init = r_init, .set_mode = r_set_mode, .rx = r_rx, .tx = r_tx, .tx_off = r_tx_off,
+static bool move_no;
+static unsigned moves;
+static bool r_rx_move(uint32_t hz)
+{
+	if (move_no)
+		return false;
+	hw.rx_hz = hz;
+	moves++;
+	return true;
+}
+static hal_radio_t fake_radio = { .rx_move = r_rx_move, .init = r_init, .set_mode = r_set_mode, .rx = r_rx, .tx = r_tx, .tx_off = r_tx_off,
 					.status = r_status, .audio = r_audio, .tx_tone = r_tx_tone,
 					.tx_tone_key = r_tx_tone_key, .tx_dtmf = r_tx_dtmf, .ref_trim = r_ref_trim
 #if CONFIG_MONITOR_SCAN
@@ -830,6 +841,7 @@ static int kv_value_at(const uint8_t *v, int len, uint16_t offset, void *buf, ui
 	memcpy(buf, v + (offset < len ? offset : len), (size_t)(left < max ? left : max));
 	return left;
 }
+static uint8_t kv_cmode_all;	// ... of every contact, 0 none (test_p25_phase2_scanner)
 static int16_t kv_cmode = -1;	// W2WFP: byte 0 of the contacts' modes (w2wfp.md 20), -1 absent
 static int16_t kv_csys3 = -1;	// W2WFP: contact 3's trunked system (w2wfp.md 28), -1 the key absent
 #include "sim/kv_records.h"
@@ -873,6 +885,10 @@ int codeplug_kv_get_at(uint16_t key, uint16_t offset, void *buf, uint16_t max)
 			return 0;
 		}
 		*(uint8_t *)buf = offset == 2 ? (uint8_t)kv_csys3 : 0u;
+		return 1;
+	}
+	if (key == CODEPLUG_KEY_W2_CONTACT_MODE && kv_cmode_all != 0 && max != 0) {
+		*(uint8_t *)buf = kv_cmode_all;
 		return 1;
 	}
 	if (key == CODEPLUG_KEY_W2_CONTACT_MODE && kv_cmode >= 0 && max != 0) {
@@ -2376,6 +2392,10 @@ static void run(uint32_t ms)
 #if CONFIG_CALL_RECORD
 		if (now % rec_every == 0)
 			radio_rec_poll(now);
+#endif
+#if CONFIG_SSTV
+		if (now % 100u == 0)
+			radio_sstv_poll(now);
 #endif
 	}
 }
@@ -3883,7 +3903,7 @@ static void test_persist(void)
 	settings_t *st = settings_begin();
 	st->squelch = 2;
 	st->master_power = 0;
-	st->unused_dmr_id = 9997001;
+	memcpy(st->sat, &(uint32_t){ 9997001 }, 4);	// the old override
 	settings_end(now);
 	req(RREQ_RELOAD, 0);
 	CHECK(sm.view.squelch == 2 && !sm.view.temporary);
@@ -6494,6 +6514,52 @@ static void test_cp_settings(void)
 	ui_svc_keys_poll();
 	(void)ui_svc_w2_take();
 }
+
+#if CONFIG_SATELLITES && CONFIG_ALERTS
+// sm00Z: the satellite reminder's settings, in bytes an older record may have an own DMR ID in
+static void test_satellite_settings(void)
+{
+	static const uint8_t ids[] = { UI_SET_SAT_REMIND, UI_SET_SAT_BEFORE, UI_SET_SAT_HEIGHT, UI_SET_SHOW_SATELLITE, UI_SET_COLOR_SATELLITE,
+				       UI_SET_ALERT_SATELLITE };
+	static const int16_t none[] = { 0, 5, 20, UI_SHOW_KEEP, 0, ALERT_SND_STANDARD }, want[] = { 1, 10, 40, 2, 3, ALERT_SND_CHIME };
+	settings_t *st;
+	for (unsigned k = 0; k < sizeof ids; k++) {		// each alone set, the others stay the defaults, an old ID gone
+		st = settings_begin();
+		memcpy(st->sat, &(uint32_t){ 0xFFFFFFu - k }, 4);
+		settings_end(now);
+		for (unsigned i = 0; i < sizeof ids; i++)
+			CHECK(ui_svc_setting_get(ids[i]) == none[i]);
+		CHECK(ui_svc_setting_set(ids[k], want[k]));
+		for (unsigned i = 0; i < sizeof ids; i++)
+			CHECK(ui_svc_setting_get(ids[i]) == (i == k ? want[i] : none[i]));
+	}
+	st = settings_begin();
+	memset(st->sat, 0, 4);
+	settings_end(now);
+	// From the codeplug, all six; then out of range ones, brought in
+	const uint8_t a[] = { 100, 1, 0, 101, 10, 0, 102, 40, 0, 103, 2, 0, 104, 3, 0, 105, ALERT_SND_CHIME, 0 };
+	const uint8_t b[] = { 101, 0, 0, 102, 200, 0, 105, 99, 0 };
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_SCAN_SETTINGS, a, sizeof a));
+	cp_serial++;
+	ui_svc_keys_poll();
+	(void)ui_svc_w2_take();
+	for (unsigned i = 0; i < sizeof ids; i++)
+		CHECK(ui_svc_setting_get(ids[i]) == want[i]);
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_SCAN_SETTINGS, b, sizeof b));
+	cp_serial++;
+	ui_svc_keys_poll();
+	(void)ui_svc_w2_take();
+	CHECK(ui_svc_setting_get(UI_SET_SAT_BEFORE) == 1 && ui_svc_setting_get(UI_SET_SAT_HEIGHT) == 90);
+	CHECK(ui_svc_setting_get(UI_SET_ALERT_SATELLITE) == ALERT_SND_COUNT - 1 && ui_svc_setting_get(UI_SET_SAT_REMIND) == 1);
+	st = settings_begin();
+	memset(st->sat, 0, 4);
+	settings_end(now);
+	CHECK(codeplug_kv_remove(CODEPLUG_KEY_SCAN_SETTINGS));
+	cp_serial++;
+	ui_svc_keys_poll();
+	(void)ui_svc_w2_take();
+}
+#endif
 
 #if CONFIG_W2_STYLES
 // W2WFP display styles (w2wfp.md 30): the style, the clock's offset and the extras follow the codeplug's keys at every
@@ -9884,6 +9950,7 @@ static void p2_call(uint8_t slot, uint8_t algid, uint16_t sfs)
 }
 
 // The MAC PDU of a signaling burst
+static uint16_t p2_tg = 201;	// whose call it is
 static void p2_pdu(uint8_t *pdu, uint8_t type)
 {
 	memset(pdu, 0, P25P2_PDU_BYTES);
@@ -9893,12 +9960,14 @@ static void p2_pdu(uint8_t *pdu, uint8_t type)
 		pdu[13] = 0;
 		pdu[14] = (uint8_t)(1001 >> 8);
 		pdu[15] = (uint8_t)1001;
-		pdu[17] = 201;
+		pdu[16] = (uint8_t)(p2_tg >> 8);
+		pdu[17] = (uint8_t)p2_tg;
 	} else if (type == P2_ACTIVE) {
 		pdu[0] = P25P2_MAC_ACTIVE << 5;
 		pdu[1] = P25P2_MSG_GRP_VCU;
 		pdu[2] = p2s.algid != P25_ALGID_CLEAR ? P25_SVC_PROTECTED : 0;
-		pdu[4] = 201;
+		pdu[3] = (uint8_t)(p2_tg >> 8);
+		pdu[4] = (uint8_t)p2_tg;
 		pdu[6] = (uint8_t)(1001 >> 8);
 		pdu[7] = (uint8_t)1001;
 	} else if (type == P2_END) {
@@ -9906,7 +9975,8 @@ static void p2_pdu(uint8_t *pdu, uint8_t type)
 		pdu[2] = (uint8_t)(TS_NAC >> 8);
 		pdu[3] = (uint8_t)TS_NAC;
 		memset(pdu + 13, 0xFF, 3);
-		pdu[17] = 201;
+		pdu[16] = (uint8_t)(p2_tg >> 8);
+		pdu[17] = (uint8_t)p2_tg;
 	} else {
 		pdu[0] = P25P2_MAC_IDLE << 5 | P25P2_OFFSET_NONE << 2;
 	}
@@ -11257,6 +11327,64 @@ static void trace_first_call(void)
 }
 #endif
 
+#if CONFIG_GPS
+static void rec_fix(uint32_t hms, uint32_t date)
+{
+	char b[96];
+	int n = snprintf(b, sizeof b, "$GPRMC,%06u.000,A,3000.0000,N,08700.0000,W,0.00,0.00,%06u,,,A", (unsigned)hms, (unsigned)date);
+	uint8_t sum = 0;
+	for (int i = 1; i < n; i++)
+		sum ^= (uint8_t)b[i];
+	n += snprintf(b + n, sizeof b - (size_t)n, "*%02X", sum);
+	position_nmea(b, (size_t)n, true, now);
+	run(300);
+}
+
+// The recordings' clock goes on when the satellites are lost (once it stood still for up to a minute, the age at which a fix is
+// dropped), and at midnight, when the hour comes a moment before the date
+static void test_rec_clock(void)
+{
+	setup_codeplug_p25();
+	sim_flash_create(0x330000u, &rec_map);
+	CHECK(storage_init());
+	start();
+	gps_here = true;
+	rec_fix(50000, 291226);
+	rec_fix(50000, 291226);
+	uint32_t t0 = now, s0 = radio_rec_time(now);
+	CHECK(s0 >= 1798520400u && s0 <= 1798520401u);		// December 29, 2026, 05:00:00
+	for (uint32_t s = 0; s < 80; s++) {
+		run(1000);
+		uint32_t is = radio_rec_time(now), want = s0 + (now - t0) / 1000u;
+		CHECK(is + 1u >= want && is <= want + 1u);
+	}
+	// Midnight: the new hour with the old date, once
+	rec_fix(235958, 291226);
+	run(1000);
+	rec_fix(235959, 291226);
+	uint32_t d = radio_rec_time(now);
+	CHECK(d + 1u >= 1798588799u && d <= 1798588800u);
+	run(1000);
+	rec_fix(0, 291226);
+	CHECK(radio_rec_time(now) - d <= 2u);
+	run(1000);
+	rec_fix(1, 301226);
+	CHECK(radio_rec_time(now) - d <= 3u);
+	// Really another time: with the second fix that says so
+	run(1000);
+	rec_fix(120000, 301226);
+	CHECK(radio_rec_time(now) - d <= 4u);
+	run(1000);
+	rec_fix(120001, 301226);
+	CHECK(radio_rec_time(now) - (d + 43200u) <= 4u);
+	run(POSITION_STALE_MS);		// no fix is left for the tests after this one
+	gps_here = false;
+	sim_flash.map = NULL;
+	sim_flash_free();
+	storage_init();
+}
+#endif
+
 static void test_call_rec(void)
 {
 	callrec_ref_t r[16];
@@ -11650,6 +11778,39 @@ static void test_p25_phase2_scanner(void)
 	ambeVoiceGetStats(&as);
 	CHECK(rv.state == RADIO_REC_IDLE && as.rx_frames >= i[0].frames - 2u);
 
+	// Its half rate voice doesn't make it a DMR call. Priority only: 301 has one on another system and is kept, 201 has
+	// none and isn't. Manual: the P25 talk group that is chosen, not a DMR one with its number
+	{
+		static const struct { uint8_t mode; uint16_t tg; uint8_t contact, kept; } want[] = {
+			{ RADIO_REC_PRIO, 201, 0, 0 }, { RADIO_REC_PRIO, 301, 0, 1 }, { RADIO_REC_PICK, 201, 3, 1 },
+			{ RADIO_REC_PICK, 201, 1, 0 }, { RADIO_REC_PICK, 202, 3, 0 } };
+		const uint8_t other[] = { 7, P25_CP_ENTRY_POLICY, 0xFF, 0, 0x2D, 0x01, 1 };	// 301
+		uint8_t sys7[CODEPLUG_SYS_HDR + 8] = { CODEPLUG_KIND_P25_TRUNK };
+		CHECK(codeplug_kv_set((uint16_t)(CODEPLUG_KEY_SYS_CHAN + 201u), other, sizeof other));
+		CHECK(codeplug_kv_set((uint16_t)(CODEPLUG_KEY_SYSTEM + 7u), sys7, sizeof sys7));
+		rec_contact = (contact_t){ "Chosen", 201, CONTACT_GROUP, 0 };
+		for (unsigned k = 0; k < sizeof want / sizeof want[0]; k++) {
+			uint16_t had = rec_list(r, i, 4), tg = p2_tg = want[k].tg;
+			radio_rec_set_mode(want[k].mode);
+			rec_chosen = want[k].contact != 0;
+			kv_cmode_all = (uint8_t)(want[k].contact * 0x55);	// (four contacts' modes in a byte)
+			p2_call(0, P25_ALGID_CLEAR, 12);
+			site.grant_tg = tg;
+			site.grant_ch = 0x3018;
+			run(1500);
+			CHECK(v->phase == 2 && (v->flags & RADIO_P25_PLAYED));
+			site.grant_tg = 0;
+			run(5000);
+			CHECK(rec_list(r, i, 4) == had + want[k].kept && (!want[k].kept || (i[0].dst == tg && i[0].codec == CALLREC_AMBE)));
+			if (want[k].kept)
+				CHECK(callrec_delete(&r[0]));
+		}
+		radio_rec_set_mode(RADIO_REC_ALL);
+		rec_chosen = false;
+		kv_cmode_all = 0;
+		p2_tg = 201;
+	}
+
 	// Encrypted: nothing recorded
 	p2_call(1, 0x84, 6);
 	site.grant_tg = 201;
@@ -11701,6 +11862,9 @@ static void test_p25(void)
 {
 #if CONFIG_CALL_RECORD && CONFIG_P25_TRUNK
 	test_call_rec();
+#if CONFIG_GPS
+	test_rec_clock();
+#endif
 #endif
 #if CONFIG_P25_TRUNK
 	test_p25_trunk();
@@ -13216,6 +13380,31 @@ static void test_nxdn_trunk_rx_only(void)
 	board_rx_ext_set(false);
 }
 
+// A trunked NXDN channel that the codeplug doesn't mark RX only: a listen-only build follows the site all the same and never
+// asks to register (every try would interrupt what it hears); a transmitting one does
+static void test_nxdn_trunk_listens(void)
+{
+	setup_codeplug_nxdn();
+	start();
+	req(RREQ_VFO, 1);
+	req(RREQ_VFO_SET, 446100000);
+	req(RREQ_MODE, RADIO_MODE_NXDN);
+	radio_nxdn_settings_t set = nxdn_default_set;
+	set.trunk = RADIO_NXDN_TRUNK_ALL;
+	radio_req_nxdn_settings(&set);
+	CHECK(sm.view.ch.rx_hz == 446100000 && !sm.view.ch.rx_only && radio_nxdn_trunked());
+	CHECK(radio_nxdn_trunk_tx() == !CONFIG_RX_ONLY);
+#if CONFIG_RX_ONLY
+	int before = hw.tx_calls;
+	for (int i = 0; i < 200; i++) {
+		run(100);
+		CHECK(radio_nxdn_trunk_burst_hz() == 0 && !sm.air_tx);
+	}
+	CHECK(hw.tx_calls == before && sm.view.nxdn.tstate == RADIO_NXDN_TS_CONTROL);
+#endif
+	nxdn_defaults();
+}
+
 static void test_nxdn_scrambler(void)
 {
 	setup_codeplug_nxdn();
@@ -13400,6 +13589,7 @@ static void test_nxdn(void)
 	test_w2_talk_confirm();
 	test_nxdn_scrambler();
 	test_nxdn_trunk_rx_only();
+	test_nxdn_trunk_listens();
 	test_nxdn_monitor();
 #if CONFIG_AIR_AES
 	test_nxdn_aes();
@@ -17506,6 +17696,157 @@ static void test_pagers(void)
 }
 #endif
 
+#if CONFIG_SATELLITES
+// --- A satellite followed ---
+#include "satellite/satellites.h"
+#include "storage/heardlog.h"
+static uint32_t sat_now;	// what satellites_hz answers here: satellites.c has a test of its own (satelliteTest)
+uint32_t satellites_hz(void) { return sat_now; }
+const char *satellites_followed(void) { return "Mesa-Sat 1"; }
+void satellites_poll(bool wanted, uint32_t utc, const satellite_place_t *place) { (void)wanted; (void)utc; (void)place; }
+
+static void test_satellite(void)
+{
+	const uint32_t hz = 437800000;
+	setup_codeplug();
+	add(1, "Wide", 155500000, RADIO_MODE_FM, true, 0);
+	add(2, "Digital", 154430000, RADIO_MODE_DMR, true, 0);
+	add(3, "Narrow", 155000000, RADIO_MODE_FM, false, 0);
+	start();
+	run(200);
+	for (unsigned from = 0; from < 4; from++) {
+		if (from < 3)
+			req(RREQ_ZONE_POS, (int32_t)from);
+		else
+			req(RREQ_VFO, 1);
+		run(300);
+		channel_t was = sm.view.ch;
+		uint8_t base = sm.base_mode;
+		bool vfo = sm.view.vfo;
+		settings_t before = *settings_begin();
+		settings_end(now);
+		sat_now = from == 1 ? 0 : hz + 10100;	// not worked out yet: begins on the frequency itself
+		move_no = from == 2;			// a board that can't: tuned anew each time
+		req(RREQ_SATELLITE, (int32_t)hz);
+		run(100);
+		CHECK(sm.view.satellite_hz == hz && sm.view.ch.mode == RADIO_MODE_FM && sm.view.ch.bw == RADIO_BW_25K &&
+		      sm.view.ch.rx_only && !sm.view.vfo);
+		CHECK(hw.rx_hz == (from == 1 ? hz : hz + 10100) && hw.rx_bw == RADIO_BW_25K);
+		// A whole pass: never more than the step away, moved without a new set-up, the squelch stays as it is
+		int calls = hw.rx_calls;
+		moves = 0;
+		hw.st.noise = 10;
+		hw.st.rssi_dbm = -100;
+		run(500);
+		CHECK(sm.view.state == RS_RX && hw.audio);
+		for (int32_t off = 10100; off >= -10100; off -= 25) {
+			sat_now = (uint32_t)((int32_t)hz + off);
+			run(100);
+			int32_t d = (int32_t)(hw.rx_hz - sat_now);
+			CHECK(d < 400 && d > -400 && hw.rx_hz == sm.view.ch.rx_hz && sm.view.satellite_hz == hz);
+			if (!move_no)
+				CHECK(sm.view.state == RS_RX && hw.audio);
+		}
+		CHECK(move_no ? moves == 0 && hw.rx_calls > calls + 45 : moves >= 45 && moves <= 52 && hw.rx_calls == calls);
+		// What another page left there, or a frequency the radio can't tune: not followed
+		uint32_t at = hw.rx_hz;
+		sat_now = 145800000;
+		run(300);
+		CHECK(hw.rx_hz == at);
+		// The volume, a beep, the squelch and Monitor leave it; the other frequency of the same one
+		req(RREQ_VOLUME, 5);
+		req(RREQ_SQUELCH, 1);
+		req(RREQ_MONITOR, 1);
+		req(RREQ_MONITOR, 0);
+		run(100);
+		CHECK(sm.view.satellite_hz == hz && hw.rx_hz == at);
+		sat_now = 0;
+		req(RREQ_SATELLITE, 145800000);
+		run(100);
+		CHECK(sm.view.satellite_hz == 145800000 && hw.rx_hz == 145800000);
+		sat_now = 145803300;
+		run(100);
+		CHECK(hw.rx_hz == 145803300);
+		hw.st.noise = 120;
+		hw.st.rssi_dbm = -125;
+		run(35000);		// quiet for long: no battery saving
+		CHECK(!sm.view.rx_sleeping && sm.view.satellite_hz == 145800000);
+		req(RREQ_SATELLITE, 0);
+		run(300);
+		uint8_t st_now = sm.view.state;
+		CHECK(sm.view.satellite_hz == 0 && st_now == RS_IDLE && memcmp(&was, &sm.view.ch, sizeof was) == 0 &&
+		      sm.base_mode == base && sm.view.vfo == vfo && hw.rx_hz == was.rx_hz);
+		CHECK(memcmp(&before, settings_begin(), sizeof before) == 0);
+		settings_end(now);
+		sat_now = hz + 5000;
+		run(300);
+		CHECK(hw.rx_hz == was.rx_hz);	// ended: nothing moves the channel
+	}
+	req(RREQ_VFO, 0);
+	run(300);
+	// Any other request that tunes the radio: from the channel it was on
+	static const struct { uint8_t type; int32_t arg; uint32_t hz; } ends[] = {
+		{ RREQ_CH_STEP, 1, 154430000 }, { RREQ_ZONE_POS, 2, 155000000 }, { RREQ_RELOAD, 0, 155500000 }, { RREQ_CLEAR_TEMP, 0, 155500000 },
+		{ RREQ_STANDBY, 1, 155500000 },
+#if CONFIG_BCAST_FM
+		{ RREQ_FMR, 0, 155500000 },
+#endif
+	};
+	for (unsigned i = 0; i < sizeof ends / sizeof ends[0]; i++) {
+		req(RREQ_ZONE_POS, 0);
+		run(300);
+		req(RREQ_SATELLITE, (int32_t)hz);
+		run(300);
+		CHECK(sm.view.satellite_hz == hz);
+		req(ends[i].type, ends[i].arg);
+		run(500);
+		CHECK(sm.view.satellite_hz == 0 && sm.view.ch.rx_hz == ends[i].hz && hw.rx_hz == ends[i].hz);
+		req(RREQ_SATELLITE, 0);		// the page's own end after it
+		if (ends[i].type == RREQ_STANDBY) {
+			req(RREQ_SATELLITE, (int32_t)hz);
+			CHECK(sm.view.satellite_hz == 0);	// asleep
+			req(RREQ_STANDBY, 0);
+		}
+		run(100);
+		CHECK(sm.view.ch.rx_hz == ends[i].hz);
+	}
+	req(RREQ_SATELLITE, 1000);
+	run(100);
+	CHECK(sm.view.satellite_hz == 0);	// no band of the radio's
+#if CONFIG_SCAN
+	req(RREQ_ZONE_POS, 0);
+	run(300);
+	req(RREQ_SCAN, RSCAN_ZONE);
+	run(1000);
+	req(RREQ_SATELLITE, (int32_t)hz);
+	run(300);
+	CHECK(sm.view.satellite_hz == hz && sm.view.scan == 0);
+	req(RREQ_SCAN, RSCAN_ZONE);
+	run(300);
+	CHECK(sm.view.satellite_hz == 0 && sm.view.scan != 0);
+	req(RREQ_SCAN, RSCAN_STOP);
+	run(300);
+#endif
+#if CONFIG_AIS
+	// The boats take the receiver, and give back the channel, not the satellite
+	req(RREQ_ZONE_POS, 0);
+	run(300);
+	req(RREQ_SATELLITE, (int32_t)hz);
+	run(300);
+	req(RREQ_HEARD, HEARD_BOATS << 8 | RADIO_HEARD_LISTEN);
+	run(300);
+	CHECK(sm.view.satellite_hz == 0 && sm.view.heard == RADIO_LIST_ON);
+	req(RREQ_SATELLITE, (int32_t)hz);
+	run(300);
+	CHECK(sm.view.satellite_hz == hz && sm.view.heard == RADIO_LIST_OFF);
+	req(RREQ_SATELLITE, 0);
+	run(300);
+	CHECK(sm.view.ch.rx_hz == 155500000 && hw.rx_hz == 155500000);
+#endif
+	sat_now = 0;
+}
+#endif
+
 #if CONFIG_AIS
 #include "ais_signal.h"
 #include "ais/ais_list.h"
@@ -18141,6 +18482,258 @@ static void test_scan_thorough(void)
 #include "radioYsf.h"
 #endif
 
+#if CONFIG_SSTV
+// sm00Z: SSTV pictures (docs/spec/sstv.md 5): sstvTest has the receiver, sstvStoreTest the flash; here a picture's sound goes
+// through the radio to the flash, on a channel, a satellite and from a digital channel, and whatever ends it on its way
+#include "sstv_signal.h"
+#include "sstv/sstv_store.h"
+static const hal_flash_map_t sstv_map = {
+	.settings_addr = 0x11000u, .settings_size = 0x8000u, .journal_addr = 0x19000u,
+	.openfw_eeprom = 0, .openfw_flash = 0x20000u, .openfw_end = 0x300000u,
+	.calibration_addr = 0x10000u, .calibration_size = 0x200u,
+	.history_addr = 0x500000u, .history_size = 0x4000u, .record_end = 0x4FB000u,
+	.sstv_addr = 0x4FB000u - SSTV_AREA_BYTES, .sstv_size = SSTV_AREA_BYTES,
+};
+static tx_image_t sstv_im;
+
+// The rows are the picture's from `first` on
+static bool sstv_like(const sstv_pic_t *p, uint16_t first)
+{
+	uint8_t y[SSTV_WIDTH], c[SSTV_WIDTH];
+	double e = 0;
+	for (uint16_t r = 0; r < p->rows; r++) {
+		if (!sstv_store_row(p->number, r, y, c))
+			return false;
+		for (unsigned x = 0; x < SSTV_WIDTH; x++) {
+			double d = y[x] - tx_y(sstv_im.rgb[r + first][x]);
+			e += d * d;
+		}
+	}
+	return p->rows != 0 && 10 * log10(255 * 255 * (double)SSTV_WIDTH * p->rows / (e + 1)) > 24;
+}
+
+static void sstv_play(const int16_t *pcm, size_t n)
+{
+	static const int16_t silence[800];
+	wx_air.live = true;		// as fast as it is heard
+	wx_air.at = now;
+	wx_air.pcm = pcm != NULL ? pcm : silence;
+	wx_air.n = pcm != NULL ? n : 800;
+	wx_air.pos = 0;
+}
+
+static void test_sstv(void)
+{
+	sstv_pic_t p;
+	size_t n;
+	callrec_stats_t cs;
+	for (unsigned y = 0; y < 256; y++)
+		for (unsigned x = 0; x < 320; x++) {
+			sstv_im.rgb[y][x][0] = (uint8_t)(x * 4 / 5);
+			sstv_im.rgb[y][x][1] = (uint8_t)(y);
+			sstv_im.rgb[y][x][2] = (uint8_t)((x / 40 + y / 40) % 2 ? 220 : 40);
+		}
+	tx_path_t path = TX_PATH;
+	path.cnr_db = 14;
+	tx_sound_t o = { 0 };
+	tx_picture(&o, &sstv_im, SSTV_ROBOT36, 0, 999);
+	tx_tone(&o, 400, .5);
+	int16_t *pcm = tx_air(&o, &path, &n);
+	free(o.s);
+	setup_codeplug();
+	add(1, "Wide", 155500000, RADIO_MODE_FM, true, 0);
+	add(2, "Digital", 154430000, RADIO_MODE_DMR, true, 0);
+	add(3, "Phase one", 154280000, RADIO_MODE_P25, true, 0);
+	sim_flash_create(0x510000u, &sstv_map);
+	CHECK(storage_init());
+	start();
+	run(12000);
+	callrec_stats(&cs);
+	CHECK(cs.ready && cs.sectors == (0x4FB000u - SSTV_AREA_BYTES - 0xD8000u) / 4096u);	// the recordings end where they begin
+	CHECK(sm.view.sstv == RADIO_LIST_OFF && sstv_store_count() == 0 && sstv_store_room() == 10);
+	// On the FM channel in use
+	req(RREQ_SSTV, 1);
+	run(100);
+	CHECK(sm.view.sstv == RADIO_LIST_ON && hw.rx_hz == 155500000 && !sm.view.sstv_away && wx_air.on);
+	sstv_play(pcm, n);
+	hw.st.noise = 10;
+	hw.st.rssi_dbm = -100;
+	run(20000);
+	CHECK(sm.view.state == RS_RX && hw.audio);		// heard as it comes in
+	CHECK(sstv_store_live(&p) && p.mode == SSTV_ROBOT36 && p.rows > 100 && p.rows < 140 && sstv_store_count() == 0);
+	req(RREQ_VOLUME, 5);
+	req(RREQ_SSTV, 1);	// asked for again: nothing changes
+	run(17500);
+	sstv_play(NULL, 0);
+	run(2000);
+	CHECK(!sstv_store_live(&p) && sstv_store_count() == 1 && sstv_store_get(0, &p) && p.rows == 240 && p.flags == 0 &&
+	      p.hz == 155500000 && strcmp(p.from, "Wide") == 0 && sstv_like(&p, 0));
+	run(300000);		// quiet for long: no battery saving
+	CHECK(sm.view.sstv == RADIO_LIST_ON && !sm.view.rx_sleeping && sstv_store_count() == 1);
+	req(RREQ_SSTV, 0);
+	run(300);
+	CHECK(sm.view.sstv == RADIO_LIST_OFF && sm.view.ch.rx_hz == 155500000);
+	// From a digital channel: the space station's frequency, and back. Left in the middle, the picture is kept as it is
+	req(RREQ_ZONE_POS, 1);
+	run(300);
+	channel_t was = sm.view.ch;
+	uint8_t base = sm.base_mode;
+	settings_t digital = *settings_begin();
+	settings_end(now);
+	req(RREQ_SSTV, 1);
+	run(500);
+	CHECK(sm.view.sstv == RADIO_LIST_ON && sm.view.sstv_away && hw.rx_hz == 437550000 && sm.view.ch.mode == RADIO_MODE_FM && sm.view.ch.rx_only);
+	sstv_play(pcm, n);
+	run(16000);
+	CHECK(memcmp(&digital, settings_begin(), sizeof digital) == 0);
+	settings_end(now);
+	req(RREQ_SSTV, 0);
+	run(500);
+	CHECK(sm.view.sstv == RADIO_LIST_OFF && memcmp(&was, &sm.view.ch, sizeof was) == 0 && sm.base_mode == base && hw.rx_hz == 154430000);
+	CHECK(sstv_store_count() == 2 && sstv_store_get(0, &p) && p.flags == SSTV_CUT && p.rows >= 84 && p.rows <= 100 &&
+	      p.hz == 437550000 && strcmp(p.from, "SSTV") == 0 && sstv_like(&p, 0));
+	// The other frequencies: a picture goes on while the pass is followed by hand, in the same band; the other band ends it
+	static const uint32_t steps[] = { 437545000, 437540000, 145800000, 437560000, 437555000, 437550000 };
+	req(RREQ_SSTV, 1);
+	run(500);
+	sstv_play(pcm, n);
+	run(12000);
+	for (unsigned i = 0; i < 2; i++) {
+		req(RREQ_SSTV, 2);
+		run(9000);
+		CHECK(sm.view.sstv == RADIO_LIST_ON && hw.rx_hz == steps[i] && sm.view.ch.rx_hz == steps[i] && sstv_store_live(&p) && p.rows > 60);
+	}
+	run(9000);
+	sstv_play(NULL, 0);
+	run(2000);
+	CHECK(sstv_store_get(0, &p) && p.rows == 240 && p.flags == 0 && p.hz == 437550000 && sstv_like(&p, 0) && sstv_store_delete(p.number));
+	for (unsigned i = 2; i < 6; i++) {
+		req(RREQ_SSTV, 2);
+		run(800);
+		CHECK(sm.view.sstv == RADIO_LIST_ON && sm.view.sstv_away && hw.rx_hz == steps[i] && sm.view.ch.mode == RADIO_MODE_FM);
+	}
+	req(RREQ_SSTV, 0);
+	run(500);
+	CHECK(memcmp(&was, &sm.view.ch, sizeof was) == 0 && hw.rx_hz == 154430000);
+	req(RREQ_SSTV, 2);	// nothing to change now
+	run(300);
+	CHECK(sm.view.sstv == RADIO_LIST_OFF && hw.rx_hz == 154430000);
+	// Too little of one: not kept. Asked for again at once
+	req(RREQ_SSTV, 1);
+	run(500);
+	sstv_play(pcm, n);
+	run(6000);
+	CHECK(sstv_store_live(&p));
+	req(RREQ_SSTV, 0);
+	req(RREQ_SSTV, 1);
+	run(500);
+	CHECK(sm.view.sstv == RADIO_LIST_ON && sstv_store_count() == 2 && !sstv_store_live(&p));
+	req(RREQ_SSTV, 0);
+	run(300);
+	// A satellite: its shift changes meanwhile
+	req(RREQ_ZONE_POS, 0);
+	run(300);
+	sat_now = 145803300;
+	req(RREQ_SATELLITE, 145800000);
+	run(100);
+	req(RREQ_SSTV, 1);
+	run(100);
+	CHECK(sm.view.sstv == RADIO_LIST_ON && sm.view.satellite_hz == 145800000 && !sm.view.sstv_away);
+	sstv_play(pcm, n);
+	for (int k = 0; k < 390; k++) {
+		if (k == 375)
+			sstv_play(NULL, 0);
+		sat_now -= 17;
+		run(100);
+	}
+	CHECK(sm.view.sstv == RADIO_LIST_ON && hw.rx_hz < 145797200 && sstv_store_count() == 3 && sstv_store_get(0, &p) && p.rows == 240 &&
+	      p.flags == 0 && p.hz == 145800000 && strcmp(p.from, "Mesa-Sat 1") == 0 && sstv_like(&p, 0));
+	req(RREQ_SSTV, 0);
+	run(300);
+	CHECK(sm.view.satellite_hz == 145800000);		// followed on
+	req(RREQ_SSTV, 1);
+	run(300);
+	req(RREQ_SATELLITE, 0);
+	run(300);
+	CHECK(sm.view.sstv == RADIO_LIST_OFF && sm.view.satellite_hz == 0 && hw.rx_hz == 155500000);
+	// Whatever tunes the radio ends it, from the channel it was on
+	static const struct { uint8_t type; int32_t arg; uint32_t hz; } ends[] = {
+		{ RREQ_CH_STEP, 1, 154280000 }, { RREQ_ZONE_POS, 2, 154280000 }, { RREQ_RELOAD, 0, 154430000 }, { RREQ_STANDBY, 1, 154430000 },
+		{ RREQ_SATELLITE, 145800000, 145800000 }, { RREQ_PAGERS, 1, 154430000 }, { RREQ_VFO, 1, 0 },
+	};
+	sat_now = 0;
+	for (unsigned i = 0; i < sizeof ends / sizeof ends[0]; i++) {
+		req(RREQ_ZONE_POS, 1);
+		run(300);
+		req(RREQ_SSTV, 1);
+		run(500);
+		CHECK(sm.view.sstv == RADIO_LIST_ON && hw.rx_hz == 437550000);
+		sstv_play(pcm, n);
+		run(3000);
+		req(ends[i].type, ends[i].arg);
+		run(1000);
+		CHECK(sm.view.sstv == RADIO_LIST_OFF && !sm.view.sstv_away && (ends[i].hz == 0 || hw.rx_hz == ends[i].hz));
+		req(RREQ_SSTV, 0);
+		if (ends[i].type == RREQ_STANDBY) {
+			req(RREQ_SSTV, 1);
+			CHECK(sm.view.sstv == RADIO_LIST_REFUSED);
+			req(RREQ_SSTV, 0);
+			req(RREQ_STANDBY, 0);
+		}
+		req(RREQ_SATELLITE, 0);
+		req(RREQ_PAGERS, 0);
+		req(RREQ_VFO, 0);
+		run(300);
+	}
+	CHECK(sstv_store_count() == 3);
+	// To P25 in the middle: it takes the memory back at once and works; what was stored of the picture is kept
+	req(RREQ_ZONE_POS, 0);
+	run(300);
+	req(RREQ_SSTV, 1);
+	run(300);
+	sstv_play(pcm, n);
+	run(25000);
+	req(RREQ_ZONE_POS, 2);
+	run(3000);
+	CHECK(sm.view.sstv == RADIO_LIST_OFF && radio_p25_running() && hw.rx_hz == 154280000);
+	CHECK(sstv_store_count() == 4 && sstv_store_get(0, &p) && p.flags == SSTV_CUT && p.rows >= 130 && p.rows <= 160 && sstv_like(&p, 0));
+	// ... and with no request before it, as a recording's voice does
+	req(RREQ_ZONE_POS, 0);
+	run(300);
+	req(RREQ_SSTV, 1);
+	run(300);
+	sstv_play(pcm, n);
+	run(20000);
+	p25_voice_mem_t *m = radio_p25_voice_mem();
+	CHECK(m != NULL);
+	memset(m, 0xA5, sizeof *m);
+	run(300);
+	CHECK(sm.view.sstv == RADIO_LIST_OFF && sstv_store_count() == 5 && sstv_store_get(0, &p) && p.flags == SSTV_CUT && sstv_like(&p, 0));
+	// The power goes: kept as it is
+	req(RREQ_SSTV, 1);
+	run(300);
+	sstv_play(pcm, n);
+	run(15000);
+	radio_sstv_flush();
+	CHECK(sstv_store_count() == 6 && sstv_store_get(0, &p) && p.rows > 60 && sstv_like(&p, 0));
+	req(RREQ_SSTV, 0);
+	run(300);
+	req(RREQ_HS_ENTER, 0);
+	req(RREQ_ZONE_POS, 0);
+	run(300);
+	hw.st.noise = 120;
+	hw.st.rssi_dbm = -125;
+	run(500);
+	CHECK(sim_flash_violations() == 0);
+	sstv_play(NULL, 0);
+	wx_air.live = false;
+	wx_air.n = 0;
+	free(pcm);
+	sim_flash_create(0x40000u, NULL);	// as before: RAM only
+	(void)storage_init();
+}
+#endif
+
 int main(int argc, char **argv)
 {
 #if RADIO_FIRE_VOICE
@@ -18157,8 +18750,9 @@ int main(int argc, char **argv)
 	CHECK(ui_svc_setting_get(UI_SET_ALERT_PAGER) == 9 && ui_svc_setting_set(UI_SET_ALERT_REMIND, UI_REMIND_1_MIN));
 	cp_codes(37, UI_SET_ALERT_PAGER, ALERT_SND_COUNT - 1);
 	CHECK(ui_svc_setting_get(UI_SET_ALERT_REMIND) == UI_REMIND_1_MIN && ui_svc_setting_set(UI_SET_ALERT_REMIND, 0));
-	static const uint8_t show_code[] = { 39, 63, 65, 67 }, color_code[] = { 59, 64, 66, 68 };
-	for (uint8_t k = 0; k < ALERT_SND_KINDS; k++) {
+	static const uint8_t show_code[] = { 39, 63, 65, 67, 103 }, color_code[] = { 59, 64, 66, 68, 104 };
+	const uint8_t kinds = CONFIG_SATELLITES ? ALERT_SND_KINDS : ALERT_SND_SATELLITE;
+	for (uint8_t k = 0; k < kinds; k++) {
 		CHECK(ui_svc_setting_get(UI_SET_SHOW_PAGE + k) == UI_SHOW_KEEP && ui_svc_setting_get(UI_SET_COLOR_PAGE + k) == 0);
 		CHECK(ui_svc_setting_set(UI_SET_COLOR_PAGE + k, UI_ALERT_COLORS - k));
 		cp_codes(show_code[k], UI_SET_SHOW_PAGE + k, UI_SHOW_COUNT - 1);
@@ -18166,7 +18760,7 @@ int main(int argc, char **argv)
 		cp_codes(color_code[k], UI_SET_COLOR_PAGE + k, UI_ALERT_COLORS);
 		CHECK(ui_svc_setting_set(UI_SET_COLOR_PAGE + k, UI_ALERT_COLORS - k));
 	}
-	for (uint8_t k = 0; k < ALERT_SND_KINDS; k++) {	// ... and no kind touched another's
+	for (uint8_t k = 0; k < kinds; k++) {	// ... and no kind touched another's
 		CHECK(ui_svc_setting_get(UI_SET_COLOR_PAGE + k) == UI_ALERT_COLORS - k && ui_svc_setting_get(UI_SET_SHOW_PAGE + k) == UI_SHOW_10_MIN - k);
 		CHECK(ui_svc_setting_set(UI_SET_COLOR_PAGE + k, 0) && ui_svc_setting_set(UI_SET_SHOW_PAGE + k, 0));
 	}
@@ -18175,6 +18769,15 @@ int main(int argc, char **argv)
 #endif
 #if CONFIG_AIS
 	test_ais();
+#if CONFIG_SATELLITES
+	test_satellite();
+#if CONFIG_ALERTS
+	test_satellite_settings();
+#endif
+#endif
+#if CONFIG_SSTV
+	test_sstv();
+#endif
 	test_ais_trunk();
 #if CONFIG_ACARS
 	test_acars();
@@ -18189,6 +18792,7 @@ int main(int argc, char **argv)
 	test_dmr_digits_page();
 #if CONFIG_NXDN
 	test_nxdn_digits_page();
+	test_nxdn_trunk_listens();
 #endif
 	test_p2_digits_page();
 #endif
@@ -18349,6 +18953,9 @@ int main(int argc, char **argv)
 	test_side_keys();
 	test_boot_guard();
 	test_cp_settings();
+#if CONFIG_SATELLITES && CONFIG_ALERTS
+	test_satellite_settings();
+#endif
 #if CONFIG_P25_TRUNK && CONFIG_IMBE
 	// The wait for a P25 trunked reply shares its byte with the pagers' sound and the reminder
 	cp_codes(70, UI_SET_REPLY_WAIT, RADIO_P25_REPLY_1_S);	// (2, an older build's Off, is Off)

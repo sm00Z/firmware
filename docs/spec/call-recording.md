@@ -68,7 +68,8 @@ step. Nothing is erased before that is done.
 ## 4. The area
 
 From the end of the ID database (never below its second area) to `record_end` of the flash map, without the map's place when it
-holds one: two ranges then, before the map and after it. It is worked out at the start and again when a computer has written the
+holds one: two ranges then, before the map and after it. With `CONFIG_SSTV` it ends where the SSTV pictures begin, 1.3 MB earlier
+([sstv.md](sstv.md) 4). It is worked out at the start and again when a computer has written the
 flash. Nothing is recorded while a computer writes.
 
 **FM and AM** (`CONFIG_FM_RECORD`) have a part of their own, the last sectors of the area, so neither kind makes room for the
@@ -189,3 +190,6 @@ A radio with this lists `CALL_RECORD` in its features.
 | `radioCoreTestRec` | recording, playing and the computer's requests with the voice paths |
 | `uiFlowTestScanner` | the screens |
 | `cpsSimCalls`, `imbeDump` | the web editor's code against this: `tools/check_calls.mjs` in its repository |
+
+The clock of the recordings (`radio_rec_time`) is set by the board's GPS: a fix's time counts from when that fix came, so the clock
+goes on when the satellites are lost. A time more than 3 s off is taken when two fixes say so. 0 until the first fix.

@@ -240,7 +240,7 @@ static uint8_t interval_index(uint16_t s)
 static void aprs_item(uint16_t i, ui_item_t *it)
 {
 	static const tr_id_t names[] = { TRN(APRS_ROW_SEND_NOW, "Send position now"),
-		TRN(APRS_LABEL_BEACONS, "Automatic beacons"), TRN(APRS_LABEL_FREQUENCY, "Frequency"),
+		TRN(APRS_LABEL_BEACONS, "Automatic beacons"), TRN(APRS_LABEL_FREQUENCY, TEXT_ALT_OPEN "Frequency" TEXT_ALT_NEXT "Freq." TEXT_ALT_CLOSE),
 		TRN(LABEL_POWER, "Power"), TRN(APRS_LABEL_PATH, "Path"), TRX(APRS_LABEL_SSID, "SSID"),
 		TRN(APRS_LABEL_INTERVAL, "Interval"),
 		TRN(APRS_LABEL_SMARTBEACONING, "SmartBeaconing"), TRN(APRS_LABEL_SEND_VIA, "Send via"),

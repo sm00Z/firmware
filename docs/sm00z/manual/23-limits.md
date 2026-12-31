@@ -16,7 +16,8 @@
 | Trunked systems | 128 |
 | Control channels in a system | 250 |
 | System entries, all systems together | 4,000 |
-| Priorities and lockouts in a system | 256, of which 128 lockouts |
+| Priorities, and lockouts, in a system | 256, 128 |
+| DMR trunked systems, channels of each, control channels of each | 8, 8, 4 |
 | Sites remembered | 255 |
 | Patches followed at once | 4 |
 | Fire tone departments | 255, and 32 for a channel |
@@ -25,11 +26,15 @@
 | Your own pagers | 32 |
 | Weather alert places | 10 |
 | Your own 10-codes, response or location codes | 60, 25 |
+| Learned pager tones | 16 |
 | Boats | 24 |
+| Aircraft messages | 7 long ones to 40 short ones |
 | Call log | About 10,000 calls |
 | Recordings | About 3½ hours of P25, or 5 hours of DMR |
 | APRS stations | 12 |
 | APRS map | 2 MB, up to 150 km around a point |
+| Satellites, and frequencies of one | 10, 4 (only in a firmware built with them) |
+| SSTV pictures kept | 10, or 7 with the biggest APRS map (only in a firmware built with them) |
 | Names | 16 characters. The radio's name 8 |
 
 ## Known limits
@@ -43,14 +48,16 @@
 - Emergencies on P25 channels that aren't trunked, and on NXDN, raise no alert.
 - Zone following follows coverage, not county lines.
 - Morse is read from taps and from beeps sent as sound, but not while someone talks over the beeps.
-- A forgotten startup PIN can only be removed by restoring a full backup made before it was set.
+- The startup PIN keeps people from using the radio casually. It doesn't protect against someone with a cable and a computer. To remove a forgotten one, restore a full backup made before it was set.
 - DMR roaming uses zones 1 to 80. A contact can name zones 1 to 255.
 - The translations haven't been checked by native speakers. The manual, the guides, the license texts and the details of some errors are in English only.
 
 ## Not yet confirmed on a real radio
 
-- P25 Phase 2, System Fusion, M17, D-STAR and Motorola Capacity Plus.
+- P25 Phase 2, System Fusion, M17, D-STAR, Motorola Capacity Plus and NXDN trunking.
 - Weather alerts, pagers, boats and aircraft.
+- Satellites and SSTV pictures: no real pass followed and no real picture received yet.
+- Reception on 700 and 800 MHz, with **RX past bands** on.
 - Pages in digital voice, and learned pager tones.
 - Recording of FM and air band channels.
 - Monitor Scan, Morse, names from the DMR ID database and for MDC units, received DMR text messages.
@@ -73,7 +80,7 @@ These are calculated from the chip's rating and measured on a simulated chip. Th
 
 | Also written | Lasts about |
 |---|---|
-| Call log | 280 years at 10,000 calls a day |
+| Call log | 260 years at 10,000 calls a day |
 | Remembered sites | 120 years with 6 hours of new sites a day |
 | Settings, last zone and channel | 70 years at 500 changes a day |
 | Codeplug from the computer | 200,000 writes |

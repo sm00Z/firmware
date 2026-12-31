@@ -188,6 +188,25 @@ static void test_rows_indexed(void)
 	clear_log();
 	st7789_write_rows_indexed(&p, fb, pal, 7, 7);
 	CHECK(n_e == 0 && begins == 0);
+	// One row of true color (hal_display_t flush_row), from a column on; outside the panel nothing
+	uint16_t px[240];
+	for (int i = 0; i < 240; i++) {
+		px[i] = (uint16_t)(i * 263);
+	}
+	st7789_write_row(&p, 10, 319, px, 220);
+	CHECK(depth == 0 && begins == 1);
+	int ca = find(0x2A);
+	ra = find(0x2B);
+	wr = find(0x2C);
+	CHECK(ca >= 0 && log_e[ca].data[1] == 10 && log_e[ca].data[3] == 229);
+	CHECK(ra >= 0 && log_e[ra].data[0] == 1 && log_e[ra].data[1] == 319 - 256 && log_e[ra].data[2] == 1 && log_e[ra].data[3] == 319 - 256);
+	CHECK(wr >= 0 && log_e[wr].n_px == 220u && px_log[0] == px[0] && px_log[219] == px[219]);
+	clear_log();
+	st7789_write_row(&p, 10, 320, px, 220);
+	st7789_write_row(&p, 21, 0, px, 220);
+	st7789_write_row(&p, 240, 0, px, 1);
+	st7789_write_row(&p, 0, 0, px, 0);
+	CHECK(n_e == 0 && begins == 0);
 }
 
 // A frame buffer of the safe area only (hal_display_t fb_safe_area): its rows go to the window inside the insets,

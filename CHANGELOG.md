@@ -6,6 +6,24 @@
 What changed in each version of the sm00Z firmware, sm00Z CPS, sm00Z Rescue and the Android app, newest first. v3.6.9 is the first public version. The versions before
 it were private, and their files are not published.
 
+## v3.8.0 (2026-12-31)
+
+Satellites and pictures by radio for a firmware of your own, names that are no longer cut off, and corrected documents.
+
+- Satellites: when the space station and up to 9 others pass over you, a reminder before a pass, and the frequency followed during it. Only in a firmware you build. Experimental.
+- SSTV pictures: 10 formats, drawn on the screen as they come in, the last 10 kept on the radio. Only in a firmware you build. Experimental.
+- No name or setting is cut in the middle on the radio's screen any more, in English or Spanish, in any display style.
+- Fixed: the time of recordings goes on when GPS is lost, and is no longer a day off around midnight.
+- Fixed: Record calls set to Priority only kept no P25 Phase 2 call, and Manual looked for the wrong talk groups in them.
+- sm00Z CPS: two radio settings are new there. Trunk for NXDN channels follows an NXDN Type-C trunked system (experimental), and Reply window for DMR is how long the radio stays with a call's talkgroup.
+- Fixed: on a trunked NXDN channel that wasn't marked RX Only, the radio kept trying to register, which it can't: nothing was ever sent, but it interrupted what it heard.
+- sm00Z CPS: opening a CSV table with fewer rows asks whether to keep or remove the other entries. Before, it removed them.
+- sm00Z CPS: a codeplug saved for qdmr holds FM and DMR channels only, and says how many others it left out. Before, they were saved wrongly.
+- Recovery and sm00Z Rescue also recognize RT Systems and AIOC cables, as the flasher does.
+- Flasher and Recovery say when the computer answered the radio too late, instead of blaming the cable. The flasher no longer gives steps for a USB network mode this radio doesn't have.
+- The manual, the guides, the comparison and the website were checked line by line against the firmware. Corrected, among others: 700 and 800 MHz (experimental, not impossible), Receive sensitivity, what a startup PIN protects, and what an import replaces.
+- The remaining English texts of the CPS and the app are translated.
+
 ## v3.7.0 (2026-12-30)
 
 The biggest update so far: more to listen to, an alert list, and a firmware you can put together yourself.

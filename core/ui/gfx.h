@@ -78,6 +78,19 @@ color_t gfx_palette(uint8_t i);
 // each frame's start, gfx_flush its end. gfx_frame_idle gives the frame count and whether no frame is being drawn; the
 // same count, idle, before and after a read says the read was whole
 void gfx_frame_begin(void);
+#if CONFIG_SSTV
+// sm00Z: a picture in true color on a 16-color panel (docs/spec/sstv.md 6). The page draws it in each frame it shows it in: its
+// place is filled with a color of its own in the frame buffer, and only where that is left when the row is sent the
+// picture shows, so a box drawn over the page covers it. row puts w RGB565 pixels of the picture's row y at buf, the page's
+// GFX_PICTURE_BUF bytes to work in, which nothing else may use until the frame is sent; false: there is none. Called while the
+// frame is sent, no bus is held then. True: the panel can (otherwise nothing is drawn)
+#define GFX_PICTURE_KEY	0xF01Eu
+#define GFX_PICTURE_BUF	760u
+typedef bool (*gfx_picture_fn)(uint16_t y, uint16_t *buf);
+bool gfx_picture(int x, int y, int w, int h, gfx_picture_fn row, uint16_t *buf);
+// Its rows y0 .. y1-1 are others now: sent with the next frame
+void gfx_picture_rows(int y0, int y1);
+#endif
 // W2WFP night mode (w2wfp.md 15): every color shown as its brightness in one hue, 0 off, 1 red, 2 green. A 16-color
 // panel tints its palette as it is sent; the frame buffer and screen captures keep the true colors
 void gfx_night(uint8_t mode);
@@ -87,6 +100,7 @@ uint8_t gfx_night_mode(void);
 void gfx_red(bool on);
 #endif
 color_t gfx_shown(color_t c);
+char gfx_upper(char c);		// a-z and the Latin-1 letters with an accent as capitals
 void gfx_text_upper(bool on);	// W2WFP: draw a-z as A-Z from now on (Tactical's menus); widths are unchanged	// a color as the panel shows it: tinted in night mode (screen captures of what is seen)
 bool gfx_frame_idle(uint32_t *frames);
 #if CONFIG_NET_WEBCTL

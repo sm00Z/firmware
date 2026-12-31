@@ -801,7 +801,7 @@ A style (30) drew only Home; the menus kept the standard look. Now every screen 
 Bright mode or Dark mode (high contrast keeps its own, red on black takes the dark mode's in red):
 
 - **Tactical** (`ui_w2_style_colors`): the style's one ink on its background everywhere. The selection, the status
-  strip and the pills are inverted (background on ink), and text is drawn in capitals (`gfx_text_upper`: a-z as A-Z;
+  strip and the pills are inverted (background on ink), and text is drawn in capitals (`gfx_text_upper`: a-z and accented letters;
   widths don't change). What the colors meant (TX red, RX green, warnings) the words still say (P5).
 - **Modern**: the theme's colors, with Modern's blue for the selection and for transmitting (red stays the
   emergency's), and the selection a rounded bar.

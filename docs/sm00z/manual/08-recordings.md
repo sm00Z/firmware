@@ -20,7 +20,7 @@ The radio keeps the P25 and DMR calls you hear, with the time, talk group, calle
 
 Give a side key the function **Replay call** to hear the last call again with one press.
 
-A recording plays only while the channel is quiet and no scan runs. A Priority 1 call stops it.
+A recording plays on a P25, a DMR or a quiet FM channel. It doesn't play on the others, or during a scan. On P25 and DMR the calls that come in meanwhile are recorded, but you don't hear them. Only a Priority 1 call stops it.
 
 ## What is recorded
 
@@ -29,9 +29,11 @@ A recording plays only while the channel is quiet and no scan runs. A Priority 1
 | Choice | Records |
 |---|---|
 | All (default) | Every P25 and DMR call you hear |
-| Priority only | P25 talk groups that have a priority |
+| Priority only | P25 talk groups that have a priority. No DMR |
 | Manual | The talk groups you chose, and every emergency call |
 | Off | Nothing. The call log goes on |
+
+FM and air band channels that you chose are recorded with every choice but **Off**.
 
 **To choose talk groups for Manual** on the radio, press **#** on a contact and turn on **Record its calls**. In the CPS, tick them on **What to record**. A choice counts in every zone.
 
@@ -44,16 +46,19 @@ They need two things, and both are off at first:
 1. **A share of the space:** **Settings > Listening > Space for FM/AM**, 5 to 100%.
 2. **The channels:** **Record its calls** in the channel editor, or in the CPS on **What to record**.
 
+One recording is at most 5 minutes long. A channel that never goes quiet, such as a weather station, fills the share with one after the other.
+
 > **Changing the share erases recordings,** locked ones too: those in the part that changes sides. At 100% no P25 or DMR call is recorded any more.
 
 ## How much fits
 
-About **3½ hours of P25** talk or 5 hours of DMR. With the largest APRS map on the radio, about 2½ and 4 hours.
+About **3½ hours of P25** talk or 5 hours of DMR. With the largest APRS map on the radio, about 2½ and 4 hours. A long list of DMR ID names takes room too.
 
 - When it's full, the radio records over the oldest. It doesn't stop and doesn't warn.
 - **Locked** calls are never recorded over. They can take up to half the space.
 - **Priority 1** calls stay one round longer than others, up to a quarter of the space.
 - Recordings stay when the radio is off, and when you write a codeplug or update the firmware.
+- **Writing an APRS map or DMR ID names deletes the recordings in the room it needs,** locked ones too. The CPS asks first.
 - Nothing is recorded while a computer writes to the radio.
 
 ## The call log
@@ -101,7 +106,7 @@ While the radio is on one of the seven NOAA channels, it reads the coded alerts 
 | Settings > Alerts | |
 |---|---|
 | Weather alerts | **Watches and warnings** (default), All, Warnings only, Off. What isn't chosen is listed without a sound |
-| Quiet weather channel | Off (default). On: the channel is silent until an alert for your places, and plays until its end |
+| Quiet weather channel | Off (default). On: the channel is silent until an alert chosen above for your places, and plays until its end, 3 minutes at most |
 
 **To choose your counties,** open **Alerts** in the CPS and pick up to 10. Without a choice every alert of the station counts. If only the alarm tone was heard, the list says "Weather alarm tone".
 

@@ -48,6 +48,7 @@ void sim_count_reset(void);
 uint32_t sim_contact_finds(void);	// sm00Z: contact lookups by ID so far (codeplug_contact_find_index)
 // Save the frame buffer as a PNG (scale 1..4)
 bool sim_save_png(const char *path, int scale);
+uint16_t sim_shown(int x, int y);	// as the panel shows it: tinted, a picture in its place
 // Contact sheet: begin with the number of screens, add the frame buffer under a label after each, save as one
 // palette PNG (all cells must be the same display class)
 void sim_sheet_begin(int count, int scale);

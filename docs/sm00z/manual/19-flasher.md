@@ -17,14 +17,20 @@
 | **Troubleshooting** | Asks what you see, checks the radio without changing it, and recommends a repair ([chapter 22](22-troubleshooting.md#let-the-flasher-find-out)) |
 | **Radio Stuck in Update Mode** | Restarts a radio left in update mode, with nothing to install |
 | **Change Startup Image** | Opens the codeplug editor, where the picture is chosen |
+| **Recovery and full backup** | In the Windows program: opens [Recovery](20-recovery.md) |
 
-For a whole radio, use [Recovery](20-recovery.md) instead of Back Up and Restore: it saves both chips and checks every part.
+The Android app has no **Restore** and no **Build your own firmware**.
+
+For a whole radio, use [Recovery](20-recovery.md) instead of Back Up and Restore: it checks every part against the radio, and only it puts a whole radio back. A **Back Up** with every part ticked holds both chips too, and Recovery can restore it.
 
 **Not sure which?** Turn the radio on. If it shows sm00Z, use **Update**. If it shows anything else, or nothing, use **Install**. If you pick Update for a radio with Baofeng's firmware, nothing happens to it: the page sends you to Install.
 
 ## Build your own firmware
 
-The ready-made sm00Z has every feature that fits a listen-only radio. Here you make one with only what you want: a shorter menu, or more room for later versions. **Most people don't need this.**
+The ready-made sm00Z has nearly every feature. Here you make a firmware with only what you want. **Most people don't need this.** Reasons to do it:
+
+- a shorter menu, or more room for later versions;
+- the features that are only here: [Satellites and SSTV pictures](10-gps-aprs.md#satellites) (both experimental), and the [debugging log](22-troubleshooting.md#the-debugging-log).
 
 ![Build your own firmware](img/cps-builder.webp)
 
@@ -32,7 +38,7 @@ The ready-made sm00Z has every feature that fits a listen-only radio. Here you m
 2. Choose a start: **All-round**, **Public safety and business**, **Ham radio**, **Small and simple**, or **Nothing**.
 3. Check what you want. Each feature has an explanation. **Show the parts of each feature** opens the smaller choices.
 4. Watch the two bars. What no longer fits says so and offers **Make room**.
-5. Click **Get this firmware**. The Windows program builds it on your computer, usually in 15 to 60 seconds. Nothing is sent anywhere.
+5. Click **Get this firmware**. The Windows program builds it on your computer, in a few seconds to a few minutes, depending on the computer. Nothing is sent anywhere.
 6. **Put it on the radio** goes on to the flasher, **Save as a file** keeps it.
 
 | Good to know | |
@@ -84,7 +90,7 @@ You can also pick a file yourself: your own build, an older sm00Z, or another pr
 | It knows the firmware in the radio, and so which kind of DM-32UV it is | It stops. Nothing is written |
 | The radio's firmware is saved, and the saved file is the same as what was read | **Install** isn't offered |
 | A newer radio (NRFB): a full backup, and a sentence you type | **Install** stays gray |
-| The three boxes are ticked | **Install** stays gray |
+| The boxes are ticked: three, or four on a radio with another project's firmware | **Install** stays gray |
 
 This also counts for **Update** on a radio that runs another project's firmware. Updating sm00Z itself is as quick as before. Baofeng's own update mode can't read the radio, so the flasher uses it only to repair a radio that was backed up on the same computer.
 
@@ -104,7 +110,7 @@ Nothing is lost. An installation goes on by itself when the cable comes back. Ot
 
 ## Practice
 
-The Android app can practice an update with a simulated radio: **More**, **Practice an update**.
+You can practice with a simulated radio. On a computer: the links at the bottom of the flasher's first page. In the Android app: **More**, **Practice an update**.
 
 ## Report a Problem
 

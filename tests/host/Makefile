@@ -596,9 +596,9 @@ radioCoreTestAirInterop: $(RCINTEROP) $(wildcard $(CORE)/radio/*.h) $(wildcard $
 # sm00Z: two-tone pages in P25 voice, as the scanner ships (receive only, trunking, Phase 2, recordings)
 TESTS   += radioCoreTestP25Page
 RCPAGE  := $(sort $(CORE)/dtmf/dtmf_rx.c $(CORE)/dtmf/ambe_digits.c $(RCP25T2) $(RCAPRS) $(CORE)/mdc/mdc1200.c $(CORE)/mdc/firetone.c $(CORE)/mdc/tonelearn.c $(CORE)/codeplug/learned_tones.c $(CORE)/radio/alert_sound.c $(CORE)/storage/alertlog.c $(wildcard $(CORE)/weather/*.c) $(CORE)/pager/pocsag.c $(CORE)/ais/ais_list.c $(CORE)/acars/acars_list.c $(CORE)/storage/heardlog.c)
-radioCoreTestP25Page: $(RCPAGE) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/mdc/*.h)
-	$(CC) $(CFLAGS) $(P25T2F) -UCONFIG_APRS -DCONFIG_APRS=1 -DCONFIG_MDC1200=1 -DCONFIG_FIRE_TONES=1 -DCONFIG_FIRE_VOICE=1 -DCONFIG_DTMF_VOICE=1 -DCONFIG_DTMF_PAGES=1 -DCONFIG_TONE_LEARN=1 -DCONFIG_W2_AUDIO=1 -DCONFIG_RX_ONLY=1 -DCONFIG_ALERTS=1 -DCONFIG_WEATHER=1 -DCONFIG_TEN_CODES=1 -DCONFIG_PAGERS=1 -DCONFIG_AIS=1 -DCONFIG_ACARS=1 -DCONFIG_FM_RECORD=1 \
-		-o $@ $(RCPAGE) -lm
+radioCoreTestP25Page: $(RCPAGE) $(CORE)/radio/radio_sstv.c $(wildcard $(CORE)/sstv/*) sstv_signal.h $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/mdc/*.h)
+	$(CC) $(CFLAGS) $(P25T2F) -UCONFIG_APRS -DCONFIG_APRS=1 -DCONFIG_MDC1200=1 -DCONFIG_FIRE_TONES=1 -DCONFIG_FIRE_VOICE=1 -DCONFIG_DTMF_VOICE=1 -DCONFIG_DTMF_PAGES=1 -DCONFIG_TONE_LEARN=1 -DCONFIG_W2_AUDIO=1 -DCONFIG_RX_ONLY=1 -DCONFIG_ALERTS=1 -DCONFIG_WEATHER=1 -DCONFIG_TEN_CODES=1 -DCONFIG_PAGERS=1 -DCONFIG_AIS=1 -DCONFIG_ACARS=1 -DCONFIG_FM_RECORD=1 -DCONFIG_SATELLITES=1 -DCONFIG_SSTV=1 -DCONFIG_CPSTORE=1 \
+		-o $@ $(RCPAGE) $(CORE)/radio/radio_sstv.c $(CORE)/sstv/sstv_rx.c $(CORE)/sstv/sstv_store.c -lm
 
 # ... with NXDN beside them, as the scanner has it: touch tones and quiet until paged in its voice too
 TESTS   += radioCoreTestNxdnPage
@@ -968,6 +968,12 @@ gfxFbEdgeTest: gfxFbEdgeTest.c $(CORE)/ui/gfx.c $(CORE)/ui/fonts.c $(wildcard $(
 	$(CC) $(CFLAGS) -fsanitize=address -fno-omit-frame-pointer -I$(ROOT)/hal -Wshadow -DGFX_INDEXED=1 -DGFX_FB_BYTES=34410u \
 	      -DGFX_MAX_ROWS=320u -o $@ gfxFbEdgeTest.c $(CORE)/ui/gfx.c $(CORE)/ui/fonts.c
 
+# sm00Z: a picture in true color on the 16-color panel (SSTV)
+TESTS   += gfxPictureTest
+gfxPictureTest: gfxPictureTest.c $(CORE)/ui/gfx.c $(CORE)/ui/fonts.c $(wildcard $(CORE)/ui/*.h $(CORE)/ui/fonts/*.inc)
+	$(CC) $(CFLAGS) -fsanitize=address,undefined -fno-omit-frame-pointer -I$(ROOT)/hal -Wshadow -DGFX_INDEXED=1 -DGFX_FB_BYTES=38400u \
+	      -DGFX_MAX_ROWS=320u -DCONFIG_SSTV=1 -DCONFIG_MDC1200=1 -DCONFIG_APRS_RX=1 -DCONFIG_CPSTORE=1 -o $@ gfxPictureTest.c $(CORE)/ui/gfx.c $(CORE)/ui/fonts.c
+
 # The language lookup and the fonts' Latin-1 glyphs, with Spanish, without, and with Spanish the default (core/ui/i18n.c,
 # docs/spec/ui.md 2.5)
 # The styles' power words (core/ui/ui_screens.h ui_w2_power_word): D for a channel on the radio's own power, else
@@ -991,7 +997,7 @@ i18nTestDefault: i18nTest.c $(I18N) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/
 # the long-press rules; uiSim renders screens to PNG (make ui-gallery: docs/ux/screens/, contact sheets in
 # docs/ux/screens/sheets/). Built without the __attribute__ override above so the weak service stubs
 # (ui_svc_stub.c) give way to the simulator's.
-UIAPP   := $(UI) $(CORE)/dstar/dstar_codeplug.c $(CORE)/ui/ui_tencodes.c $(CORE)/ui/ui_scanzones.c $(CORE)/codeplug/scan_sets.c $(CORE)/ui/ui_pagers.c $(CORE)/ui/ui_learned.c $(CORE)/ui/ui_spectrum.c $(CORE)/ui/ui_alerted.c $(CORE)/codeplug/learned_tones.c $(CORE)/mdc/tonelearn.c $(CORE)/mdc/firetone.c $(CORE)/pager/pocsag.c $(CORE)/ui/ui_radar.c $(CORE)/ui/ui_ships.c $(CORE)/ui/ui_aircraft.c $(CORE)/ais/ais_list.c $(CORE)/acars/acars_list.c $(CORE)/aprs/aprs_fmt.c $(CORE)/ui/ui_weather.c $(CORE)/weather/weather.c $(CORE)/weather/same_events.c $(CORE)/weather/same.c $(CORE)/ui/ui_fmradio.c $(CORE)/radio/battery.c $(CORE)/ui/ui_app.c $(CORE)/ui/ui_menus.c $(CORE)/ui/ui_find.c $(CORE)/ui/ui_aprs.c $(CORE)/ui/ui_aprs_map.c $(CORE)/aprs/aprs_map.c $(CORE)/ui/ui_position.c $(CORE)/ui/ui_gps.c $(CORE)/ui/ui_rssi.c $(CORE)/ui/ui_dual.c $(CORE)/ui/ui_trunk.c $(CORE)/ui/ui_calls.c $(CORE)/p25/p25_zfollow.c $(CORE)/radio/tones.c \
+UIAPP   := $(UI) $(CORE)/dstar/dstar_codeplug.c $(CORE)/ui/ui_tencodes.c $(CORE)/ui/ui_scanzones.c $(CORE)/codeplug/scan_sets.c $(CORE)/ui/ui_pagers.c $(CORE)/ui/ui_learned.c $(CORE)/ui/ui_spectrum.c $(CORE)/ui/ui_alerted.c $(CORE)/codeplug/learned_tones.c $(CORE)/mdc/tonelearn.c $(CORE)/mdc/firetone.c $(CORE)/pager/pocsag.c $(CORE)/ui/ui_radar.c $(CORE)/ui/ui_ships.c $(CORE)/ui/ui_aircraft.c $(CORE)/ui/ui_satellites.c $(CORE)/ui/ui_sstv.c $(CORE)/sstv/sstv_rx.c $(CORE)/satellite/satellites.c $(CORE)/satellite/pass.c $(CORE)/satellite/orbit.c $(CORE)/ais/ais_list.c $(CORE)/acars/acars_list.c $(CORE)/aprs/aprs_fmt.c $(CORE)/ui/ui_weather.c $(CORE)/weather/weather.c $(CORE)/weather/same_events.c $(CORE)/weather/same.c $(CORE)/ui/ui_fmradio.c $(CORE)/radio/battery.c $(CORE)/ui/ui_app.c $(CORE)/ui/ui_menus.c $(CORE)/ui/ui_find.c $(CORE)/ui/ui_aprs.c $(CORE)/ui/ui_aprs_map.c $(CORE)/aprs/aprs_map.c $(CORE)/ui/ui_position.c $(CORE)/ui/ui_gps.c $(CORE)/ui/ui_rssi.c $(CORE)/ui/ui_dual.c $(CORE)/ui/ui_trunk.c $(CORE)/ui/ui_calls.c $(CORE)/p25/p25_zfollow.c $(CORE)/radio/tones.c \
            $(CORE)/codeplug/codeplug_talk.c $(CORE)/codeplug/zone_edit.c $(CORE)/codeplug/zone_shift.c $(CORE)/radio/radio_am.c \
            $(CORE)/radio/radio_bcast.c sim/ui_sim.c sim/ui_png.c
 # The About page's data header, as the firmware build makes it (tools/gen_about.py; the STM32F4 list stands in)
@@ -1036,13 +1042,13 @@ uiFlowTestScanner: uiFlowTest.c $(UIDEPS)
 uiFlowTestMenus: uiFlowTest.c $(UIDEPS) $(CORE)/ui/ui_pin.c sim/sim_pin.c
 	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_GPS=1 -DCONFIG_P25_ALIAS=1 -DCONFIG_NXDN=1 -DCONFIG_RX_ONLY=1 -DCONFIG_FM_TX_TONES=0 -DMENU_FLOWS_ONLY=1 -DCONFIG_MONITOR_SCAN=1 -DCONFIG_SPECTRUM=1 -DCONFIG_CW=1 -DCONFIG_STARTUP_PIN=1 -DCONFIG_CODEPLUG_LOCK=1 \
 		-DCONFIG_VFO_AUTO=1 -DCONFIG_W2_STYLES=1 -DCONFIG_CRASH_REPORT=0 -DCONFIG_CALL_RECORD=1 -DCONFIG_ALERTS=1 -DCONFIG_SCAN_ZONES=1 -DCONFIG_CHANNEL_HEAR_ALL=1 -DCONFIG_CPSTORE=1 -DCONFIG_P25_SITES=1 -DCONFIG_P25_ZONE_FOLLOW=1 \
-		-DCONFIG_WEATHER=1 -DCONFIG_TEN_CODES=1 -DCONFIG_PAGERS=1 -DCONFIG_AIS=1 -DCONFIG_ACARS=1 -DCONFIG_FM_RECORD=1 -DCONFIG_FIRE_TONES=1 -DCONFIG_TONE_LEARN=1 -DCONFIG_RDS_EXTRA=1 -DCONFIG_APRS_OWN=1 \
+		-DCONFIG_WEATHER=1 -DCONFIG_TEN_CODES=1 -DCONFIG_PAGERS=1 -DCONFIG_AIS=1 -DCONFIG_ACARS=1 -DCONFIG_SATELLITES=1 -DCONFIG_SSTV=1 -DCONFIG_FM_RECORD=1 -DCONFIG_FIRE_TONES=1 -DCONFIG_TONE_LEARN=1 -DCONFIG_RDS_EXTRA=1 -DCONFIG_APRS_OWN=1 \
 		-DCONFIG_THEME_RED=1 -DCONFIG_GPS_MGRS=1 -DCONFIG_CALLER_FULL=1 -DCONFIG_MDC1200=1 -DCONFIG_W2_AUDIO=1 -o $@ uiFlowTest.c $(UIAPP) $(CORE)/ui/ui_pin.c sim/sim_pin.c -lz -lm
 
 # sm00Z: the screens with a codeplug store's limits: 10,000 contacts, 4,000 channels
 TESTS   += uiFlowTestStore
 uiFlowTestStore: uiFlowTest.c $(UIDEPS)
-	$(CC) $(UIFLAGS) -DCONFIG_SCAN_ZONES=1 -DCONFIG_CHANNEL_HEAR_ALL=1 -DCONFIG_CPSTORE=1 -DCONFIG_P25_SITES=1 -DCONFIG_P25_ZONE_FOLLOW=1 -DCONFIG_CALL_RECORD=1 -DCONFIG_ALERTS=1 -DCONFIG_WEATHER=1 -DCONFIG_TEN_CODES=1 -DCONFIG_PAGERS=1 -DCONFIG_AIS=1 -DCONFIG_ACARS=1 -DCONFIG_FM_RECORD=1 -DCONFIG_FIRE_TONES=1 -DCONFIG_TONE_LEARN=1 -DCONFIG_RDS_EXTRA=1 -DCONFIG_APRS_OWN=1 -DCONFIG_THEME_RED=1 -DCONFIG_GPS_MGRS=1 -DCONFIG_CALLER_FULL=1 -DCONFIG_MDC1200=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_W2_STYLES=1 -DCONFIG_W2_AUDIO=1 -o $@ uiFlowTest.c $(UIAPP) -lz -lm
+	$(CC) $(UIFLAGS) -DCONFIG_SCAN_ZONES=1 -DCONFIG_CHANNEL_HEAR_ALL=1 -DCONFIG_CPSTORE=1 -DCONFIG_P25_SITES=1 -DCONFIG_P25_ZONE_FOLLOW=1 -DCONFIG_CALL_RECORD=1 -DCONFIG_ALERTS=1 -DCONFIG_WEATHER=1 -DCONFIG_TEN_CODES=1 -DCONFIG_PAGERS=1 -DCONFIG_SATELLITES=1 -DCONFIG_SSTV=1 -DCONFIG_AIS=1 -DCONFIG_ACARS=1 -DCONFIG_FM_RECORD=1 -DCONFIG_FIRE_TONES=1 -DCONFIG_TONE_LEARN=1 -DCONFIG_RDS_EXTRA=1 -DCONFIG_APRS_OWN=1 -DCONFIG_THEME_RED=1 -DCONFIG_GPS_MGRS=1 -DCONFIG_CALLER_FULL=1 -DCONFIG_MDC1200=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_W2_STYLES=1 -DCONFIG_W2_AUDIO=1 -o $@ uiFlowTest.c $(UIAPP) -lz -lm
 
 uiFlowTestMdc: uiFlowTest.c $(UIDEPS)
 	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_MDC1200=1 \
@@ -1880,7 +1886,11 @@ callhistTest: callhistTest.c $(CORE)/storage/callhist.c $(CORE)/storage/callhist
 	$(CC) $(CFLAGS) -DCONFIG_CALL_RECORD=1 -I$(ROOT)/hal -I. -Wshadow -o $@ callhistTest.c $(CORE)/storage/callhist.c $(CORE)/storage/evring.c $(CORE)/storage/storage.c sim/sim_flash.c
 
 # Weather alerts (core/weather): SAME headers and the 1050 Hz tone; the signals are made by same_signal.h
-TESTS   += sameTest pocsagTest aisTest acarsTest
+TESTS   += sameTest pocsagTest aisTest acarsTest satelliteTest
+
+# sm00Z: satellite passes against SGP4's (data/satellite_refs.txt)
+satelliteTest: satelliteTest.c data/satellite_refs.txt $(CORE)/satellite/orbit.c $(CORE)/satellite/orbit.h $(CORE)/satellite/pass.c $(CORE)/satellite/pass.h $(CORE)/satellite/satellites.c $(CORE)/satellite/satellites.h
+	$(CC) $(CFLAGS) $(EXTRA) -DCONFIG_SATELLITES=1 -DCONFIG_GPS=1 -I../../hal -Wshadow -o $@ satelliteTest.c $(CORE)/satellite/orbit.c $(CORE)/satellite/pass.c $(CORE)/satellite/satellites.c -lm
 aisTest: aisTest.c ais_signal.h $(CORE)/ais/ais_list.c $(CORE)/ais/ais_list.h $(CORE)/ais/ais_rx.h $(CORE)/storage/heardlog.c $(CORE)/storage/heardlog.h $(CORE)/storage/storage.c sim/sim_flash.c
 	$(CC) $(CFLAGS) -DCONFIG_CALL_RECORD=1 -DCONFIG_AIS=1 -DCONFIG_MDC1200=1 -DCONFIG_APRS_RX=1 -I$(ROOT)/hal -I. -Wshadow -o $@ aisTest.c $(CORE)/ais/ais_list.c $(CORE)/storage/heardlog.c $(CORE)/storage/storage.c sim/sim_flash.c -lm
 acarsTest: acarsTest.c acars_signal.h $(CORE)/acars/acars_list.c $(CORE)/acars/acars_list.h $(CORE)/acars/acars_rx.h
@@ -1992,6 +2002,16 @@ zoneEditTest: zoneEditTest.c $(ZEDIT) $(wildcard $(CORE)/codeplug/*.h $(CORE)/st
 
 # sm00Z: the sets of zones a scan covers (docs/spec/scan-sets.md)
 TESTS   += scanSetsTest
+# The pictures on the flash: a power cut at every step, a map that takes their room, worn sectors
+TESTS   += sstvStoreTest
+sstvStoreTest: sstvStoreTest.c $(CORE)/sstv/sstv_store.c $(CORE)/sstv/sstv_store.h $(CORE)/sstv/sstv_rx.c $(CORE)/storage/storage.c sim/sim_flash.c
+	$(CC) $(CFLAGS) -DCONFIG_SSTV=1 -DSSTV_STORE_TEST -DCONFIG_CPSTORE=1 -DCONFIG_MDC1200=1 -DCONFIG_APRS_RX=1 -I$(ROOT)/hal -I. -Wshadow -o $@ sstvStoreTest.c $(CORE)/sstv/sstv_store.c $(CORE)/sstv/sstv_rx.c $(CORE)/storage/storage.c sim/sim_flash.c
+
+# SSTV pictures: every format through a made-up radio path (sstv_signal.h). sstvTest table [format], hard, late <format> print figures
+TESTS   += sstvTest
+sstvTest: sstvTest.c sstv_signal.h $(CORE)/sstv/sstv_rx.c $(CORE)/sstv/sstv_rx.h
+	$(CC) $(CFLAGS) -O2 -U_FORTIFY_SOURCE -Wshadow -o $@ sstvTest.c $(CORE)/sstv/sstv_rx.c -lm
+
 # Pager tones learned (core/mdc/tonelearn.c, core/codeplug/learned_tones.c)
 TESTS   += toneLearnTest
 TLEARN  := $(CORE)/mdc/firetone.c $(CORE)/mdc/tonelearn.c $(CORE)/codeplug/learned_tones.c
@@ -2074,10 +2094,13 @@ SIMDL   := $(CPSF) $(CORE)/debuglink/dl_frame.c $(CORE)/debuglink/debuglink_iddb
 cpsSim: cpsSim.c $(CPS) $(SIMDL) $(CORE)/codeplug/dmr_iddb.c $(wildcard $(CORE)/cps/*.h $(CORE)/codeplug/*.h $(CORE)/settings/*.h $(CORE)/storage/*.h)
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_TFTP=0 -o $@ cpsSim.c $(CPS) $(SIMDL) $(CORE)/codeplug/dmr_iddb.c
 
-# sm00Z: the same radio with a codeplug store (--store), for the editor's tools/check_store_radio.mjs
+# sm00Z: the same radio with a codeplug store (--store), for the editor's tools/check_store_radio.mjs, and SSTV pictures (--pics N),
+# for its tools/check_pics.mjs
 TESTS   += cpsSimStore
-cpsSimStore: cpsSim.c $(CPS) $(SIMDL) $(CORE)/codeplug/dmr_iddb.c $(CORE)/codeplug/cpstore.c $(CORE)/codeplug/cpstore_kv.c $(PINTEST) $(wildcard $(CORE)/cps/*.h $(CORE)/codeplug/*.h)
-	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_TFTP=0 -DCONFIG_CPSTORE=1 -DCONFIG_STARTUP_PIN=1 -DCONFIG_CODEPLUG_LOCK=1 -o $@ cpsSim.c $(CPS) $(SIMDL) $(CORE)/codeplug/dmr_iddb.c $(CORE)/codeplug/cpstore.c $(CORE)/codeplug/cpstore_kv.c $(PINTEST)
+SIMPICS := $(CORE)/cps/cps_pics.c $(CORE)/sstv/sstv_store.c $(CORE)/sstv/sstv_rx.c
+cpsSimStore: cpsSim.c sim/pics_sim.h $(CPS) $(SIMDL) $(SIMPICS) $(CORE)/codeplug/dmr_iddb.c $(CORE)/codeplug/cpstore.c $(CORE)/codeplug/cpstore_kv.c $(PINTEST) $(wildcard $(CORE)/cps/*.h $(CORE)/codeplug/*.h)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_TFTP=0 -DCONFIG_CPSTORE=1 -DCONFIG_STARTUP_PIN=1 -DCONFIG_CODEPLUG_LOCK=1 -DCONFIG_SSTV=1 -DCONFIG_MDC1200=1 -DCONFIG_APRS=1 -DCONFIG_APRS_AFSK=1 -DCONFIG_APRS_RX=1 \
+		-o $@ cpsSim.c $(CPS) $(SIMDL) $(SIMPICS) $(CORE)/codeplug/dmr_iddb.c $(CORE)/codeplug/cpstore.c $(CORE)/codeplug/cpstore_kv.c $(PINTEST)
 
 # sm00Z: the same radio with recorded calls (--calls N), for the editor's tools/check_calls.mjs
 TESTS   += cpsSimCalls

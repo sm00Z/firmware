@@ -87,7 +87,7 @@
   "ALERTS": ["CALL_RECORD", "SIG_TONES"], "WEATHER": ["ALERTS", "MDC1200", "APRS_RX"],
   "APRS": ["APRS_AFSK"], "APRS_AFSK": ["APRS"], "APRS_RX": ["APRS_AFSK"], "APRS_DMR": ["APRS", "DMR"], "APRS_MAP": ["APRS_RX"], "MDC1200": ["APRS_AFSK"],
   "FIRE_TONES": ["MDC1200", "APRS_RX"], "CW": ["MDC1200", "APRS_RX"], "DTMF_PAGES": ["FIRE_TONES"], "TONE_LEARN": ["FIRE_TONES"], "RDS_EXTRA": ["BCAST_FM"], "DTMF_VOICE": ["DTMF_PAGES", "DMR", "W2_AUDIO"], "SPECTRUM": ["MONITOR_SCAN"], "APRS_OWN": ["APRS_RX"], "GPS_MGRS": ["GPS_UTM"], "CALLER_FULL": ["DMR"], "FIRE_VOICE": ["FIRE_TONES", "P25", "W2_AUDIO"],
-  "PAGERS": ["APRS_RX", "MDC1200"], "AIS": ["APRS_RX", "MDC1200"], "ACARS": ["APRS_RX", "MDC1200", "AM_RX"],
+  "PAGERS": ["APRS_RX", "MDC1200"], "AIS": ["APRS_RX", "MDC1200"], "ACARS": ["APRS_RX", "MDC1200", "AM_RX"], "SATELLITES": ["GPS_SKY"], "SSTV": ["APRS_RX", "MDC1200"],
   "GPS_SKY": ["GPS"], "GPS_UTM": ["GPS_SKY"], "FONT_BIG": ["FONT_AA"], "CODEPLUG_LOCK": ["STARTUP_PIN"],
   "CHANNEL_EDIT": ["CHANNEL_LIST"], "ZONE_EDIT": ["CHANNEL_EDIT"], "CONTACT_EDIT": ["CHANNEL_EDIT", "DMR"]
  },
@@ -130,13 +130,15 @@
   { "id": "fm", "items": [
    { "id": "fmdata", "main": ["APRS", "APRS_AFSK", "APRS_RX", "MDC1200"], "parts": ["APRS_OWN"], "presets": ["all", "safety", "ham"] },
    { "id": "fire", "main": ["FIRE_TONES"], "parts": [], "presets": ["all", "safety"] },
-   { "id": "weather", "main": ["WEATHER"], "parts": [], "presets": ["all", "safety"] },
+   { "id": "weather", "main": ["WEATHER"], "parts": [], "presets": ["all", "safety"], "experimental": true },
    { "id": "aprsmap", "main": ["APRS_MAP"], "parts": ["APRS_DMR"], "presets": ["all", "ham"] },
-   { "id": "pagers", "main": ["PAGERS"], "parts": [], "presets": ["all", "safety"] },
+   { "id": "pagers", "main": ["PAGERS"], "parts": [], "presets": ["all", "safety"], "experimental": true },
    { "id": "boats", "main": ["AIS"], "parts": [], "presets": ["all"], "experimental": true } ] },
   { "id": "air", "items": [
    { "id": "airband", "main": ["AM_RX"], "parts": [], "presets": ["all", "safety", "ham"] },
    { "id": "acars", "main": ["ACARS"], "parts": [], "presets": ["all"], "experimental": true },
+   { "id": "satellites", "main": ["SATELLITES"], "parts": [], "presets": [], "experimental": true },
+   { "id": "sstv", "main": ["SSTV"], "parts": [], "presets": [], "experimental": true },
    { "id": "morse", "main": ["CW"], "parts": [], "presets": ["all", "ham"], "experimental": true },
    { "id": "radio", "main": ["BCAST_FM"], "parts": ["RDS_EXTRA"], "presets": ["all", "ham"] } ] },
   { "id": "look", "items": [

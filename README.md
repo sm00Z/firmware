@@ -1,7 +1,7 @@
 # sm00Z Scanner — receive-only firmware for the Baofeng DM-32UV
 
 sm00Z Scanner turns the Baofeng DM-32UV into a **listen-only scanner** for **P25 trunked systems** on VHF and
-UHF, Phase 1 and Phase 2, and for conventional channels. It follows trunked systems, plays talk groups by priority, and lets you manage systems and
+UHF, Phase 1 (Phase 2 is experimental), and for conventional channels. It follows trunked systems, plays talk groups by priority, and lets you manage systems and
 priorities right on the radio. **Nothing transmits**: every transmit path is removed from the build.
 
 - **Download:** firmware, sm00Z CPS, sm00Z Rescue and the Android app are on the [Releases](https://github.com/sm00z/firmware/releases) page
@@ -28,14 +28,15 @@ priorities right on the radio. **Nothing transmits**: every transmit path is rem
   Contacts, Recent or any call.
 - **Call recording:** the P25 and DMR calls you hear, and FM and air band channels if you choose them, all of them or the talk groups you choose, played on the radio or saved on the
   computer; a call log of about 10,000 calls.
-- **Zone following:** the radio goes to the zone of the county whose site it hears.
+- **Zone following:** the radio goes to the zone of the site it hears.
 - **Room:** 4,000 channels, 500 zones, 10,000 contacts, and codeplug writes that survive a pulled cable.
 - **Home screen:** the talk group in large type, the talker's name, the site, the call's priority, the NAC, the
   last talker and the time since the last call.
 - **Status LED:** red for a Priority 1 call, amber while finding the system, flashing red for an emergency call or a
   fire tone page.
-- Also receives DMR with Tier III, Connect Plus and Capacity Plus, NXDN, M17, D-STAR, System Fusion, FM (with MDC-1200 and fire tone decode),
-  broadcast FM, AM air band, APRS, pagers, boats (AIS) and aircraft's messages (ACARS).
+- Also receives DMR with Tier III and Connect Plus, NXDN, FM (with MDC-1200 and fire tone decode), broadcast FM, AM air band and APRS.
+  Experimental: Capacity Plus, M17, D-STAR, System Fusion, pagers, boats (AIS), aircraft's messages (ACARS), US weather alerts,
+  and reception on 700 and 800 MHz. Satellites and SSTV pictures (experimental) come only in a firmware of your own.
 - **Alerts:** pages, emergencies and US weather alerts in one list, each kind with its own sound and color.
 - **A firmware of your own:** choose the features in sm00Z CPS, and it builds the image.
 
@@ -51,8 +52,8 @@ git submodule update --init                       # once after cloning
 export PATH=$HOME/toolchains/csky-elf/bin:$PATH  # C-SKY GCC, see docs/dev/building.md
 make BOARD=dm32 VARIANT=scanner
 make BOARD=dm32 VARIANT=scanner stack-check
-sm00z/release.sh v3.7.0 dist                      # a release: image, .json and checksums
-python3 sm00z/make-source.py v3.7.0 dist          # its complete source, the kernel included
+sm00z/release.sh v3.8.0 dist                      # a release: image, .json and checksums
+python3 sm00z/make-source.py v3.8.0 dist          # its complete source, the kernel included
 ```
 
 ## Testing

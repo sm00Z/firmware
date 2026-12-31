@@ -6,6 +6,9 @@
 #include "radio/radio_rec.h"
 #include <string.h>
 #include "board.h"
+#if CONFIG_SSTV
+#include "sstv/sstv_store.h"
+#endif
 #include "hal_time.h"
 #include "storage/storage.h"
 #include "storage/callhist.h"
@@ -68,6 +71,7 @@ static struct {
 	bool on, kept;			// kept: being recorded
 	bool analog;			// FM or AM: dst 0, src its frequency; not in the call log
 	bool am;
+	bool p25;			// Phase 2's voice is half rate too: the codec doesn't tell a DMR call
 	uint16_t missed;		// frames before the recording began: an emergency known late
 	bool paused, back;		// radio_rec_pause; gone on with after one
 	uint32_t paused_ms;
@@ -179,7 +183,7 @@ static int wanted(void)
 	}
 }
 
-void radio_rec_start(uint8_t codec)
+static void start(uint8_t codec, bool p25)
 {
 	if (live.on)
 		radio_rec_end(true);
@@ -187,13 +191,16 @@ void radio_rec_start(uint8_t codec)
 	live.on = true;
 	live.analog = (codec & CALLREC_ANALOG) != 0;
 	live.codec = codec & (uint8_t)~CALLREC_ANALOG;
+	live.p25 = p25;
 	live.c.rfss = live.c.site = 0xFF;
 	look.want = 0;
 	STORE(look.seq, (uint8_t)(look.seq + 1u));
-	live.kept = mode != RADIO_REC_OFF && !(mode == RADIO_REC_PRIO && codec != CALLREC_IMBE && !live.analog);
+	live.kept = mode != RADIO_REC_OFF && !(mode == RADIO_REC_PRIO && !p25 && !live.analog);
 	if (live.kept)
 		callrec_start(codec);
 }
+
+void radio_rec_start(uint8_t codec) { start(codec, codec == CALLREC_IMBE); }
 
 void radio_rec_note(const radio_rec_call_t *c)
 {
@@ -201,14 +208,14 @@ void radio_rec_note(const radio_rec_call_t *c)
 		return;
 	radio_rec_call_t n = *c;
 	if (live.back && n.src != 0 && live.c.src != 0 && n.src != live.c.src)
-		radio_rec_start(live.codec);	// someone else talks by now
+		start(live.codec, live.p25);	// someone else talks by now
 	if (n.src == 0 && n.dst == live.c.dst)
 		n.src = live.c.src;
 	c = &n;
 	if (n.dst == live.c.dst && live.c.emergency)
 		n.emergency = true;
 	if (c->dst != live.c.dst && c->dst != 0 && !c->unit &&
-	    (mode == RADIO_REC_PICK || (c->prio == 0 && live.codec == CALLREC_IMBE && chan.system != 0xFF))) {
+	    (mode == RADIO_REC_PICK || (c->prio == 0 && live.p25 && chan.system != 0xFF))) {
 		look.want = 0;
 		STORE(look.seq, (uint8_t)(look.seq + 1u));
 		STORE(look.want, c->dst);
@@ -284,7 +291,7 @@ void radio_rec_resume(uint8_t codec, uint32_t dst)
 		live.paused = false;
 		live.back = true;
 	} else {
-		radio_rec_start(codec);
+		start(codec, true);
 	}
 }
 
@@ -576,23 +583,24 @@ static void clock_poll(uint32_t now)
 {
 #if CONFIG_GPS
 	position_gps_t g;
-	if (!position_gps(&g, now) || !g.fix || g.date == 0 || g.utc_hms == 0xFFFFFFFFu)
+	uint32_t s;
+	if (!position_gps(&g, now) || !g.fix || (s = position_gps_utc(&g)) == 0)
 		return;
-	uint32_t y = g.date % 100u, m = g.date / 100u % 100u, d = g.date / 10000u;
-	if (m < 1u || m > 12u || d < 1u || y < 24u)
-		return;
-	static const uint16_t before[12] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
 	int16_t off;
 	(void)tz_offset_min(g.lat, g.lon, g.date, g.utc_hms, &off);
 	tz = (int8_t)(off / 15);
-	uint32_t days = 10957u + y * 365u + (y + 3u) / 4u + before[m - 1u] + (m > 2u && y % 4u == 0) + d - 1u;	// from 1970
-	uint32_t s = days * 86400u + g.utc_hms / 10000u * 3600u + g.utc_hms / 100u % 100u * 60u + g.utc_hms % 100u;
-	// The fix may be a second or two old: the clock kept here goes on unless it is off by more
-	uint32_t is = radio_rec_time(now);
-	if (is == 0 || s > is + 3u || is > s + 3u) {
-		clock_at.ms = now;
+	// Its time was right when the last fix came, which is up to a minute ago once the satellites are lost: counted from then.
+	// The clock kept here goes on unless it is off by more than 3 s, in two fixes one after the other: at midnight the hour can
+	// come a moment before the date
+	static uint32_t doubt_ms;	// the fix that said so first, 0 none
+	uint32_t is = radio_rec_time(g.ms);
+	bool other = s - is + 3u > 6u;
+	if (is == 0 || (other && doubt_ms != 0 && doubt_ms != g.ms)) {
+		other = false;
+		clock_at.ms = g.ms;
 		STORE(clock_at.s, s);
 	}
+	doubt_ms = other ? g.ms : 0;
 #else
 	(void)now;
 #endif
@@ -635,6 +643,12 @@ static void area(void)
 		area_at[1] = m->record_end;
 		area_at[2] = area_at[3] = 0;
 	}
+#if CONFIG_SSTV
+	uint32_t low = sstv_store_low();	// the pictures have the end of it
+	for (uint8_t i = 0; i < 4; i++)
+		if (area_at[i] > low)
+			area_at[i] = low;
+#endif
 	callrec_area(area_at[0], area_at[1], area_at[2], area_at[3]);
 }
 
@@ -721,7 +735,7 @@ void radio_rec_poll(uint32_t now)
 	uint8_t seq = LOAD(look.seq);
 	uint32_t tg = LOAD(look.want);
 	if (tg != 0 && look.done != seq) {
-		bool p25 = live.codec == CALLREC_IMBE;
+		bool p25 = live.p25;
 #if CONFIG_P25_TRUNK
 		look.prio = p25 && chan.system != 0xFF ? p25_sys_prio_any((uint16_t)tg) : 0;
 #endif

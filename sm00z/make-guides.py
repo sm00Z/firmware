@@ -258,6 +258,8 @@ if len(sys.argv) == 5 and sys.argv[1] == '--book':
 if len(sys.argv) != 2:
 	sys.exit(__doc__)
 editor = sys.argv[1] == '--editor'
+if sys.argv[1].startswith('-') and not editor:
+	sys.exit(__doc__)
 for md, name, short in GUIDES:
 	to = os.path.join(os.path.dirname(ROOT), 'cps/guides', short, 'index.html') if editor else os.path.join(sys.argv[1], name)
 	os.makedirs(os.path.dirname(to), exist_ok=True)

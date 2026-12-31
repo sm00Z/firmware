@@ -32,7 +32,7 @@ void radio_rec_end(bool keep);
 // The receiver leaves the call for a moment (a trunked channel's priority look) and may be back: the next start goes on with
 // the same recording if it is soon and of the same dst. radio_rec_left: often, ends one it didn't come back to
 void radio_rec_pause(void);
-void radio_rec_resume(uint8_t codec, uint32_t dst);	// radio_rec_start, or goes on
+void radio_rec_resume(uint8_t codec, uint32_t dst);	// P25: radio_rec_start, or goes on
 void radio_rec_left(void);
 #if CONFIG_FM_RECORD
 // --- FM and AM (the radio task) ---

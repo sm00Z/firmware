@@ -186,7 +186,7 @@ static uint8_t trunk_mode;	// RADIO_NXDN_TRUNK_* of the channel running (before 
 
 static bool trunk_tx_ok(const channel_t *ch, uint16_t unit, bool rate9600)
 {
-	return !ch->rx_only && ch->tx_hz != 0 && unit != 0 &&
+	return !CONFIG_RX_ONLY && !ch->rx_only && ch->tx_hz != 0 && unit != 0 &&	// sm00Z: it never registers, whatever the channel says
 		board_in_band(ch->tx_hz, true) && !radio_listen_band(ch->tx_hz) &&
 		(radio_nxdn_fit(rate9600) & AIR_FIT_TX) != 0;
 }

@@ -447,7 +447,8 @@ While a store is in use, the open-firmware codeplug is kept as it was but isn't 
 with reason 10, for reads too, and the CPS's commits to it are refused, so a host that doesn't know the store can't show an
 old codeplug or write one that changes nothing. The other blocks (the ID database, a map) are served as before.
 
-Ops 32 to 37 read recorded calls and the call log: [call-recording.md](call-recording.md), section 9.
+Ops 32 to 37 read recorded calls and the call log: [call-recording.md](call-recording.md), section 9. Ops 40 to 42 read and delete SSTV
+pictures: [sstv.md](sstv.md), section 7.
 
 Test: `tests/host/cpstoreSendTest.c`; the web editor's code against this engine: `tools/check_store_radio.mjs` in its
 repository.

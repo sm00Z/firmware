@@ -72,7 +72,7 @@ static uint16_t pos_count(void) { return PP_COUNT; }
 
 static void pos_item(uint16_t i, ui_item_t *it)
 {
-	static const tr_id_t names[] = { TRN(POS_LABEL_LATITUDE, "Latitude"), TRN(POS_LABEL_LONGITUDE, "Longitude") };
+	static const tr_id_t names[] = { TRN(POS_LABEL_LATITUDE, TEXT_ALT_OPEN "Latitude" TEXT_ALT_NEXT "Lat." TEXT_ALT_CLOSE), TRN(POS_LABEL_LONGITUDE, TEXT_ALT_OPEN "Longitude" TEXT_ALT_NEXT "Long." TEXT_ALT_CLOSE) };
 	str_copy(it->label, sizeof it->label, tr(names[i]));
 	it->num = (char)('1' + i);
 	sbuf_t b;

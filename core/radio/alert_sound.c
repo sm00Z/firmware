@@ -44,7 +44,7 @@ uint8_t alert_sound_steps(uint8_t sound, uint8_t kind, beep_seg_t out[BEEP_CUSTO
 	}
 	if (sound < ALERT_SND_CHIME || sound >= ALERT_SND_OWN1)
 		sound = kind == ALERT_SND_EMERGENCY ? ALERT_SND_WARBLE : kind == ALERT_SND_WEATHER ? ALERT_SND_LONG :
-			kind == ALERT_SND_PAGER ? ALERT_SND_BEEPS : ALERT_SND_CHIME;
+			kind == ALERT_SND_PAGER ? ALERT_SND_BEEPS : kind == ALERT_SND_SATELLITE ? ALERT_SND_RING : ALERT_SND_CHIME;
 	const uint8_t k = (uint8_t)(sound - ALERT_SND_CHIME);
 	memcpy(out, sounds[k].s, sounds[k].n * sizeof out[0]);
 	return sounds[k].n;

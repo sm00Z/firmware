@@ -65,6 +65,8 @@
 #define PAGERS_NAME_LEN		12u
 #define CODEPLUG_KEY_SCAN_SET_USED	0x810Au	// uint: sm00Z: the set of zones a scan is of (docs/spec/scan-sets.md), absent: the zone
 #define CODEPLUG_KEY_LEARNED_TONES	0x810Bu	// bytes: sm00Z: the pager tones the radio learned, records of 24 bytes (codeplug/learned_tones.h)
+#define CODEPLUG_KEY_SATELLITES	0x810Cu	// bytes: sm00Z: the satellites and their orbit data, records of 72 bytes (satellite/satellites.h)
+#define CODEPLUG_KEY_SATELLITES_QUIET	0x810Du	// bytes: sm00Z: u32 catalog numbers of those whose passes are not told; the radio writes it
 #define CODEPLUG_KEY_SCAN_SET	0x8110u	// bytes: sm00Z: ... set n (0x8110-0x8117): a name of 12, 0 filled, and its zones, u32 LE each
 #define PAGERS_OWN_BYTES	(4u + PAGERS_NAME_LEN)
 enum { LOCAL_CODES_RESPONSE, LOCAL_CODES_PLACES, LOCAL_CODES_NONE };

@@ -9,12 +9,15 @@
 |---|---|---|
 | sm00Z codeplug (.bin) | Yes | Yes |
 | Backup of a radio with Baofeng's firmware (.zip, .bin), or Baofeng's codeplug (.data) | Yes: it is converted, and a list says what was left out | No |
-| A table of this editor (CSV), or all tables (.zip) | Yes | Yes |
+| Full backup of a radio with sm00Z (.zip) | Yes: its codeplug | No |
+| Codeplug of a TYT MD-380 or MD-UV380 with its original firmware | Yes: it is converted | No |
+| RadioReference (CSV) | Yes, in the EZ Importer | No |
+| A table of this editor (CSV), or seven tables (.zip): channels, zones, contacts, RX group lists, MDC units, APRS and DTMF contacts | Yes | Yes. Systems, priorities, scan lists, fire tones and settings are only in the .bin |
 | CHIRP channel list (CSV) | Yes: the channels in a mode the radio receives are added, nothing is replaced | Yes, FM and air band. Transmitting is off in it |
 | CHIRP image of a Baofeng UV-5R (.img) | Yes, the same | No |
-| qdmr codeplug (YAML) | Yes | Yes |
+| qdmr codeplug (YAML) | FM and DMR channels. **It replaces your channels, zones, contacts and lists** | Only FM and DMR channels: the editor says how many others it left out. Keep a .bin |
 
-Check **Problems** after every import. Imported channels are receive only.
+Check **Problems** after every import. sm00Z never transmits, whatever an imported channel says.
 
 ## From RadioReference
 
@@ -31,17 +34,17 @@ The editor reads what you copy from a RadioReference page. You need your own acc
 | What you paste | What you get |
 |---|---|
 | A frequency table | Channels, with a zone for each heading. Every mode the radio receives comes in: FM, AM, DMR, P25, NXDN, D-STAR, System Fusion and M17 |
-| A talk group table | Contacts |
+| A talk group table | Contacts. Choose a system, and each talk group also gets a channel |
 | A whole P25 system page | The system with its sites and control channels, talk groups, channels and zones |
 | A DMR system page | Tier III, Connect Plus, or Capacity Plus of one site: one site at a time. What the page doesn't tell, such as channel numbers, can be filled in |
 | A DMR system the radio can't follow | Its frequencies as plain channels to scan |
 
-Encrypted talk groups are added, but stay silent. Phase 2 talk groups are heard (experimental).
+Talk groups that are always encrypted are left out, unless you untick **Skip encrypted talkgroups**. They would stay silent. Phase 2 talk groups are heard (experimental).
 
 ## With a spreadsheet
 
-**Save**, **All Tables as CSV (.zip)** gives one file for each table. Change one in Excel and open it again. The first row must keep the column names. Rows with a number that exists are changed, others are added. The editor shows what it couldn't read.
+**Save**, **All Tables as CSV (.zip)** gives one file for each table. Change one in Excel and open it again. The first row must keep the column names. Rows are matched by number, then by name, and new ones are added. **If entries of your codeplug aren't in the file, the editor asks:** keep them, because the file holds only a part, or remove them, because you deleted them there. The editor says how many it added, changed and removed, and shows what it couldn't read.
 
 ## The editor without the program
 
-**dm32-codeplug-editor-offline.zip** holds the editor as a page for Chrome or Edge. Unzip it and open the page. It has no Recovery.
+**dm32-codeplug-editor-offline.zip** holds the editor as a page for Chrome or Edge. Unzip it and open the page. It works on files only: to read or write the radio, use sm00Z CPS. It is in English and Spanish, and has no Recovery.

@@ -7,20 +7,20 @@ The pages under **Radio** hold the radio's own settings, so you can set up a rad
 
 ## Radio's own, or a value
 
-Each setting starts as **Radio's own** or **Not set**.
+Most settings start as **Radio's own** or **Not set**.
 
 | In the editor | When you write |
 |---|---|
 | Radio's own, or Not set | The radio keeps what is set on it |
-| A value | The radio takes it once. You can still change it on the radio. It stays changed until you write a different value |
+| A value | The radio takes it when you write. You can still change it on the radio. The next write that changes any of these settings sets all the values chosen here again |
 
-**Display style** and the **buttons** are kept in the codeplug itself, and the radio writes its own changes into it. Read the radio before you write, and they stay.
+Some are kept in the codeplug itself: Display style, Home screen, Talkgroup display, Night mode, Home extras, Start screen, Clock time zone, Scan display and the buttons. For these, **Not set** gives the standard one. **Display style** and the **buttons** can be changed on the radio too, and it writes the change into the codeplug. Read the radio before you write, and they stay.
 
 ## Sound
 
 ![Sound](img/cps-sound.webp)
 
-Key tones with their sound, pitch and volume, Tone volume, Scan stop tone, Message / alert tones, Digital RX level, Call end tone, Battery tone, Quiet until paged, Learn pager tones and **Speaker EQ**. Speaker EQ changes digital voice only. **Clear voice** or **Bright** helps in a noisy truck. **Warm** or **Bass boost** is easier on the ears in a quiet room.
+Key tones with their sound, pitch and volume, Keys in calls, Tone volume, Scan stop tone, Message / alert tones, Digital RX level, Call end tone, Battery tone, Quiet until paged, Learn pager tones and **Speaker EQ**. Speaker EQ changes digital voice only. **Clear voice** or **Bright** helps in a noisy truck. **Warm** or **Bass boost** is easier on the ears in a quiet room.
 
 ## Display
 
@@ -33,7 +33,7 @@ Everything of the radio's Display menu, and these, which exist only here:
 | Home screen | **Standard**, or **Simple mode**: the zone and the channel large, and who is talking |
 | Talkgroup display | In simple mode: number, name or both |
 | Night mode, Night mode brightness | Red or green, and how bright. Picking a color puts Night mode on SK2's hold if that is free |
-| Mode | **Bright mode** or **Dark mode**. If set, it decides over **Theme** |
+| Mode | **Bright mode** or **Dark mode**: the same as **Theme** Light or Dark. Set only one of the two |
 | Home extras | More lines in the Modern and Tactical styles |
 
 ## Alerts
@@ -67,14 +67,15 @@ A press and a hold for SK1, SK2, P1 and P2, from the list in [chapter 5](05-keys
 | Default squelch, VFO step, FM broadcast step, Dual watch delay | As on the radio |
 | Monitor by default | Digital channels play every talk group, code and NAC they hear |
 | Record calls | [Chapter 8](08-recordings.md#what-is-recorded) |
+| Space for FM/AM | [Chapter 8](08-recordings.md#fm-and-air-band-recordings). A new share erases recordings |
 | Wait for reply | [Chapter 7](07-trunking.md#priorities) |
+| Reply window | After a DMR call on a talk group other than the channel's own, how long the radio stays with it. Dual watch and DMR roaming wait meanwhile |
 | Weak UHF boost | As on the radio |
 | Show talker alias | Names sent with DMR calls |
-| Receive past the band table | Frequencies outside the radio's bands. How well it hears there isn't rated |
+| RX past bands | Frequencies outside the radio's bands, 700 and 800 MHz among them. Experimental: reception may be weak ([chapter 6](06-menus.md#the-vfo)) |
 | APRS region, and a frequency of your own | The frequency APRS is heard on. 0 uses the region's |
 | Mute APRS sound | The speaker stays silent there |
 | Your own radio codes | [10-codes](06-menus.md#10-codes) of your area, one per line, or from a spreadsheet. **Code 1, 2, 3** can be response codes, places, or off |
-| Codeplug password | Explains it. You set it on the radio |
 | DMR roaming | How it looks for sites. Beacon times must match the repeaters |
 
 ## Scanning
@@ -85,7 +86,7 @@ A press and a hold for SK1, SK2, P1 and P2, from the list in [chapter 5](05-keys
 | Empty-channel dwell | Time on a quiet channel, 25 to 500 ms |
 | Resume after call | The wait after a call, 0 to 10 s |
 | VFO scan from, to | The limits of a VFO scan. 0 is the whole band |
-| P25 trunked in scan, Frequency scan, Monitor finds DMR sys | [Chapter 9](09-scan-vfo.md#scan-settings) |
+| P25 trunked in scan, Frequency scan, Monitor finds DMR systems | [Chapter 9](09-scan-vfo.md#scan-settings) |
 | Zones to scan | 8 sets of up to 32 zones, with names ([chapter 9](09-scan-vfo.md#several-zones-in-one-scan)) |
 
 ## Power
@@ -100,8 +101,8 @@ Battery saver, Auto power off and Low battery warning, as on the radio.
 
 ## Start screen & name
 
-The radio's name (8 characters), two start-up lines, a start-up picture in four shades (PNG, JPEG or WebP) and which start screen to show. The preview shows the result.
+The radio's name (8 characters), two start-up lines, a start-up picture in four shades (PNG, JPEG or WebP) and which start screen to show. The preview shows the result. The **codeplug password** is explained here too. You set it on the radio.
 
 ## Only on the radio
 
-The volume, which the firmware can't read or set, and **Freq trim**, which belongs to one radio.
+The volume, which the firmware can't read or set, **Freq trim**, which belongs to one radio, the startup PIN and the codeplug password.

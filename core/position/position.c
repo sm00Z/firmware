@@ -400,6 +400,16 @@ void position_gps_enable(bool on)
 	UNLOCK();
 }
 
+uint32_t position_gps_utc(const position_gps_t *g)
+{
+	static const uint16_t before[12] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
+	uint32_t y = g->date % 100u, m = g->date / 100u % 100u, d = g->date / 10000u, t = g->utc_hms;
+	if (g->date == 0 || t == 0xFFFFFFFFu || m < 1u || m > 12u || d < 1u || y < 24u)
+		return 0;
+	uint32_t days = 10957u + y * 365u + (y + 3u) / 4u + before[m - 1u] + (m > 2u && y % 4u == 0) + d - 1u;
+	return days * 86400u + t / 10000u * 3600u + t / 100u % 100u * 60u + t % 100u;
+}
+
 bool position_gps(position_gps_t *out, uint32_t now_ms)
 {
 	LOCK();
@@ -417,6 +427,7 @@ bool position_gps(position_gps_t *out, uint32_t now_ms)
 		out->course = motion ? p.gps.f.course : 0xFFFFu;
 		out->utc_hms = p.gps.f.utc_hms;
 		out->date = p.gps.f.date;
+		out->ms = p.gps.f.ms;
 #if CONFIG_GPS_SKY
 		out->mode = p.sky.mode;
 		out->in_view = p.sky.n;

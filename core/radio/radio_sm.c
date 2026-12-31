@@ -95,6 +95,16 @@ RADIO_TONE_ROWS_DEF;	// N2UGS: the one copy of the tone rows (radio_keys.h)
 #if CONFIG_HEARD_LISTS
 #include "storage/heardlog.h"
 #endif
+#if CONFIG_SATELLITES
+#include "satellite/satellites.h"
+#define SSTV_SATELLITE()	satellites_followed()
+#else
+#define SSTV_SATELLITE()	""
+#endif
+#if CONFIG_SSTV
+#include "radio/radio_sstv.h"
+#include "sstv/sstv_rx.h"
+#endif
 #if CONFIG_SFR
 #include "radio/radio_sfr.h"		// standalone SFR roles (docs/spec/sfr.md 4)
 #endif
@@ -282,6 +292,16 @@ static bool heard_away(const radio_sm_t *sm) { return sm->view.heard == RADIO_LI
 static void heard_off(radio_sm_t *sm, bool retune, uint32_t now_ms);
 #endif
 static void fmr_off(radio_sm_t *sm, bool retune, uint32_t now_ms);	// the FM radio screen's station
+static void sat_off(radio_sm_t *sm, bool retune, uint32_t now_ms);	// the satellite followed
+#if CONFIG_SSTV
+static bool sstv_on(const radio_sm_t *sm) { return sm->view.sstv == RADIO_LIST_START || sm->view.sstv == RADIO_LIST_ON; }
+static void sstv_off(radio_sm_t *sm, bool retune, uint32_t now_ms);
+#endif
+#if CONFIG_SATELLITES
+#define SAT_HZ(sm)	((sm)->view.satellite_hz)
+#else
+#define SAT_HZ(sm)	0u
+#endif
 
 // Simplex frequencies tried, in order, for the VFO when there is nothing better to start from
 // The VFO is analog (CONFIG_VFO_FM), digital (CONFIG_VFO_DMR) or both, with the mode a setting of the VFO itself
@@ -579,11 +599,12 @@ void radio_alert_sounds(const uint8_t set[2])
 	alert_set[0] = set[0];
 	alert_set[1] = set[1];
 }
-static uint8_t pager_sound;
+static uint8_t pager_sound, satellite_sound;
 void radio_pager_sound(uint8_t sound) { pager_sound = sound; }
+void radio_satellite_sound(uint8_t sound) { satellite_sound = sound; }
 static uint8_t alert_chosen(uint8_t kind)
 {
-	return kind == ALERT_SND_PAGER ? pager_sound : alert_set[kind / 2u] >> (kind % 2u * 4u) & 0x0Fu;
+	return kind == ALERT_SND_SATELLITE ? satellite_sound : kind == ALERT_SND_PAGER ? pager_sound : alert_set[kind / 2u] >> (kind % 2u * 4u) & 0x0Fu;
 }
 
 static void alert_play(radio_sm_t *sm, uint8_t sound, uint8_t kind)
@@ -1489,7 +1510,7 @@ static bool tune(radio_sm_t *sm, uint32_t now_ms)
 #endif
 #if CONFIG_CALL_RECORD
 	radio_rec_cancel();
-	radio_rec_channel(sm->view.channel_number, sm->view.ch.kind == CODEPLUG_KIND_P25_TRUNK ? sm->view.ch.system : 0xFFu);
+	radio_rec_channel(SAT_HZ(sm) != 0 ? 0u : sm->view.channel_number, sm->view.ch.kind == CODEPLUG_KIND_P25_TRUNK ? sm->view.ch.system : 0xFFu);
 #endif
 #if CONFIG_TONE_SCAN
 	tone_scan_end(sm, RADIO_TSCAN_IDLE);
@@ -8719,6 +8740,11 @@ static bool mdc_rx_wanted(const radio_sm_t *sm)
 		return false;
 	}
 #endif
+#if CONFIG_SSTV
+	if (sstv_on(sm)) {
+		return false;
+	}
+#endif
 	bool listens = mdc_decodes(sm) || fire_watching(sm) || learning(sm);
 #if CONFIG_WEATHER
 	listens = listens || wx_listens(sm);
@@ -8975,7 +9001,8 @@ static void mdc_rx_service(radio_sm_t *sm, uint32_t now_ms)
 	int16_t *buf = aprs_rx_samples(&max);
 	bool mdc_on = mdc_decodes(sm) && !wx && !sm->view.am;
 #if CONFIG_FM_RECORD
-	radio_rec_fm_t rec = { .open = fm_rec_wants(sm) && sm->view.state == RS_RX, .am = sm->view.am, .hz = sm->view.ch.rx_hz,
+	radio_rec_fm_t rec = { .open = fm_rec_wants(sm) && sm->view.state == RS_RX, .am = sm->view.am,
+			       .hz = SAT_HZ(sm) != 0 ? SAT_HZ(sm) : sm->view.ch.rx_hz,	// one recording as its shift changes
 			       .now_ms = now_ms };
 	radio_rec_fm(&rec, NULL, 0);
 #endif
@@ -10603,6 +10630,7 @@ static void ptt_up(radio_sm_t *sm, uint32_t now_ms)
 	if (w2_fm_release(sm)) {
 		return;		// W2WFP: the FM path's call ends on its own (w2_fm_tick)
 	}
+	sat_off(sm, true, now_ms);
 	fmr_off(sm, true, now_ms);	// the FM radio: PTT talks on the channel or VFO the station replaced
 #if CONFIG_DMR_TRUNK
 	t3_ptt_up(sm, now_ms);
@@ -11337,6 +11365,16 @@ static void persist(radio_sm_t *sm, uint32_t now_ms)
 		return;		// their channel isn't the radio's either
 	}
 #endif
+#if CONFIG_SSTV
+	if (sm->view.sstv_away) {
+		return;
+	}
+#endif
+#if CONFIG_SATELLITES
+	if (sm->view.satellite_hz != 0) {
+		return;
+	}
+#endif
 	if (sm->hotspot || sm->view.fmr) {
 		return;		// the hotspot's frequencies are the host's, not the radio's; a station is never saved (fmr_tune)
 	}
@@ -11707,7 +11745,11 @@ static uint32_t zone_sum(const radio_sm_t *sm)
 static void reload(radio_sm_t *sm, uint32_t now_ms)
 {
 	settings_t *st = &st_copy;
+	sat_off(sm, false, now_ms);
 	fmr_off(sm, false, now_ms);	// the FM radio: the channel it replaced is the one read again (and tuned below)
+#if CONFIG_SSTV
+	sstv_off(sm, false, now_ms);
+#endif
 #if CONFIG_HEARD_LISTS
 	heard_off(sm, false, now_ms);
 #endif
@@ -11857,6 +11899,7 @@ void radio_sm_init(radio_sm_t *sm, uint32_t now_ms)
 #if CONFIG_ALERTS
 	radio_alert_sounds(st.alert);
 	radio_pager_sound(st.pager_sound & 0x0Fu);
+	radio_satellite_sound(settings_sat(st.sat, SETTINGS_SAT_SOUND) & 0x0Fu);
 #endif
 #if CONFIG_P25_TRUNK
 	radio_p25_reply_wait(st.pager_sound >> 6);
@@ -12094,7 +12137,7 @@ static void channel_burst(radio_sm_t *sm, uint32_t now_ms)
 }
 #endif
 
-#if CONFIG_BCAST_FM || CONFIG_HEARD_LISTS
+#if CONFIG_BCAST_FM || CONFIG_HEARD_LISTS || CONFIG_SATELLITES || CONFIG_SSTV
 // --- Away from the channel or VFO for a screen of its own ---
 //
 // view.ch becomes an FM receive only channel, not one of the codeplug's: the FM radio's station, the boats' channels. What
@@ -12168,6 +12211,76 @@ static void fmr_tune(radio_sm_t *sm, uint32_t hz, bool busy, uint32_t now_ms)
 static void fmr_off(radio_sm_t *sm, bool retune, uint32_t now_ms) { (void)sm; (void)retune; (void)now_ms; }
 #endif
 
+#if CONFIG_SATELLITES || CONFIG_SSTV
+// The receiver moved within its band, without a gap in the sound where the board can: a satellite's shift
+static void shift_to(radio_sm_t *sm, uint32_t hz, uint32_t now_ms)
+{
+	sm->view.ch.rx_hz = sm->view.ch.tx_hz = hz;
+	if (board.radio->rx_move == NULL || !board.radio->rx_move(hz)) {
+		tune(sm, now_ms);
+	}
+	changed(sm);
+}
+#endif
+
+#if CONFIG_SATELLITES
+// --- A satellite followed (docs/spec/satellites.md 4) ---
+//
+// Its frequency with the shift of this second comes from the UI's task (satellites_hz): here it is only tuned to
+#define SAT_STEP_HZ	400u	// the receiver is moved when it is this far off: every few seconds at most, no FM call suffers
+#define SAT_SHIFT_MAX	20000u	// more is no satellite's shift: another frequency's, just chosen
+_Static_assert(SAT_STEP_HZ * 8u < 5000u, "far less than the deviation");
+
+static bool sat_wants(const radio_sm_t *sm, uint32_t *hz)
+{
+	uint32_t is = sm->view.satellite_hz, to = satellites_hz();
+	*hz = to;
+	return to != 0 && (to > is ? to - is : is - to) <= SAT_SHIFT_MAX && board_in_band(to, false);
+}
+
+static void sat_off(radio_sm_t *sm, bool retune, uint32_t now_ms)
+{
+	if (sm->view.satellite_hz != 0) {
+		sm->view.satellite_hz = 0;
+		away_end(sm, retune, now_ms);
+	}
+}
+
+static void sat_follow(radio_sm_t *sm, uint32_t hz, bool busy, uint32_t now_ms)
+{
+	uint32_t to;
+	if (hz == 0) {
+		sat_off(sm, true, now_ms);
+		return;
+	}
+	if (busy || sm->ptt || sm->standby || BENCH_HELD(sm) || !board_in_band(hz, false)) {
+		return;
+	}
+	if (sm->view.satellite_hz == 0) {
+		fmr_off(sm, false, now_ms);
+		away_start(sm, "Satellite", now_ms);
+#if CONFIG_FM_RECORD
+		sm->view.ch.record = true;	// a pass is a call to keep, when FM is recorded
+#endif
+	}
+	sm->view.satellite_hz = hz;
+	sm->view.ch.rx_hz = sm->view.ch.tx_hz = sat_wants(sm, &to) ? to : hz;
+	tune(sm, now_ms);
+	changed(sm);
+}
+
+static void sat_service(radio_sm_t *sm, uint32_t now_ms)
+{
+	uint32_t to, is = sm->view.ch.rx_hz;
+	if (sm->view.satellite_hz == 0 || !sat_wants(sm, &to) || (to > is ? to - is : is - to) < SAT_STEP_HZ) {
+		return;
+	}
+	shift_to(sm, to, now_ms);
+}
+#else
+static void sat_off(radio_sm_t *sm, bool retune, uint32_t now_ms) { (void)sm; (void)retune; (void)now_ms; }
+#endif
+
 // A request that changes what the receiver is tuned to ends a scan first (it stays where it is)
 static bool retunes(uint8_t type)
 {
@@ -12180,6 +12293,23 @@ static bool retunes(uint8_t type)
 		return false;
 	}
 }
+
+#if CONFIG_SATELLITES
+// ... and these end the following of a satellite too: they work on the channel, or take the receiver for themselves
+static bool sat_ends(uint8_t type)
+{
+	switch (type) {
+	case RREQ_CLEAR_TEMP: case RREQ_STANDBY: case RREQ_POWER_OFF: case RREQ_DMR_CALL_BACK: case RREQ_FMR:
+#if CONFIG_MONITOR_SCAN
+	case RREQ_MONITOR_SCAN_START:
+#endif
+	case RREQ_TONE_SCAN: case RREQ_VFO_AUTO:
+		return true;
+	default:
+		return false;
+	}
+}
+#endif
 
 // Soft off (radio_req_standby): auto power off couldn't cut the supply, so the radio goes quiet instead of
 // nagging every period — the receiver asleep, the speaker off, no transmission. The GPS module is the UI's (it
@@ -12518,6 +12648,12 @@ static bool monitor_take(radio_sm_t *sm, bool sweep)
 	if (heard_away(sm))
 		return false;
 #endif
+#if CONFIG_SSTV
+	if (sstv_on(sm))
+		return false;
+#endif
+	if (SAT_HZ(sm) != 0)
+		return false;
 	// A sweep of levels may start from the air band too, and from an FM channel that is busy: it leaves it as a channel
 	// change does
 	bool quiet = sm->view.state == RS_IDLE || (sweep && sm->view.state == RS_RX && sm->view.ch.mode == RADIO_MODE_FM);
@@ -13061,7 +13197,7 @@ static void monitor_tick(radio_sm_t *sm, uint32_t now_ms)
 }
 #endif
 
-#if CONFIG_CW || CONFIG_PAGERS || CONFIG_HEARD_LISTS
+#if CONFIG_CW || CONFIG_PAGERS || CONFIG_HEARD_LISTS || CONFIG_SSTV
 // A tool that listens in the background's place: on a plain FM channel with nothing going on
 static bool audio_tool_available(const radio_sm_t *sm)	// on an FM channel, or an AM one
 {
@@ -13080,7 +13216,7 @@ static bool audio_tool_available(const radio_sm_t *sm)	// on an FM channel, or a
 #endif
 	return true;
 }
-#if CONFIG_CW || CONFIG_PAGERS
+#if CONFIG_CW || CONFIG_PAGERS || CONFIG_SSTV
 static bool fm_tool_available(const radio_sm_t *sm) { return !sm->view.am && audio_tool_available(sm); }
 #endif
 
@@ -13372,6 +13508,7 @@ static void heard_request(radio_sm_t *sm, uint16_t arg, bool busy, uint32_t now_
 	    !sm->monitor_session.owns_rx &&
 #endif
 	    h != NULL && h->rx_start != NULL && h->rx_flat != NULL && hz != 0 && board_in_band(hz, false)) {
+		sat_off(sm, false, now_ms);
 		fmr_off(sm, false, now_ms);
 		away_start(sm, name, now_ms);
 		sm->view.heard = RADIO_LIST_START;
@@ -13475,6 +13612,120 @@ static void heard_service(radio_sm_t *sm, uint32_t now_ms)
 		}
 	}
 #endif
+}
+#endif
+
+#if CONFIG_SSTV
+// --- SSTV pictures (docs/spec/sstv.md 5): the MDC-1200 decoder's way to the receive audio. On the FM channel in use or the
+// satellite followed; from anywhere else on the space station's frequencies, and back at the end: 437.550 MHz, which a pass
+// shifts by up to 9 kHz down from above, and 145.800 MHz, its frequency until 2025 ---
+static const uint32_t sstv_hz[] = { 437550000u, 437545000u, 437540000u, 145800000u, 437560000u, 437555000u };
+#define SSTV_START_MS	3000u	// for the tools before it to end
+
+static uint32_t sstv_place(const radio_sm_t *sm) { return SAT_HZ(sm) != 0 ? SAT_HZ(sm) : sm->view.ch.rx_hz; }
+
+static void sstv_off(radio_sm_t *sm, bool retune, uint32_t now_ms)
+{
+	uint8_t was = sm->view.sstv;
+	if (was == RADIO_LIST_OFF) {
+		return;
+	}
+	if (was == RADIO_LIST_ON) {
+		board.afsk->rx_stop();
+		radio_sstv_end();
+	}
+	sm->view.sstv = RADIO_LIST_OFF;
+	if (sm->view.sstv_away) {
+		sm->view.sstv_away = false;
+		away_end(sm, retune, now_ms);
+	}
+	outputs(sm);
+	changed(sm);
+}
+
+static void sstv_request(radio_sm_t *sm, uint8_t what, bool busy, uint32_t now_ms)
+{
+	const hal_afsk_t *h = board.afsk;
+	bool on = what != RADIO_SSTV_END;
+	if (what == RADIO_SSTV_NEXT) {
+		if (!sm->view.sstv_away) {
+			return;
+		}
+		sm->sstv_n = (uint8_t)((sm->sstv_n + 1u) % (sizeof sstv_hz / sizeof sstv_hz[0]));
+		uint32_t hz = sstv_hz[sm->sstv_n], was = sm->view.ch.rx_hz;
+		if (sm->view.sstv == RADIO_LIST_ON && hz / 1000000u == was / 1000000u) {	// a picture goes on through it
+			sm->sstv_hz = hz;
+			shift_to(sm, hz, now_ms);
+			return;
+		}
+	} else if (on && sstv_on(sm)) {
+		return;
+	}
+	sstv_off(sm, true, now_ms);
+	if (!on) {
+		return;
+	}
+	sm->view.sstv = RADIO_LIST_REFUSED;
+	if (!busy && !sm->ptt && !sm->standby && !sm->power_off_req && !BENCH_HELD(sm) &&
+#if CONFIG_MONITOR_SCAN
+	    !sm->monitor_session.owns_rx &&
+#endif
+	    h != NULL && h->rx_start != NULL && h->rx_read != NULL && h->rx_rate_hz == SSTV_RATE) {
+		bool here = fm_tool_available(sm) && !aprs_rx_claims(sm->view.ch.rx_hz);
+		if (!here && board_in_band(sstv_hz[sm->sstv_n], false)) {
+			sat_off(sm, false, now_ms);
+			fmr_off(sm, false, now_ms);
+			away_start(sm, "SSTV", now_ms);
+			sm->view.sstv_away = here = true;
+			sm->view.ch.rx_hz = sm->view.ch.tx_hz = sstv_hz[sm->sstv_n];
+			tune(sm, now_ms);
+		}
+		if (here) {
+			sm->view.sstv = RADIO_LIST_START;
+			sm->sstv_ms = now_ms;
+			sm->sstv_hz = sstv_place(sm);
+		}
+	}
+	changed(sm);
+}
+
+static void sstv_service(radio_sm_t *sm, uint32_t now_ms)
+{
+	uint16_t max, n;
+	if (!sstv_on(sm)) {
+		return;
+	}
+	bool ready = fm_tool_available(sm);
+	if (sm->view.sstv == RADIO_LIST_START) {
+		if (ready) {
+			mdc_rx_stop(sm);	// it gives up the audio before it is used here
+			const char *name = SAT_HZ(sm) != 0 ? SSTV_SATELLITE() : sm->view.ch.name;
+			if (radio_sstv_begin(name, sm->sstv_hz)) {
+				if (board.afsk->rx_start()) {
+					sm->view.sstv = RADIO_LIST_ON;
+					changed(sm);
+					return;
+				}
+				radio_sstv_end();
+			}
+		}
+		if (now_ms - sm->sstv_ms >= SSTV_START_MS) {
+			sstv_off(sm, true, now_ms);
+			sm->view.sstv = RADIO_LIST_REFUSED;
+		}
+		return;
+	}
+	if (!ready || sm->sstv_hz != sstv_place(sm)) {
+		sstv_off(sm, true, now_ms);
+		return;
+	}
+	int16_t *buf = aprs_rx_samples(&max);
+	while ((n = board.afsk->rx_read(buf, max)) != 0) {
+		if (!radio_sstv_feed(buf, n)) {
+			sstv_off(sm, true, now_ms);
+			return;
+		}
+	}
 }
 #endif
 
@@ -14020,6 +14271,10 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 	// channel, so it neither gives way to nor cancels anything either
 	bool alert = req->type == RREQ_BEEP || req->type == RREQ_VIBRATE || req->type == RREQ_VOLUME ||
 		     req->type == RREQ_VOLUME_OVERRIDE || req->type == RREQ_VOLUME_HOLD;
+#if CONFIG_SSTV
+	if (!alert && req->type != RREQ_SSTV)
+		sstv_off(sm, true, now_ms);	// as below
+#endif
 #if CONFIG_HEARD_LISTS
 	if (!alert && req->type != RREQ_HEARD)
 		heard_off(sm, true, now_ms);	// the channel or VFO back first: the request starts from it
@@ -14101,7 +14356,13 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 	if (retunes(req->type) || req->type == RREQ_SCAN || req->type == RREQ_SCAN_VFO || req->type == RREQ_DUAL ||
 	    req->type == RREQ_HS_ENTER) {
 		fmr_off(sm, !busy, now_ms);	// the channel or VFO back first: the change starts from it
+		sat_off(sm, !busy, now_ms);
 	}
+#if CONFIG_SATELLITES
+	if (sat_ends(req->type)) {
+		sat_off(sm, !busy, now_ms);
+	}
+#endif
 	if (retunes(req->type)) {
 		scan_stop(sm, dual_running(sm), now_ms);	// dual watch: the change starts from the selected one
 	}
@@ -14186,6 +14447,12 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 		break;
 #endif
 	case RREQ_FMR: fmr_tune(sm, (uint32_t)req->arg, busy, now_ms); break;
+#endif
+#if CONFIG_SATELLITES
+	case RREQ_SATELLITE: sat_follow(sm, (uint32_t)req->arg, busy, now_ms); break;
+#endif
+#if CONFIG_SSTV
+	case RREQ_SSTV: sstv_request(sm, (uint8_t)req->arg, busy, now_ms); break;
 #endif
 #if CONFIG_HEARD_LISTS
 	case RREQ_HEARD: heard_request(sm, (uint16_t)req->arg, busy, now_ms); break;
@@ -15027,10 +15294,16 @@ static bool save_allowed(const radio_sm_t *sm, uint32_t now_ms)
 	if (heard_away(sm))
 		return false;
 #endif
+#if CONFIG_SSTV
+	if (sstv_on(sm))
+		return false;
+#endif
 #if CONFIG_TONE_SCAN
 	if (tone_scan_active(sm))
 		return false;
 #endif
+	if (SAT_HZ(sm) != 0)
+		return false;	// weak, and only minutes long
 	if (sm->set.rx_save == 0 || board.radio->rx_sleep == NULL || sm->view.ch.mode != RADIO_MODE_FM || sm->hotspot ||
 			sm->view.state != RS_IDLE || sm->view.monitor || sm->ptt || sm->view.ch.no_eco || sm->view.bcast) {
 		return false;
@@ -15702,6 +15975,12 @@ void radio_sm_tick(radio_sm_t *sm, uint32_t now_ms)
 #endif
 #if CONFIG_HEARD_LISTS
 	heard_service(sm, now_ms);
+#endif
+#if CONFIG_SATELLITES
+	sat_service(sm, now_ms);
+#endif
+#if CONFIG_SSTV
+	sstv_service(sm, now_ms);
 #endif
 #if CONFIG_DMR
 	if (sm->dmr_running) {

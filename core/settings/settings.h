@@ -67,7 +67,9 @@ typedef struct {
 	uint8_t accent;			// color displays (docs/spec/ui.md 8): SETTINGS_ACCENT_* (was reserved1's first byte;
 					// 0 = the defaults: the theme's highlight, the strip filled)
 	uint8_t vfo_talk_lo;		// the DMR VFO's talk target ID, bits 0-7 (was reserved1's second byte; see below)
-	uint32_t unused_dmr_id;		// was an own DMR ID override: ignored (the ID is the codeplug's), kept for the layout
+	// sm00Z: the reminder of satellite passes, in what was an own DMR ID override (ignored, the ID is the codeplug's).
+	// Its byte 3 has bit 7 set once these are the reminder's, which no ID had; clear (an older record): the defaults
+	uint8_t sat[4];			// SETTINGS_SAT_*: its screen as alert_screen; its sound; minutes before; lowest pass
 	char radio_name[SETTINGS_NAME_LEN];	// NUL padded, "" = the codeplug's callsign
 	// DMR basic privacy keys (the key store dmr-voice's privacy uses; docs/spec/settings-store.md 3). A channel's
 	// choice of key will be a slot number in the native codeplug
@@ -309,6 +311,12 @@ typedef struct {
 #define SETTINGS_ALERT_WEATHER_SHIFT	5		// alert[1], 2 bits: WEATHER_* (weather/weather.h)
 #define SETTINGS_ALERT_WEATHER_QUIET	0x80u	// alert[1]: a weather channel is silent but for an alert
 #define SETTINGS_ALERT_ALL_EMERGENCIES	0x10u	// alert[1]: emergencies of talk groups not followed are listed too
+#define SETTINGS_SAT_SCREEN		0u	// sat[]: bits 0-3 how long it is shown, 4-7 its color
+#define SETTINGS_SAT_SOUND		1u	// ... bits 0-3 its sound, ALERT_SND_*; bit 4 on
+#define SETTINGS_SAT_REMIND		0x10u
+#define SETTINGS_SAT_BEFORE		2u	// ... minutes before the rise, 1-60
+#define SETTINGS_SAT_HEIGHT		3u	// ... bits 0-6 only passes at least so high, degrees; bit 7 they are set
+#define SETTINGS_SAT_SET		0x80u
 #define SETTINGS_HOME_IMPERIAL		0x20u	// distances, speeds and altitudes in miles, mph and feet (0 = metric)
 #define SETTINGS_HOME_NO_FIRE_QUIET	0x40u	// quiet until paged off: every channel is heard (0 = as the channels say)
 #define SETTINGS_CP_RX_EXT		0x02u	// receive past the band table is on
@@ -327,6 +335,15 @@ typedef struct {
 #define SETTINGS_DUAL_VFO	1025u	// dual_b: 1025 the first VFO, 1026 the second
 #define SETTINGS_DUAL_ON	0x01u	// dual_state: it ran at power off, and comes back at power on
 #define SETTINGS_DUAL_B_SEL	0x02u	// ... with B selected: dual_b is then A's (the radio powers up on B)
+
+// A byte of the satellite reminder's settings, SETTINGS_SAT_*: the defaults until they are set (off, Standard, 5 minutes, 20
+// degrees)
+static inline uint8_t settings_sat(const uint8_t sat[4], uint8_t i)
+{
+	if ((sat[SETTINGS_SAT_HEIGHT] & SETTINGS_SAT_SET) == 0)
+		return i == SETTINGS_SAT_BEFORE ? 5u : i == SETTINGS_SAT_HEIGHT ? SETTINGS_SAT_SET | 20u : 0u;
+	return sat[i];
+}
 
 // Zone shares are accepted unless the user turned them off: 0 (a record from before, or never set) and the old Ask
 // (1) both accept

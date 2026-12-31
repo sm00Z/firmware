@@ -3,7 +3,7 @@
 
 # 11. Every setting on the radio
 
-**OK**, **7** opens Settings. A change works and is saved at once. Nearly all of these can be set in the CPS too ([chapter 13](13-cps-radio.md)).
+**OK**, **7** opens Settings. A change works and is saved at once. Where a name is too long for the screen, the radio shows a shorter one, such as **Low battery** for Low battery warning. Nearly all of these can be set in the CPS too ([chapter 13](13-cps-radio.md)).
 
 ## 1 Sound
 
@@ -52,11 +52,11 @@
 
 | Row | Choices | Default | What it does |
 |---|---|---|---|
-| Reply window | 0 to 30 s | 10 s | How long a DMR channel stays with the last call's talk group |
+| Reply window | 0 to 30 s | 10 s | After a DMR call on a talk group other than the channel's own, the radio stays with that group this long. Dual watch and DMR roaming wait meanwhile |
 | Default squelch | 0 to 9 | 5 | FM squelch for channels without their own |
 | VFO step | Auto, 2.5 to 100 kHz | Auto | The step in the VFO |
 | FM broadcast step | 200, 100 kHz | 200 kHz | The step between 88 and 108 MHz |
-| Monitor by default | On, Off | Off | Digital monitor on for DMR channels |
+| Monitor by default | On, Off | Off | Digital monitor is on each time you choose a digital channel. Not in the VFO or during a scan |
 | Show talker alias | On, Off | On | Names sent with DMR calls |
 | Dual watch delay | 0.5 to 5 s | 1 s | How long dual watch waits for an answer |
 | Record calls | All, Priority only, Manual, Off | All | [Chapter 8](08-recordings.md#what-is-recorded) |
@@ -77,7 +77,7 @@
 | Row | Choices | Default | What it does |
 |---|---|---|---|
 | Battery saver | On, Off | Off | On a quiet FM channel the receiver sleeps between short looks |
-| Auto power off | Off, 30 min, 1 h, 2 h | Off | Switches off after no use, with a warning one minute before |
+| Auto power off | Off, 30 min, 1 h, 2 h | Off | Switches off after no key press, call or scan for this long, with a warning one minute before. Broadcast FM and the listening tools keep it on |
 | Low battery warning | 5 to 30% | 15% | When the first warning comes. After that one at each step lower: 25, 15, 10 and 5% |
 
 After an automatic power off the radio is quiet and dark. Turn the knob off too: only that saves the battery fully.
@@ -89,7 +89,7 @@ After an automatic power off the radio is quiet and dark. Turn the knob off too:
 | Long press time | 400 to 1200 ms | 600 ms | How long a hold is |
 | Key repeat | 60 to 300 ms | 120 ms | How fast a held arrow repeats |
 | Up/Down on Home | Channel, Zone, Pick talk group | Channel | What the arrows change |
-| SK1, SK2, P1, P2 and their holds | See [chapter 5](05-keys-home.md#give-the-keys-other-jobs) | Default | What each key does |
+| SK1, SK2, P1, P2 and their holds | See [chapter 5](05-keys-home.md#give-the-keys-other-jobs) | Default (P1 and P2 show **Prev zone** and **Next zone**) | What each key does |
 
 ## 7 Key lock
 
@@ -99,7 +99,7 @@ After an automatic power off the radio is quiet and dark. Turn the knob off too:
 
 ## 8 My radio
 
-DMR ID, Radio name (8 characters), Boot 1 and Boot 2 (the two start-up lines), Preview splash, and **About**, which shows the version. With a DMR ID set, DMR calls to that number count as calls to you.
+**DMR ID, name, splash** opens a page with DMR ID, Radio name (8 characters), Boot 1 and Boot 2 (the two start-up lines) and Preview splash. **About** shows the version. With a DMR ID set, DMR calls to that number count as calls to you.
 
 ### A PIN for the radio
 
@@ -118,7 +118,7 @@ After three wrong tries the radio waits 20 seconds.
 
 > **Forgotten the startup PIN?** There is no master code, and the editor can't reach a radio that waits for its PIN. Only [Recovery](20-recovery.md#restore) works then, with a full backup made **before** the PIN was set: it puts the radio back to that day, without the PIN. So make a full backup first, and write the PIN down.
 
-The PIN keeps others from using the radio. It doesn't encrypt anything: someone with a cable and the right program can still read the memory.
+The PIN keeps people from using the radio casually. It doesn't protect against someone with a cable and a computer, and it doesn't encrypt anything.
 
 ### The codeplug password
 
@@ -133,7 +133,7 @@ The PIN keeps others from using the radio. It doesn't encrypt anything: someone 
 
 ![Alerts](img/radio-set-alerts.webp)
 
-Pages, emergencies, weather and your own pagers: what shows, how it sounds, and its color. [Chapter 8](08-recordings.md#alerts) explains every row.
+Pages, emergencies, weather and your own pagers: what shows, how it sounds, and its color. [Chapter 8](08-recordings.md#alerts) explains every row. A firmware with Satellites also has the [Pass reminder](10-gps-aprs.md#pass-reminder) here.
 
 ## 0 Audio
 
@@ -142,7 +142,7 @@ Pages, emergencies, weather and your own pagers: what shows, how it sounds, and 
 | Row | Choices | Default | What it does |
 |---|---|---|---|
 | Speaker EQ | Flat, Clear voice, Bright, Bass boost, Warm, Low cut | Flat | The tone of digital voice. Not FM or AM. **Warm** makes it less tinny |
-| Receive sensitivity | Normal, Medium, Low, Local | Normal | Turn it down near a strong transmitter |
+| Receive sensitivity | Normal, Medium, Low, Local | Normal | Keeps weak signals silent. **Medium** plays only signals above about -115 dBm, **Low** -107, **Local** -97. It doesn't help against a strong transmitter nearby |
 | Quiet until paged | On, Off | On | Off: channels that wait for a page are heard all the time ([chapter 9](09-scan-vfo.md#quiet-until-paged)) |
 | Learn pager tones | On, Off | Off | Keeps the pager tones it hears ([chapter 9](09-scan-vfo.md#learn-the-tones-of-your-departments)) |
 
@@ -155,9 +155,9 @@ The last row, without a number.
 | About | Version and credits |
 | Codeplug | Which codeplug is loaded, and how full it is |
 | Diagnostics | Technical readings, [chapter 22](22-troubleshooting.md#diagnostics) |
-| Factory reset | Puts all settings back, the buttons too. Channels, zones and contacts stay. With a codeplug password or the programming lock set, it erases them |
+| Factory reset | Puts all settings back, the buttons too, and removes the startup PIN. Channels, zones, contacts and recordings stay. **With a codeplug password or the programming lock set, it erases the codeplug, the recordings, the call log and the alerts too** |
 | Crash log | "No crash recorded." is good |
-| RX past bands | Receives outside the normal bands. Off unless you turn it on |
+| RX past bands | Receives outside the normal bands, 700 and 800 MHz among them ([chapter 6](06-menus.md#the-vfo)). Experimental. Off (default), On |
 | Weak UHF boost | More gain from 600 to 900 MHz. Only radios with the newer receiver part use it. Experimental |
 | Debugging log | Only in a firmware built with it ([chapter 22](22-troubleshooting.md#the-debugging-log)) |
 | Freq trim | -10 to +10 ppm. Corrects this one radio's frequency. Never copy it to another radio |

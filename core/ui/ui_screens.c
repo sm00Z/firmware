@@ -3477,8 +3477,7 @@ static void draw_tx(const radio_view_t *v, const ui_state_t *s)
 		break;
 #endif
 	default:
-		sb_freq(&b, v->ch.tx_hz);
-		sb_str(&b, " MHz");
+		sb_freq_mhz(&b, v->ch.tx_hz);
 		break;
 	}
 	if (gfx_text_width(target_font, buf) > w)
@@ -4437,8 +4436,7 @@ static void dual_pane(const radio_view_t *v, const ui_state_t *s, int i, int y, 
 		if (ft->detail == NULL)
 			dual_detail_alts(&rb, p);
 	} else {
-		sb_freq(&b, p->rx_hz);
-		sb_str(&b, " MHz");
+		sb_freq_mhz(&b, p->rx_hz);
 		if (ft->detail == NULL)
 			dual_detail_alts(&rb, p);
 	}
@@ -4699,8 +4697,7 @@ static void dual_compact(const ui_state_t *s)
 	if (!target[0] && p->mode == RADIO_MODE_FM) {
 		sbuf_t b;
 		sb_init(&b, fallback, sizeof fallback);
-		sb_freq(&b, p->rx_hz);
-		sb_str(&b, " MHz");
+		sb_freq_mhz(&b, p->rx_hz);
 		target = fallback;
 	} else if (!target[0]) {
 		target = ui_mode_of(p->mode, CODEPLUG_KIND_NONE);
@@ -5215,9 +5212,7 @@ static void wx_grid(const ui_list_t *l, int y, int bottom)
 		// Its name under it in capitals, as WaveX's captions: the smallest font where the small one won't fit
 		char up[40], fit[40];
 		str_copy(up, sizeof up, it.label);
-		for (char *q = up; *q; q++)
-			if (*q >= 'a' && *q <= 'z')
-				*q = (char)(*q - 'a' + 'A');
+		ui_w2_upper(up);
 		const font_t *cf = gfx_text_width(f, up) <= tile + gap - 2 ? f : L->tiny;
 		gfx_text_fit(cf, up, tile + gap - 2, fit, sizeof fit);
 		gfx_text(cf, tx + (tile - gfx_text_width(cf, fit)) / 2, ty + tile + 6 + (f->h - cf->h) / 2, fit,
@@ -5440,7 +5435,7 @@ void ui_alert_colors(uint8_t kind, color_t *bg, color_t *fg)
 		[UI_ALERT_WHITE] = { RGB565(255, 255, 255), true }, [UI_ALERT_BLACK] = { RGB565(0, 0, 0), false },
 	};
 	static const uint8_t own[ALERT_SND_KINDS] = { [ALERT_SND_PAGE] = UI_ALERT_RED, [ALERT_SND_EMERGENCY] = UI_ALERT_RED,
-		[ALERT_SND_WEATHER] = UI_ALERT_ORANGE, [ALERT_SND_PAGER] = UI_ALERT_BLUE };
+		[ALERT_SND_WEATHER] = UI_ALERT_ORANGE, [ALERT_SND_PAGER] = UI_ALERT_BLUE, [ALERT_SND_SATELLITE] = UI_ALERT_BLUE };
 	if (gfx_bpp() == 1) {
 		*bg = ui_col.bg;
 		*fg = ui_col.fg;
@@ -5611,8 +5606,7 @@ void ui_draw_hotspot(const radio_view_t *v, const hotspot_view_t *h, const ui_st
 	if (h->rx_hz == 0) {
 		sb_str(&b, TR(HOTSPOT_BODY_NO_FREQUENCY, "No frequency yet"));
 	} else if (h->rx_hz == h->tx_hz) {
-		sb_freq(&b, h->rx_hz);
-		sb_str(&b, " MHz");
+		sb_freq_mhz(&b, h->rx_hz);
 	} else {
 		sb_str(&b, "RX ");
 		sb_freq(&b, h->rx_hz);

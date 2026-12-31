@@ -554,6 +554,18 @@ static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *tone)
 	return rx_tune(hz, bw, tone, false, false);
 }
 
+#if CONFIG_SATELLITES
+static bool rx_move(uint32_t hz)
+{
+	if (mode != RADIO_MODE_FM || !have_rx || asleep || transmitting || fd6818_am_on(&fd) || !board_in_band(hz, false))
+		return false;
+	fd6818_set_freq(&fd, synth_hz(hz));
+	fd6818_set_state(&fd, FD6818_STATE_RX);
+	rx_hz = hz;
+	return true;
+}
+#endif
+
 #if CONFIG_AM_RX
 // Air band AM (docs/spec/airband-and-broadcast.md 3.3, hardware-dm32.md 8.7): FM receive with the FD6818's AM set-up
 // (its narrowest filter, the AF output on the AM demodulator, the gain loop). The speaker plays that output straight,
@@ -1156,6 +1168,9 @@ const hal_radio_t dm32_radio = {
 	.init = init,
 	.set_mode = set_mode,
 	.rx = rx,
+#if CONFIG_SATELLITES
+	.rx_move = rx_move,
+#endif
 #if CONFIG_MONITOR_SCAN
 	.monitor_rx_only = monitor_rx_only,
 	.monitor_tx_blocked = monitor_tx_blocked,

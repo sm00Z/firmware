@@ -669,6 +669,16 @@ static int text_w(const font_t *f, const char *s)
 // W2WFP (w2wfp.md 33): Tactical's menus draw a-z as A-Z. Widths don't change (a cell is a cell)
 static bool text_upper;
 
+char gfx_upper(char c)
+{
+	uint8_t b = (uint8_t)c;
+	bool small = b >= 'a' && b <= 'z';
+#if !CONFIG_LANG_ZH		// (there such a byte can be the start of a Chinese character)
+	small = small || (b >= 0xE0u && b != 0xF7u && b != 0xFFu);	// not the division sign; a y with dots has no capital here
+#endif
+	return small ? (char)(b - 0x20u) : c;
+}
+
 void gfx_text_upper(bool on)
 {
 	text_upper = on;
@@ -690,8 +700,8 @@ static int text(const font_t *f, int x, int y, const char *s, color_t fg, bool o
 	while (*s) {
 		int seq;
 		uint32_t cp = gfx_utf8_next(s, &seq);
-		if (text_upper && cp >= 'a' && cp <= 'z')
-			cp -= 'a' - 'A';
+		if (text_upper && seq == 1)
+			cp = (uint8_t)gfx_upper((char)cp);
 		int adv = char_w(f, cp);
 		int px = x + ox, py = y + oy;	// panel coordinates for the clip tests and spans
 		if (px >= clip_x1)
@@ -764,8 +774,8 @@ static int text(const font_t *f, int x, int y, const char *s, color_t fg, bool o
 			gfx_fill(x, y, f->w, f->h, bg);
 		int top, rows;
 		uint8_t ch = (uint8_t)*s;
-		if (text_upper && ch >= 'a' && ch <= 'z')
-			ch = (uint8_t)(ch - ('a' - 'A'));
+		if (text_upper)
+			ch = (uint8_t)gfx_upper((char)ch);
 		const uint8_t *g = font_glyph(f, ch, &top, &rows);
 		if (g == NULL) {
 			fallback_glyph(f, x, y, ch, fg);
@@ -1083,8 +1093,84 @@ color_t gfx_shown(color_t c)
 	return tint(c);
 }
 
+#if CONFIG_SSTV
+static struct {
+	bool on, drawn;		// in the frame sent last, in the one being drawn
+	int x, y, w, h;		// in the frame buffer
+	int new0, new1;		// of its rows: to be sent again
+	gfx_picture_fn row;
+	uint16_t *buf;		// of GFX_PICTURE_BUF bytes, the page's
+} pic;
+
+bool gfx_picture(int x, int y, int w, int h, gfx_picture_fn row, uint16_t *buf)
+{
+	if (display == NULL || bpp != 4 || display->flush_row == NULL || width * 2 > (int)GFX_PICTURE_BUF)
+		return false;
+	gfx_fill(x, y, w, h, GFX_PICTURE_KEY);
+	x += ox;
+	y += oy;
+	if (!pic.on || pic.x != x || pic.y != y || pic.w != w || pic.h != h || pic.row != row) {
+		pic.new0 = 0;
+		pic.new1 = h;
+	}
+	pic.x = x;
+	pic.y = y;
+	pic.w = w;
+	pic.h = h;
+	pic.row = row;
+	pic.buf = buf;
+	pic.drawn = true;
+	return true;
+}
+
+void gfx_picture_rows(int y0, int y1)
+{
+	if (pic.new0 >= pic.new1) {
+		pic.new0 = y0;
+		pic.new1 = y1;
+	} else {
+		pic.new0 = y0 < pic.new0 ? y0 : pic.new0;
+		pic.new1 = y1 > pic.new1 ? y1 : pic.new1;
+	}
+}
+
+// Whether a row of the group of rows from y has news of the picture
+static bool pic_new(int y)
+{
+	return pic.on && y < pic.y + pic.new1 && y + HASH_ROWS > pic.y + pic.new0 && pic.new0 < pic.new1;
+}
+
+// A row with the picture where its color is left, the frame buffer's own pixels elsewhere
+static void send_picture_row(int y)
+{
+	const uint8_t *p = (const uint8_t *)fb_words + y * stride;
+	bool got = pic.row((uint16_t)(y - pic.y), pic.buf);
+	for (int x = width - 1; x >= 0; x--) {		// from the right: the picture's pixels begin at the buffer's start
+		uint8_t i = (uint8_t)(p[x >> 1] >> ((x & 1) ? 0 : 4) & 0x0Fu);
+		if (pal_sent[i] != GFX_PICTURE_KEY)
+			pic.buf[x] = pal_out[i];
+		else
+			pic.buf[x] = got && x >= pic.x && x < pic.x + pic.w ? tint(pic.buf[x - pic.x]) : 0;
+	}
+	display->flush_row((uint16_t)y, pic.buf);
+}
+#endif
+
 static void send(int y0, int y1)
 {
+#if CONFIG_SSTV
+	while (pic.on && y0 < y1) {	// up to the picture, its rows one by one, the rest as ever
+		int top = y0 < pic.y ? (y1 < pic.y ? y1 : pic.y) : y0;
+		if (top > y0)
+			display->flush_indexed(fb_words, pal_out, (uint16_t)y0, (uint16_t)top);
+		for (y0 = top; y0 < y1 && y0 < pic.y + pic.h; y0++)
+			send_picture_row(y0);
+		if (y0 >= pic.y + pic.h)
+			break;
+	}
+	if (y0 >= y1)
+		return;
+#endif
 #if GFX_INDEXED
 	if (bpp == 4) {
 		display->flush_indexed(fb_words, pal_out, (uint16_t)y0, (uint16_t)y1);
@@ -1112,6 +1198,9 @@ void gfx_flush(void)
 	}
 #endif
 	night_dirty = false;	// W2WFP: the night tint's change made every row dirty above
+#if CONFIG_SSTV
+	pic.on = pic.drawn;
+#endif
 	// The insets of a safe-area frame buffer: painted with the first frame and when the background changed, not with
 	// every frame the palette made all_dirty (entry 0, their color, only changes with the background). Every panel row
 	// has some of them (the left and right ones), so a copy elsewhere gets every row again
@@ -1129,6 +1218,9 @@ void gfx_flush(void)
 		if (y % HASH_ROWS == 0) {
 			uint32_t h = hash_rows(y);
 			changed = all_dirty || h != row_hash[y / HASH_ROWS];
+#if CONFIG_SSTV
+			changed = changed || pic_new(y);
+#endif
 			row_hash[y / HASH_ROWS] = h;
 		} else {
 			changed = band >= 0;	// as the group's first row
@@ -1147,11 +1239,17 @@ void gfx_flush(void)
 	if (band >= 0)
 		send(band, height);
 	all_dirty = false;
+#if CONFIG_SSTV
+	pic.new0 = pic.new1 = 0;
+#endif
 	frames_done = frames_begun;
 }
 
 void gfx_frame_begin(void)
 {
+#if CONFIG_SSTV
+	pic.drawn = false;
+#endif
 	frames_begun++;
 }
 

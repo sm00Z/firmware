@@ -75,11 +75,10 @@ static const w2_pal_t *style_pal(uint8_t style)
 	return NULL;
 }
 
-static void upper(char *s)
+void ui_w2_upper(char *s)
 {
 	for (; *s; s++)
-		if (*s >= 'a' && *s <= 'z')
-			*s = (char)(*s - 'a' + 'A');
+		*s = gfx_upper(*s);
 }
 
 static int center_x(const font_t *f, const char *s)
@@ -141,8 +140,8 @@ static void style_toast(const ui_state_t *s, const w2_pal_t *p, bool tactical)
 	char t[64], two[64];
 	ui_toast_split(f, s->toast, gfx_width() - 16, t, two);
 	if (tactical) {
-		upper(t);
-		upper(two);
+		ui_w2_upper(t);
+		ui_w2_upper(two);
 	}
 	int w1 = gfx_text_width(f, t), w2 = gfx_text_width(f, two);
 	w2 = w2 < gfx_width() - 16 ? w2 : gfx_width() - 16;
@@ -187,7 +186,7 @@ static void tac_channel(const char *name, int y, color_t ink)
 	char up[CODEPLUG_NAME_LEN + 1];
 	strncpy(up, name, sizeof up - 1);
 	up[sizeof up - 1] = '\0';
-	upper(up);
+	ui_w2_upper(up);
 	int n = (int)strlen(up);
 	while (n > 0 && up[n - 1] == ' ')
 		n--;
@@ -273,7 +272,7 @@ static void tac_info(const radio_view_t *v, const ui_state_t *s, const ui_w2_fac
 			sb_init(&b, line, sizeof line);
 			sb_str(&b, TR(W2_STYLE_LAST, "LAST: "));
 			sb_str(&b, f->last);
-			upper(line);
+			ui_w2_upper(line);
 			text_center(ft, y, line, w, p->ink);
 		}
 		return;
@@ -291,7 +290,7 @@ static void tac_info(const radio_view_t *v, const ui_state_t *s, const ui_w2_fac
 		char fit[40];
 		strncpy(line, mid, sizeof line - 1);
 		line[sizeof line - 1] = '\0';
-		upper(line);
+		ui_w2_upper(line);
 		gfx_text_fit(ft, line, right - x - ft->w, fit, sizeof fit);
 		int mx = x + (right - x - gfx_text_width(ft, fit)) / 2;
 		gfx_text(ft, mx < x ? x : mx, y, fit, p->ink);
@@ -304,7 +303,7 @@ static void tac_info(const radio_view_t *v, const ui_state_t *s, const ui_w2_fac
 	} else if (!s->w2_home && (f->rx || f->tx) && f->target[0] && emer_who == NULL) {
 		strncpy(line, f->target, sizeof line - 1);
 		line[sizeof line - 1] = '\0';
-		upper(line);
+		ui_w2_upper(line);
 		text_center(ft, y + ft->h + 6, line, w, p->ink);
 	}
 #if CONFIG_CALLER_FULL
@@ -312,7 +311,7 @@ static void tac_info(const radio_view_t *v, const ui_state_t *s, const ui_w2_fac
 		char more[49];
 		strncpy(more, f->more, sizeof more - 1);
 		more[sizeof more - 1] = '\0';
-		upper(more);
+		ui_w2_upper(more);
 		const char *second, *first = ui_caller_lines(ft, more, w, &second);
 		text_center(ft, y + 2 * (ft->h + 6), first, w, p->ink);
 		if (second != NULL)
@@ -374,7 +373,7 @@ static void tac_home(const radio_view_t *v, const ui_state_t *s, const w2_pal_t 
 	y = 92;
 	strncpy(buf, v->zone_name, sizeof buf - 1);
 	buf[sizeof buf - 1] = '\0';
-	upper(buf);
+	ui_w2_upper(buf);
 	text_center(ft, y, buf, w, p->ink);
 	y += ft->h + 12;
 	tac_channel(ui_title(v), y, p->ink);
@@ -1078,7 +1077,7 @@ static void wx_home(const radio_view_t *v, const ui_state_t *s, const wx_pal_t *
 	const char *name = v->vfo ? "VFO" : ui_title(v);
 	strncpy(buf, name, sizeof buf - 1);
 	buf[sizeof buf - 1] = 0;
-	upper(buf);
+	ui_w2_upper(buf);
 	const font_t *nf = gfx_text_width(L->large, buf) <= iw ? L->large : L->medium;
 	gfx_text_fit(nf, buf, iw, fit, sizeof fit);
 	color_t name_c = f.emergency || tx ? WX_RED_TEXT : p->text;

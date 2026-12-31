@@ -10,9 +10,9 @@ Click **Codeplug editor** in sm00Z CPS. A codeplug is one file with the channels
 ## The four steps
 
 1. **Read from Radio.** Do this first, so that changes made on the radio aren't lost.
-2. Change what you want. **Problems** lists what isn't right.
+2. Change what you want. **Problems** lists what isn't right. Errors must be corrected before you can save or write. Warnings don't stop you.
 3. **Save** a file. That's your copy.
-4. **Write to Radio.** A summary says how much is sent and how long it takes. It also warns you when the radio has channels that your codeplug doesn't: they are removed. Click **Write to Radio** in it.
+4. **Write to Radio.** A summary says how much is sent and how long it takes. It warns you when the write would remove channels of the radio, or replace changes made on the radio since you read it. Click **Write to Radio** in it.
 
 The radio keeps working with the old codeplug until the new one is complete and checked. A pulled cable does no harm. No restart is needed. Only the parts that changed are sent, so a second write is quick.
 
@@ -28,21 +28,21 @@ The radio keeps working with the old codeplug until the new one is complete and 
 | **Read from Radio**, **Write to Radio** | Over the cable |
 | **Undo**, **Redo** | Every change, one by one. Also Ctrl+Z and Ctrl+Y |
 
-A green dot means that everything is saved. The editor also keeps a draft by itself. If the program closes before you save, it offers the draft the next time.
+A green dot means that everything is saved. The editor also keeps a draft by itself. If the program closes before you save, your codeplug is there again the next time. **New** starts over.
 
 ## The pages
 
 | Group | Pages |
 |---|---|
-| Radio | Sound, Display, Alerts, Buttons & keys, Listening, Scanning, Power, Location & clock, Start screen & name |
+| Radio | Sound, Display, Buttons & keys, Listening, Alerts, Scanning, Power, Location & clock, Start screen & name |
 | Memory | Channels, Zones, Scan Lists |
 | Talk groups | Talkgroups, Contacts, RX Group Lists, ID Ranges, MDC Units, DMR ID Database, Fire Tones |
 | Trunking | Systems, Talk groups followed, Priorities |
 | APRS | APRS, APRS Map |
-| Calls | What to record, Recordings |
+| Calls | What to record, Recordings. With a radio that has them, also Satellites and SSTV pictures |
 | Check | Problems, Room |
 
-The number beside a page is how many entries it has.
+The number beside a page is how many entries it has. While the codeplug has no channels, **First channels** stands at the top and helps you begin. A page is hidden if the connected radio's firmware can't use it.
 
 ## Working in a table
 
@@ -52,10 +52,10 @@ The number beside a page is how many entries it has.
 | Copy, paste, duplicate, delete | Right-click. Ctrl+C and Ctrl+V work on a cell. Paste takes one value at a time |
 | Move without the mouse | Arrow keys. Enter or F2 opens a cell, Space ticks a box |
 | Sort the view | Click a column's title. The order on the radio doesn't change |
-| Change its number | **Move Up**, **Move Down**, **Renumber** |
-| Open the full form | The pencil at the start of the row, or **Edit Row** in the right-click menu |
+| Change its number | **Move Up**, **Move Down**, and **Renumber** in the tables that have numbers |
+| Open the full form | The pencil at the start of the row, or **Edit Row** in the right-click menu (Channels, Zones and RX Group Lists). The other tables are changed in their cells |
 | Find an entry | Type in **Filter** |
-| Change many at once | Tick the rows, then **Bulk Edit** |
+| Change many at once | Tick two or more rows, then **Bulk Edit** (not on Zones and RX Group Lists) |
 | Copy one | Tick it, then **Duplicate** |
 
 A line above the table says why a gray cell can't be changed, and what is wrong with a value.
@@ -82,7 +82,7 @@ The CPS knows which features the connected radio's firmware has. What it can't u
 
 ## Listen only
 
-Every new and imported channel is **RX Only**. The forms show only what a listen-only radio uses. If you open a codeplug from another program, its transmit settings stay in the file untouched, but sm00Z ignores them.
+sm00Z never transmits, whatever a channel says. A new channel is **RX Only**; an imported one can keep the setting of its file. The forms show only what a listen-only radio uses. If you open a codeplug from another program, its transmit settings stay in the file untouched, but sm00Z ignores them.
 
 ## Light or dark
 
@@ -90,11 +90,11 @@ The pages are light or dark like your computer. The round button at the top righ
 
 ## Another language
 
-The flag at the top right switches between English and 11 other languages. No native speaker has checked the translations yet, and every translated page says so. If a warning is unclear, read it in English. **Recovery** opens in the language of the page you came from and has its own choice at the top, until the radio is connected. This manual, the guides and the Android app are in English only, and so are a few messages, such as details of a failed connection.
+The flag at the top right switches between English and 11 other languages. No native speaker has checked the translations yet, and every translated page says so. If a warning is unclear, read it in English. **Recovery** opens in the language of the page you came from and has its own choice at the top, until the radio is connected. This manual and the guides are in English only, and so are a few messages, such as details of a failed connection. The Android app has its own choice of language under **More**.
 
 ## Which version you have
 
-The window's title and the last line of every page say it, such as **v3.7.0**. A test build has a build number, a release has none. The Android app shows the same number in **More**.
+The window's title and the last line of every page say it, such as **v3.8.0**. A test build has a build number, a release has none. The Android app shows the same number in **More**.
 
 ## What's new
 

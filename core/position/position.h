@@ -94,8 +94,11 @@ typedef struct {
 	uint32_t date;		// date from the last RMC fix, ddmmyy, 0 unknown
 	uint8_t mode;		// GSA (CONFIG_GPS_SKY): 1 no fix, 2 2D, 3 3D, 0 unknown
 	uint8_t in_view;	// satellites in the table (position_gps_sat)
+	uint32_t ms;		// when the last fix came: utc_hms was the time then
 } position_gps_t;
 bool position_gps(position_gps_t *out, uint32_t now_ms);
+// The time of its last fix in seconds since 1970, 0 unknown
+uint32_t position_gps_utc(const position_gps_t *g);
 #if CONFIG_GPS_SKY
 // Satellite i of the board GPS's table (0 .. in_view - 1) and whether the fix uses it; false past the end
 bool position_gps_sat(uint8_t i, sky_sat_t *out, bool *used);

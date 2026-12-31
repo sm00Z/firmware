@@ -192,24 +192,6 @@ static bool local(const callrec_info_t *i, uint32_t *t)
 	return true;
 }
 
-static void sb_time(sbuf_t *b, uint32_t t)
-{
-	sb_u32(b, t / 3600u % 24u, 2);
-	sb_chr(b, ':');
-	sb_u32(b, t / 60u % 60u, 2);
-}
-
-static void sb_date(sbuf_t *b, uint32_t t)
-{
-	// Days since 1970 to month and day (the civil calendar, counted from March 0000)
-	uint32_t z = t / 86400u + 719468u, e = z % 146097u;
-	uint32_t y = (e - e / 1460u + e / 36524u - e / 146096u) / 365u;
-	uint32_t d = e - (365u * y + y / 4u - y / 100u), m = (5u * d + 2u) / 153u;
-	sb_u32(b, m < 10u ? m + 3u : m - 9u, 2);
-	sb_chr(b, '/');
-	sb_u32(b, d - (153u * m + 2u) / 5u + 1u, 2);
-}
-
 // "12/22 14:05", the date left out on the day of the newest call
 static void sb_when(sbuf_t *b, const callrec_info_t *i, const callrec_info_t *newest)
 {
@@ -347,7 +329,7 @@ static void one_item(uint16_t i, ui_item_t *it)
 	one.i = cur_i;
 	str_copy(it->label, sizeof it->label, tr(labels[i]));
 	if ((cur_i.flags & CALLREC_F_ANALOG) && (i == R_TO || i == R_FROM))
-		str_copy(it->label, sizeof it->label, i == R_TO ? TR(ALERTS_ROW_CHANNEL, "Channel") : TR(APRS_LABEL_FREQUENCY, "Frequency"));
+		str_copy(it->label, sizeof it->label, i == R_TO ? TR(ALERTS_ROW_CHANNEL, "Channel") : TR(APRS_LABEL_FREQUENCY, TEXT_ALT_OPEN "Frequency" TEXT_ALT_NEXT "Freq." TEXT_ALT_CLOSE));
 	sbuf_t b;
 	sb_init(&b, it->value, sizeof it->value);
 	switch (i) {

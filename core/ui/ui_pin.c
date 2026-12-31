@@ -243,7 +243,7 @@ static uint8_t menu_digits(void)
 
 static void menu_draw(void)
 {
-	const char *title = menu.step == PIN_NEW ? (menu.use_read_pin ? TR(CPLOCK_NEW, "New codeplug password") : TR(PIN_ENTER_NEW, "New startup PIN")) :
+	const char *title = menu.step == PIN_NEW ? (menu.use_read_pin ? TR(CPLOCK_NEW, "New password") : TR(PIN_ENTER_NEW, "New startup PIN")) :
 		menu.step == PIN_CONFIRM ? (menu.use_read_pin ? TR(CPLOCK_AGAIN, "Repeat the password") : TR(PIN_ENTER_AGAIN, "Repeat new PIN")) :
 		menu.use_read_pin ? TR(CPLOCK_TITLE, "Codeplug password") :
 		menu.mode == UI_PIN_PROGRAMMING_ACCESS ? (!menu.opening_programming ?

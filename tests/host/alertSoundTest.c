@@ -40,7 +40,7 @@ static uint32_t heard(const beep_seg_t *s, uint8_t n)
 int main(void)
 {
 	beep_seg_t s[BEEP_CUSTOM_MAX], t[BEEP_CUSTOM_MAX];
-	static const uint8_t own[ALERT_SND_KINDS] = { ALERT_SND_CHIME, ALERT_SND_WARBLE, ALERT_SND_LONG, ALERT_SND_BEEPS };
+	static const uint8_t own[ALERT_SND_KINDS] = { ALERT_SND_CHIME, ALERT_SND_WARBLE, ALERT_SND_LONG, ALERT_SND_BEEPS, ALERT_SND_RING };
 	for (uint8_t kind = 0; kind < ALERT_SND_KINDS; kind++) {
 		CHECK(alert_sound_steps(ALERT_SND_OFF, kind, s) == 0);
 		uint8_t n = alert_sound_steps(ALERT_SND_STANDARD, kind, s);

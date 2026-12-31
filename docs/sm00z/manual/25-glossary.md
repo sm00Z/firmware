@@ -24,7 +24,7 @@
 | Dual watch | Listening to two channels in turn |
 | Encrypted | Scrambled on purpose. sm00Z can't play it |
 | Firmware | The program inside the radio |
-| Lockout | A talk group that is never played |
+| Lockout | A talk group the radio skips when it follows calls |
 | MGRS | A way of writing a position, used on military maps |
 | MDC-1200 | A short data burst with a unit's ID on FM |
 | NAC | P25's access code. F7E hears every one |

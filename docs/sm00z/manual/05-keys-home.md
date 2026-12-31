@@ -15,9 +15,9 @@
 | **0** to **9** | Find: type a name or number | "Speed dial N unavailable" |
 | **\*** | Quick settings | Locks the keys |
 | **#** | Actions for the last caller. During a scan: the scan's menu | Pick the talk group to hear |
-| **SK1** (side, below PTT) | Monitor | – |
+| **SK1** (side, below PTT) | Digital channels: hear every talk group, on or off | FM and AM: opens the squelch while held |
 | **SK2** (side, lower) | The other side, in dual watch | Dual watch on or off |
-| **PTT** | Nothing: the radio only listens | – |
+| **PTT** | Never transmits. The radio beeps and says "This channel is RX only". A scan stops | The channel is silent while you hold it |
 | Volume knob (top) | Volume, and power on or off | – |
 
 A hold is a little over half a second.
@@ -112,14 +112,14 @@ The radio has four display styles. This manual shows **WaveX**.
 | **CONTROL** | On a control channel whose site isn't known yet |
 | **NO SITE** (red) | None of the sites of the zone you picked can be heard |
 | **P1** red, **P2** orange, **P3** yellow | The call's priority |
-| **PATCH** (purple) | The dispatcher joined talk groups, and one of them is a Priority 1 of yours |
+| **PATCH** and a number | The dispatcher joined talk groups, and one of them is a Priority 1 of yours. The number is the patch's own ID |
 | **-71 dBm** | Signal. Closer to zero is stronger: -70 is strong, -110 weak |
 | **Listening**, **NAC** | Waiting for a call, and the system's access code |
 | Name in green | The talk group of the call. Orange: encrypted |
 | **ENC** | Encrypted: it can't be played |
-| **P25 PHASE 1**, **P25 PHASE 2** (or **P1**, **P2** after P25) | How the call is sent. Between calls it says **P25**: the next one can be either |
+| **P25 PHASE 1**, **P25 PHASE 2**. Short: **PHASE 1**, **PH 1**, in Tactical and Modern **P25 P1** | How the call is sent. Between calls it says **P25**: the next one can be either |
 | **Phase 2: too weak**, **Phase 2: wait** | Why a Phase 2 call is silent |
-| **ENC call skipped**, **Phase 2: skipped**, **Unknown channel** | For 3 seconds: a call the radio didn't follow, and why |
+| **ENC call skipped**, **Phase 2: skipped**, **Unknown channel**, **Out of tuning range** | For 3 seconds: a call the radio didn't follow, and why |
 | **LAST TG** | The last call |
 | **ONLY TG** | You picked one talk group to hear |
 | **43s ago** | Time since the last call |
@@ -146,7 +146,7 @@ The radio has four display styles. This manual shows **WaveX**.
 
 ## The top line
 
-Clock (from GPS, `--:--` until it knows the time), padlock, tower (green on a site, gray while searching), map pin (green when the position is known), signal bars, battery.
+Clock (from GPS, `--:--` until it knows the time), padlock, tower (trunked channels: green on a site, blinking gray while searching. Home on a P25 channel shows the site itself instead), map pin (green when the position is known), signal bars, battery.
 
 ## The other display styles
 
@@ -161,14 +161,14 @@ Clock (from GPS, `--:--` until it knows the time), padlock, tower (green on a si
 
 ## The light on top
 
-The first line that applies wins.
+With **Status LEDs** on **Off** the light always stays dark, also in an emergency. Otherwise the first line that applies wins.
 
 | Light | Means |
 |---|---|
+| Fast red and green | The PTT line is stuck. Turn the radio off and on |
 | Flashing red | An emergency call or a fire tone page. It stops 15 seconds after the last one |
 | Red | A Priority 1 call on a trunked channel |
 | Amber | A trunked channel is looking for its system |
 | Green | A call, or an open squelch |
 | Short amber blink | Scanning, when **Status LEDs** is set to **Scan amber** |
-| Fast red and green | The PTT line is stuck. Turn the radio off and on |
-| Dark | Quiet. Always dark when **Status LEDs** is **Off** |
+| Dark | Quiet |

@@ -25,6 +25,12 @@
 #else
 #define CALLS_READS(op)	false
 #endif
+#if CONFIG_SSTV
+#include "cps/cps_pics.h"
+#define PICS_READS(op)	cps_pics_reads(op)
+#else
+#define PICS_READS(op)	false
+#endif
 #include "cps/cps_openfw.h"
 #include "codeplug/codeplug.h"
 #include "codeplug/codeplug_kv.h"
@@ -707,7 +713,7 @@ static size_t op_status(uint8_t *out)
 static uint8_t needs(const uint8_t *req, uint16_t len)
 {
 	uint8_t op = len != 0 ? req[0] : (uint8_t)CPSF_OP_INFO;
-	if (op == CPSF_OP_SUMS || op == CPSF_OP_READ || CALLS_READS(op))
+	if (op == CPSF_OP_SUMS || op == CPSF_OP_READ || CALLS_READS(op) || PICS_READS(op))
 		return SETTINGS_LOCK_READ;
 	return op == CPSF_OP_INFO || op == CPSF_OP_STATUS || op == CPSF_OP_ABORT ? 0 : SETTINGS_LOCK_WRITE;
 }
@@ -718,7 +724,7 @@ size_t cps_fast_cmd(const uint8_t *req, uint16_t len, uint8_t *out, size_t cap, 
 #if CONFIG_STARTUP_PIN
 	// The codeplug password, with a request that only reads: it opens the radio for what follows (docs/spec/codeplug-lock.md)
 	if (len && req[0] == CPSF_OP_PIN_READ) {
-		if (len < 8 || (req[7] != CPSF_OP_INFO && req[7] != CPSF_OP_SUMS && req[7] != CPSF_OP_READ && !CALLS_READS(req[7])) ||
+		if (len < 8 || (req[7] != CPSF_OP_INFO && req[7] != CPSF_OP_SUMS && req[7] != CPSF_OP_READ && !CALLS_READS(req[7]) && !PICS_READS(req[7])) ||
 		    !settings_read_pin_authorize(req + 1, now_ms))
 			return status_only(out, DL_ST_REFUSED);
 		req += 7;
@@ -769,6 +775,10 @@ size_t cps_fast_cmd(const uint8_t *req, uint16_t len, uint8_t *out, size_t cap, 
 #if CONFIG_CALL_RECORD
 		if (req[0] >= CPSC_OP_INFO && req[0] < CPSC_OP_END)
 			return cps_calls_cmd(req, len, out, cap, now_ms);
+#endif
+#if CONFIG_SSTV
+		if (req[0] >= CPSP_OP_LIST && req[0] < CPSP_OP_END)
+			return cps_pics_cmd(req, len, out, cap);
 #endif
 		return status_only(out, DL_ST_BAD_ARG);
 	}

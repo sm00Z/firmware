@@ -10,16 +10,18 @@
 - On a channel it scans the **scan list** that holds the channel. A channel in no list scans its zone. A key set to **Scan: list / zone** switches between the two.
 - In the VFO it scans the band, or from **Scan low** to **Scan high** (in Tools while you're in the VFO).
 - **Trunked P25 channels are left out,** unless you turn them on, below. A trunked channel already follows its whole system.
+- **Started on a P25 trunked channel,** a scan stays on that system. It then also plays the talk groups of the zone's other channels for it.
 - While it searches, the screen stays on the channel you started from.
 
 | # during a scan | Does |
 |---|---|
 | **1** Skip channel for now | Leaves it out until the scan stops |
 | **2** Stay here | Stops on this channel |
+| **3** Always skip | Leaves it out of every scan, until you change that in the channel editor |
 
 A scan list can have two priority channels, which are checked more often. Make scan lists in the CPS.
 
-To leave a noisy channel out for good, set **Scan** to **Always skip** in its channel editor, or turn on **Zone Scan Skip** for it in the CPS.
+To leave a noisy channel out for good, press **#**, **3** while the scan is on it, set **Scan** to **Always skip** in its channel editor, or turn on **Zone Scan Skip** for it in the CPS.
 
 ### Scan settings
 
@@ -49,7 +51,7 @@ P25 trunked systems in those zones take part, whatever the setting above says. T
 
 ## Dual watch
 
-The radio listens to two channels in turn. Hold **SK2**, or press **\***, **7**.
+The radio listens to two channels in turn. Trunked channels can't be used for it. Hold **SK2**, or press **\***, **7**.
 
 ![Dual watch](img/radio-home-dual.webp)
 
@@ -58,7 +60,7 @@ The radio listens to two channels in turn. Hold **SK2**, or press **\***, **7**.
 | **SK2** | The other side |
 | **Up**, **Down**, knob | Changes the channel of the selected side |
 | **#** | Its menu: select or change a side, stop |
-| **Back** | Back to the first side. Again: stops |
+| **Back** twice, within 2 seconds | Stops. The radio stays on the side you selected |
 
 Scan and dual watch can't run together. **Settings > Listening > Dual watch delay** is how long it waits for an answer.
 
@@ -68,7 +70,7 @@ Scan and dual watch can't run together. **Settings > Listening > Dual watch dela
 
 ## Tone search
 
-Finds the tone of an FM signal. Choose the channel, stop any scan, then **Tools > Tone search**. Choose CTCSS or DCS and wait for a signal. **Use for RX** puts the tone on the channel. A DCS search can need a minute and a half of signal.
+Finds the tone of an FM signal. Choose the channel, stop any scan, then **Tools > Tone search**. Choose CTCSS or DCS and wait for a signal. **Use for RX** puts the tone on the channel until you go to another one: save the channel to keep it. A DCS search can need a minute and a half of signal, and every search ends 2 minutes after you started it.
 
 ## FM radio
 
@@ -94,7 +96,7 @@ If the station sends its name, a text, traffic news or an emergency message, the
 
 ## Spectrum: see what is on the air
 
-**Tools > Spectrum** draws the signals around your frequency. Above is the last sweep, below the last 32, the newest on top. The radio follows no calls meanwhile.
+**Tools > Spectrum** draws the signals around your frequency. Above is the last sweep, below the last 32, the newest on top. The radio follows no calls meanwhile. It starts when the channel is quiet and no scan runs.
 
 ![Spectrum](img/radio-spectrum.webp)
 
@@ -103,7 +105,7 @@ If the station sends its name, a text, traffic news or an emergency message, the
 | **1** to **5** | The width: 125, 250, 375, 750 kHz or 1.5 MHz |
 | **Up**, **Down** | Move the line. Over the edge the picture goes on |
 | **0** | The line goes back to the strongest signal |
-| **OK** | Listens there, with Monitor Scan. **Back** returns to the picture |
+| **OK** | Listens there, with Monitor Scan. **Back** returns to the picture. In the air band and outside the normal bands it opens in the VFO instead |
 | Hold **OK** | Opens the frequency in the VFO |
 
 A sweep takes 1 to 3 seconds, so very short calls can fall through.
@@ -116,7 +118,7 @@ A sweep takes 1 to 3 seconds, so very short calls can fall through.
 
 1. Choose the **Band**, or type **Scan low** and **Scan high** in MHz. A smaller range is quicker.
 2. **Frequency step** is usually 12.5 kHz. **RSSI threshold** is how strong a signal must be: -75 dBm stops on strong ones only, -95 dBm on weaker ones too. **Mode** can be all modes, FM, digital or CW.
-3. **Start sweep.** When it stops, it shows the frequency, the mode it found and what it could read, such as a talk group.
+3. **Start sweep.** It needs a quiet channel that isn't trunked or in the air band, and no scan. Otherwise the radio says "Sweep couldn't start". When it stops, it shows the frequency, the mode it found and what it could read, such as a talk group.
 
 ![Monitor Scan](img/radio-monitor-scan.webp)
 ![A signal found](img/radio-monitor-scan-hit.webp)
@@ -176,7 +178,7 @@ A channel can keep the speaker silent until its page comes. In the CPS, on **Fir
 
 ### Learn the tones of your departments
 
-Don't know a department's tones? Turn on **Settings > Audio > Learn pager tones**. The radio then keeps the tones it hears, with the channel and how often. Look at them in **Tools > Learned tones** or in the CPS, on **Fire Tones**, and give them a name: from then on they are a department, and page you.
+Don't know a department's tones? Turn on **Settings > Audio > Learn pager tones**. The radio then keeps the tones it hears, with the channel and how often. Look at them in **Tools > Learned tones** or in the CPS, on **Fire Tones**, and give them a name: from then on they are a department, and page you on the channel where they were heard. Tones heard in the VFO don't. The radio keeps up to 16.
 
 Tones heard in P25 voice are a little off. The CPS offers the closest standard ones.
 
@@ -198,7 +200,7 @@ Tones heard in P25 voice are a little off. The CPS offers the closest standard o
 
 ## MDC-1200
 
-On FM channels set to show it, the caller's unit ID appears for 3 seconds, with its name if the codeplug has one ([chapter 15](15-cps-talkgroups.md#mdc-units)).
+On FM channels set to show it, the caller's unit ID appears until 3 seconds after the transmission, with its name if the codeplug has one ([chapter 15](15-cps-talkgroups.md#mdc-units)).
 
 ## DMR roaming
 

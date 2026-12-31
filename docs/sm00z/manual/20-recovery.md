@@ -9,8 +9,8 @@ Recovery copies **everything** on the radio to one file: firmware, bootloader, v
 
 | | Codeplug file | Flasher, **Back Up** | Recovery, **Back up** |
 |---|---|---|---|
-| Holds | Channels and settings | The parts you choose | Both memory chips, whole |
-| Puts a whole radio back | No | No | Yes |
+| Holds | Channels and settings | The parts you choose. All are ticked at first | Both memory chips, whole |
+| Puts a whole radio back | No | Only with every part ticked, and through Recovery | Yes |
 
 What a restore can't do:
 

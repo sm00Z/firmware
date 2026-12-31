@@ -3141,6 +3141,90 @@ static void calls_checks(void)
 		}
 	}
 #endif
+#if CONFIG_SATELLITES
+	// Satellites: the passes, one of them looked at, followed as it rises, its other frequencies, the end; the reminder
+	static const char *const sp[] = {
+		"satpage expect:screen=satellites expect:shows=No_satellites back expect:screen=home sats:4 satpage expect:shows=Orbit_data_2_days "
+		"expect:shows=ISS expect:shows=SO-50 expect:hides=No_satellites back",
+		"satpage satnotime wait:300 expect:shows=Waiting_for_the_time expect:hides=ISS satnotime:0 wait:9000 expect:shows=ISS back "
+		"sats:4,15 satpage expect:shows=Orbit_data_17_days expect:shows=Get_it_new back sats:4,40 satpage expect:shows=orbit_data_is back "
+		"sats:4,-1 satpage expect:shows=1_day_old back sats:0 satpage expect:shows=No_satellites back",
+		// Before the pass, armed, up, the frequencies in turn, stopped and on again, over: the channel is back
+		"sats:4 satpage ok expect:screen=satellite expect:shows=Rises_in expect:shows=437.800_MHz expect:shows=voice expect:shows=OK_follow "
+		"expect:freq=453625000 ok expect:toast=Followed_when wait:4000 expect:shows=OK_stop expect:freq=453625000 satrise:0,3 wait:1500 expect:shows=Sets_in "
+		"expect:shows=rising expect:shows=437.8 expect:shows=voice expect:shows=+",
+		"ctx wait:1200 expect:shows=145.80 expect:shows=pictures ctx wait:1200 expect:shows=145.82 expect:shows=data ctx wait:1200 expect:shows=437.8 "
+		"ok wait:300 expect:shows=OK_follow expect:freq=453625000 ok wait:1500 expect:shows=OK_stop satrise:0,3000 expect:toast=It_has_set wait:1500 "
+		"expect:shows=Rose expect:freq=453625000 ok expect:freq=453625000 back expect:screen=satellites back expect:screen=home expect:freq=453625000",
+		// Left while it is followed: over too. One without a frequency
+		"sats:4 satpage ok satrise:0,60 ok wait:1500 expect:shows=OK_stop back expect:screen=satellites back expect:screen=home expect:freq=453625000",
+		// The reminder's settings: from the list, and from the alerts
+		"sats:7 satpage ctx expect:screen=group expect:shows=Pass_reminder expect:shows=Off ok wait:300 expect:shows=On down down down expect:shows=7/7 ok "
+		"expect:screen=satellite-pick expect:shows=PO-101 ok wait:300 expect:shows=Off back expect:shows=6/7 back back expect:screen=home",
+		// Told once, five minutes before, on its screen; the low ones and the one turned off never; opened from there
+		"sats:4 satpage remind:0 back expect:screen=home satrise:3,-310 wait:2000 expect:screen=home expect:again=0 wait:11000 expect:screen=alerted "
+		"expect:shows=SATELLITE expect:shows=SO-50 expect:shows=Rises_in_5_min expect:shows=49 expect:again=1 wait:5000 expect:again=1 "
+		"ctx expect:screen=satellite expect:shows=Rises_in expect:shows=SO-50 back expect:screen=home wait:5000 expect:screen=home expect:again=1 "
+		"satrise:0,-290 wait:3000 expect:screen=home expect:again=1",
+		"remind:0 satpage ctx ok expect:shows=Off back back wait:300 expect:screen=home",
+	};
+	for (int g = 0; g < sim_geom_count; g++) {
+		sim_reset(&sim_geoms[g], SIM_MAP_K);
+		for (unsigned i = 0; i < sizeof sp / sizeof sp[0]; i++) {
+			if (!sim_run(sp[i], err, sizeof err)) {
+				printf("FAIL satellites %u, %s: %s\n", i, sim_geoms[g].name, err);
+				fails++;
+			}
+		}
+	}
+#endif
+#if CONFIG_SSTV
+	// SSTV pictures: listening, one that comes in line by line and is kept, too little of one; the saved ones, one of them and through
+	// them, deleted by # twice; on the space station's frequency from a channel that isn't FM, and back
+	static const char *const tv[] = {
+		"sstvpage expect:screen=sstv expect:shows=experimental expect:shows=Listening_for expect:shows=Saved_pictures:_0 1 expect:screen=sstv-list "
+		"expect:shows=No_pictures_yet ok expect:screen=sstv-list ctx expect:screen=sstv-list back expect:screen=sstv sstvrx:10 expect:shows=PD120 expect:shows=4% "
+		"expect:shows=s_left expect:hides=Listening_for sstvrx:124 expect:shows=50%,_62_s_left sstvrx:248 expect:shows=100% sstvrx:0 expect:toast=Picture_saved "
+		"wait:4000 expect:shows=Listening_for expect:shows=Saved_pictures:_1",
+		"1 expect:shows=PD120 ok expect:screen=sstv-picture expect:shows=100%,_ISS expect:shows=437.550_MHz expect:shows=#_delete expect:hides=Up/Dn ctx "
+		"expect:toast=#_again:_delete_it down ctx expect:toast=#_again:_delete_it expect:screen=sstv-picture ctx expect:toast=Picture_deleted expect:screen=sstv-list expect:shows=No_pictures_yet back back expect:screen=home",
+		// Too little of one isn't kept; begun late there is no time left; stopped, its picture is kept as it is
+		"sstvpage sstvrx:20,5 expect:shows=Martin_1 sstvrx:0 wait:300 expect:shows=Saved_pictures:_0 sstvrx:100,2,late expect:shows=PD180 expect:shows=40% "
+		"expect:hides=s_left ok wait:300 expect:toast=Picture_saved wait:4000 expect:shows=Stopped expect:shows=Saved_pictures:_1 ok wait:300 expect:shows=Listening_for back expect:screen=home",
+		"nosstv sstvpage expect:shows=Not_possible nosstv:0 ok wait:300 expect:shows=Listening_for back expect:screen=home",
+		// Through them and around, one deleted from the list, one from its page, the oldest, while another comes in
+		"sstvpics:10 sstvpage expect:shows=Saved_pictures:_10 1 expect:shows=PD180 expect:shows=62% ctx expect:toast=#_again:_delete_it up down "
+		"ctx expect:toast=#_again:_delete_it ctx expect:toast=Picture_deleted ok expect:screen=sstv-picture expect:shows=62%,_ISS up up up up up up up up up expect:shows=62%,_ISS",
+		"up expect:shows=Picture_1 ctx expect:toast=#_again:_delete_it ctx expect:toast=Picture_deleted expect:screen=sstv-picture expect:hides=Picture_1 sstvrx:248 sstvrx:0 "
+		"expect:screen=sstv-picture sstvbusy ctx ctx expect:toast=Busy:_try_again expect:screen=sstv-picture sstvbusy:0 back back expect:shows=Saved_pictures:_9 back expect:screen=home",
+		// A new picture takes the open one's place in the list: the page stays with it
+		"sstvpics:10 sstvpage 1 ok expect:screen=sstv-picture sstvrx:248 sstvrx:0 up expect:shows=PD120 down down expect:screen=sstv-picture back back back expect:screen=home",
+		// Its frequencies with #, only away from the channel: on an FM channel and stopped it does nothing
+		"chmode:p25 sstvpage expect:shows=437.550 expect:shows=#_MHz ctx wait:300 expect:shows=437.545 ctx wait:300 expect:shows=437.540 sstvrx:60,0 expect:shows=#_MHz "
+		"ctx wait:300 expect:shows=145.800 sstvrx:0 ctx wait:300 ctx wait:300 ctx wait:300 wait:4000 expect:shows=437.550 ok wait:300 expect:hides=#_MHz ctx wait:300 "
+		"expect:shows=Stopped back expect:screen=home chmode:fm sstvpage expect:hides=437.550 expect:hides=#_MHz ctx wait:300 expect:shows=Listening_for back expect:screen=home",
+	};
+	for (int g = 0; g < sim_geom_count; g++) {
+		sim_reset(&sim_geoms[g], SIM_MAP_K);
+		for (unsigned i = 0; i < sizeof tv / sizeof tv[0]; i++) {
+			if (!sim_run(tv[i], err, sizeof err)) {
+				printf("FAIL sstv %u, %s: %s\n", i, sim_geoms[g].name, err);
+				fails++;
+			}
+		}
+	}
+#if CONFIG_SATELLITES
+	// From a satellite that is followed: it still is, and back there
+	for (int g = 0; g < sim_geom_count; g++) {
+		sim_reset(&sim_geoms[g], SIM_MAP_K);
+		if (!sim_run("sats:4 satpage ok 1 expect:screen=satellite satrise:0,60 ok wait:1500 1 expect:screen=sstv expect:shows=437.8 expect:shows=Listening_for "
+			     "sstvrx:200 expect:shows=PD120 back expect:screen=satellite expect:shows=Sets_in expect:shows=437.8 back back expect:freq=453625000", err, sizeof err)) {
+			printf("FAIL sstv from a satellite, %s: %s\n", sim_geoms[g].name, err);
+			fails++;
+		}
+	}
+#endif
+#endif
 #if CONFIG_TONE_LEARN
 	// Pager tones learned: off at first, turned on; the pages heard, told once; one opened, named, forgotten; the VFO's
 	static const char *const lt[] = {
@@ -3199,6 +3283,11 @@ static void calls_checks(void)
 #else
 #define WX_DOWN ""
 #endif
+#if CONFIG_SATELLITES
+#define PASS_DOWN "down expect:focus=Pass_reminder "
+#else
+#define PASS_DOWN ""
+#endif
 	static const struct { const char *what, *script; } al[] = {
 		{ "none", "alerts expect:screen=alerts expect:shows=No_alerts back" },
 #if CONFIG_PAGERS && CONFIG_WEATHER
@@ -3206,7 +3295,7 @@ static void calls_checks(void)
 		  "down expect:focus=Page_color down expect:focus=Show_emergencies down expect:focus=Emergency_tone down expect:focus=Emergency_sound "
 		  "down expect:focus=Emergency_color down expect:focus=List_all_emergencies down expect:focus=Weather_alerts "
 		  "down expect:focus=Quiet_weather_channel down expect:focus=Show_weather down expect:focus=Weather_sound down expect:focus=Weather_color "
-		  "down expect:focus=Show_my_pagers down expect:focus=Pager_sound down expect:focus=Pager_color down expect:focus=Repeat_sound "
+		  "down expect:focus=Show_my_pagers down expect:focus=Pager_sound down expect:focus=Pager_color " PASS_DOWN "down expect:focus=Repeat_sound "
 		  "down expect:focus=Show_pages back back back" },
 		{ "none of them on Settings > Sound", "ok 7 1 expect:hides=Page_sound up expect:hides=Pager_sound expect:hides=Weather expect:hides=Emergency back back back" },
 #endif
@@ -3625,25 +3714,30 @@ static const flow_t flows_menus[] = {
 int setenv(const char *name, const char *value, int over);	// (strict C11's stdlib.h leaves it out)
 char *getenv(const char *name);
 
-// No setting's name or value is cut in the middle on the radio's screen, on any page of Settings, focused or not
+// No name or value is cut in the middle on the radio's screen: the main menu, any page of Settings, focused or not
 static void whole_names_checks(void)
 {
 	static const char *const styles[] = { "wavex", "tactical", "small" };
 	char err[300], step[40];
 	for (unsigned st = 0; st < sizeof styles / sizeof styles[0]; st++)
-		for (int page = 1; page <= 12; page++) {
+		for (int page = 0; page <= 13; page++) {	// 0: the main menu, 13: the reminder of satellite passes
 			static char told[24][32];
 			unsigned n = 0;
 			sim_reset(sim_geom_find("240x320i10x5"), SIM_MAP_K);
-			snprintf(step, sizeof step, "style:%s ok 7", styles[st]);
+			snprintf(step, sizeof step, page == 13 ? "style:%s satpage ctx" :
+				 page == 0 ? "style:%s ok" : "style:%s ok 7", styles[st]);
+#if !CONFIG_SATELLITES
+			if (page == 13)
+				break;
+#endif
 			if (!sim_run(step, err, sizeof err)) {
 				printf("FAIL whole names: %s\n", err);
 				fails++;
 				break;
 			}
-			for (int i = 1; i < page; i++)
+			for (int i = 1; i < page && page != 13; i++)
 				(void)sim_run("down", err, sizeof err);
-			if (!sim_run("ok expect:screen=group", err, sizeof err))
+			if (page != 0 && !sim_run(page == 13 ? "expect:screen=group" : "ok expect:screen=group", err, sizeof err))
 				continue;		// a row that isn't a page of settings
 			for (int row = 0; row < 45; row++) {
 				if (sim_run("expect:hides=\x80", err, sizeof err)) {
@@ -3674,6 +3768,19 @@ int main(void)
 	whole_names_checks();
 	setenv("UI_LANG", "es", 1);
 	whole_names_checks();
+	// The Spanish names: short under WaveX's icons, whole in the lists and titles (a text the tool refuses is the English)
+	static const char *const es[] = { "style:wavex ok expect:shows=CONTACT. expect:shows=RECIENT. expect:shows=HERRAM. expect:shows=PRIORID.",
+		"style:tactical ok expect:shows=Contactos expect:shows=Recientes expect:shows=Herramientas expect:shows=Prioridad",
+		"style:wavex ok 6 expect:screen=tools expect:shows=Herramientas",
+		"style:wavex ok 1 expect:screen=contacts expect:shows=Contactos" };
+	for (size_t i = 0; i < sizeof es / sizeof es[0]; i++) {
+		char err[300];
+		sim_reset(sim_geom_find("240x320i10x5"), SIM_MAP_K);
+		if (!sim_run(es[i], err, sizeof err)) {
+			printf("FAIL Spanish names: %s\n", err);
+			fails++;
+		}
+	}
 #if CONFIG_DUAL_WATCH && CONFIG_P25_TRUNK && CONFIG_VFO
 	dual_full_checks();
 #endif

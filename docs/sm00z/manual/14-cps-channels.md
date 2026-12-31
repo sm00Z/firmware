@@ -22,12 +22,15 @@ Click **Add** for a new channel. The pencil at the start of a row opens its form
 | Bandwidth | FM | 12.5 kHz for public safety and business, 25 kHz for weather and older systems |
 | RX Tone | FM | The CTCSS or DCS tone. With one set, only signals with that tone are heard |
 | Squelch | FM | Blank uses the radio's default |
+| Squelch | P25, NXDN | **Normal** plays every call on the NAC or RAN, **Selective** only your talk groups |
 | Color Code, Timeslot | DMR | From the repeater's listing |
 | NAC | P25 | Blank is 293, the usual one. F7E hears every NAC |
 | RAN, CAN | NXDN, M17 | The access code of that mode |
+| Trunk | NXDN | Follows an NXDN Type-C trunked system (experimental, not tried on a real one yet). RX MHz is then the site's control channel. **Group** plays the channel's talk group, **All groups** every one. It works on sites that announce a call's frequency, not on those that send only a channel number |
+| Rate | NXDN | 4800 or 9600, from the listing. A new channel has 9600. With the wrong one you hear nothing |
 | DG-ID | System Fusion | 0 plays every call, 1 to 99 only calls with that number |
-| Talkgroup | Digital | The talk group to hear |
-| RX Group List | Digital | More talk groups to hear |
+| Talkgroup | DMR, P25, NXDN, trunked | The talk group to hear. On P25 and NXDN it counts only with **Squelch: Selective** |
+| RX Group List | DMR, P25, trunked | More talk groups to hear |
 | System | Trunked | Which trunked system it follows |
 | Follow every group of the system | P25 trunked | All talk groups, instead of the list |
 | Fire Tones, Speaker | FM, P25, DMR, NXDN | The departments this channel listens for, and whether it is quiet until one is paged ([chapter 9](09-scan-vfo.md#pages)) |
@@ -35,11 +38,13 @@ Click **Add** for a new channel. The pencil at the start of a row opens its form
 | Hear everything | DMR | Every talk group, both time slots, any color code |
 | Decode MDC IDs | FM | Shows MDC-1200 unit IDs |
 | Zone Scan Skip, All-Channel Scan Skip | All | Leaves it out of those scans |
-| Channel DMR ID, Force Direct Mode, No Beeps | DMR | Leave them as they are. They matter to a radio that transmits, except that a call to this ID counts as a call to you |
+| Channel DMR ID | DMR, P25, NXDN | As the next row |
+| Force Direct Mode (DMR, P25), No Beeps (DMR) | | Leave them as they are. They matter to a radio that transmits, except that a call to this ID counts as a call to you |
 | Roaming Site | DMR, FM | The channel takes part in DMR roaming |
 | Fallback channel | Trunked | Where the radio goes when it can't find the system. **P25 doesn't use it yet** |
 | No Power Saving | All | The battery saver doesn't sleep on it |
-| APRS Configuration, Use Fixed Location | All | A position for the channel, used by **Nearby repeaters** |
+| Use Fixed Location | All | The channel's position, used by **Nearby repeaters** |
+| APRS Configuration | All | Not needed on a listen-only radio |
 
 **A trunked channel has no frequency of its own.** The frequency in the table is the system's first control channel.
 
@@ -65,6 +70,6 @@ The first zone is the one **Home zone** goes to. For zone following, a county's 
 
 A list holds up to 80 channels from any zones. On the radio, the list that scans is the first one that holds the current channel.
 
-**Make it priority 1** or **2** has the radio check a channel more often during the scan. **Channel the radio is on** makes the channel you started from the priority. The two must differ.
+**Make it priority 1** or **2** has the radio check a channel more often during the scan. **Channel the radio is on** makes the channel you started from the priority. If both are the same channel, priority 2 does nothing.
 
-Trunked P25 channels in a list are left out by the radio, unless **P25 trunked in scan** is on.
+Trunked P25 channels in a list are left out by the radio, unless **P25 trunked in scan** (**Radio**, **Scanning**) is on.

@@ -5,7 +5,7 @@
 
 sm00Z turns the Baofeng DM-32UV into a **scanner that only listens**. It follows P25 trunked radio systems, the kind many states and counties use for public safety, and it receives a good deal more.
 
-This manual covers version **3.7.0** of the firmware, of the computer programs **sm00Z CPS** and **sm00Z Rescue** and of the **Android app**. The programs and the app show their version themselves: the CPS and Rescue in the title of the window.
+This manual covers version **3.8.0** of the firmware, of the computer programs **sm00Z CPS** and **sm00Z Rescue** and of the **Android app**. The programs and the app show their version themselves: the CPS and Rescue in the title of the window.
 
 ![Home on a trunked channel, waiting for a call](img/radio-home-idle.webp)
 ![A Priority 1 call](img/radio-home-call.webp)
@@ -19,19 +19,18 @@ This manual covers version **3.7.0** of the firmware, of the computer programs *
 - **Receives other modes:** DMR, NXDN, M17, D-STAR, System Fusion, FM, the AM air band, broadcast FM and APRS.
 - **Tells you when it matters:** fire pages, P25 emergencies and US weather alerts, each with its own sound and a list to look back at.
 - **Shows more than voice:** boats, messages of aircraft, pagers and a picture of the signals around a frequency.
-- **Can be put together to your taste.** The Windows program makes a firmware with only the features you check.
+- **Can be put together to your taste.** The Windows program makes a firmware with only the features you check. Two more are only there: the passes of satellites, and pictures sent by radio (SSTV).
 - **Is set up from a computer or an Android phone,** and in part on its own keys.
 
 ## What it doesn't do
 
 | It doesn't | Because |
 |---|---|
-| Transmit | Every way to transmit is left out of the firmware. PTT does nothing |
+| Transmit | Every way to transmit is left out of the firmware. PTT only stops a scan and silences the radio while you hold it |
 | Play encrypted calls | There is no decryption in it. Encrypted calls are shown and skipped |
-| Receive 700 and 800 MHz systems | The radio can't receive a useful signal there |
 | Follow Motorola SmartZone or EDACS systems | They aren't P25 |
 
-Some features are marked **experimental**. They work in tests with made-up signals and are still waiting for proof on real ones: P25 Phase 2, System Fusion, M17, D-STAR, Capacity Plus, weather alerts, pagers, boats, aircraft and the recording of FM and AM. [Chapter 23](23-limits.md#not-yet-confirmed-on-a-real-radio) has the list.
+Some features are marked **experimental**. They work in tests with made-up signals and are still waiting for proof on real ones, for example P25 Phase 2, System Fusion, weather alerts, and reception on 700 and 800 MHz. [Chapter 23](23-limits.md#not-yet-confirmed-on-a-real-radio) has the whole list.
 
 The names on the radio's pictures in this manual are samples.
 

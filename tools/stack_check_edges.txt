@@ -38,3 +38,6 @@ lib vPortYield 0
 # Floating point conversions (%e %f %g) only: RadioFoundry formats with %d and %s (snprintf in core/dmr). Without them the
 # C-SKY newlib's snprintf needs about 0.6 KB, with them 2 KB
 lib _dtoa_r 0
+
+# sm00Z: a picture in true color (gfx_picture): its rows come from the page, which reads them from the data flash
+call send_picture_row core/ui/ui_sstv.c:row boards/dm32/display_dm32.c:flush_row

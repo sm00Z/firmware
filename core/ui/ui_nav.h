@@ -73,6 +73,12 @@ typedef enum {
 #if CONFIG_ACARS
 	SCR_AIRCRAFT, SCR_AIRCRAFT_TEXT,	// sm00Z: aircraft's messages; one of them (ui_aircraft.c)
 #endif
+#if CONFIG_SATELLITES
+	SCR_SATELLITES, SCR_SATELLITE, SCR_SATELLITE_PICK,	// sm00Z: the passes; one of them; which are told (ui_satellites.c)
+#endif
+#if CONFIG_SSTV
+	SCR_SSTV, SCR_SSTV_LIST, SCR_SSTV_PICTURE,	// sm00Z: listening and the one being received; the saved ones; one (ui_sstv.c)
+#endif
 #if CONFIG_SCAN_ZONES
 	SCR_SCAN_ZONES,			// sm00Z: what a scan covers (ui_scanzones.c)
 #endif
@@ -382,6 +388,22 @@ extern char message_buffer[MESSAGE_BUFFER];
 #if CONFIG_SCAN_ZONES
 extern const ui_scr_def_t ui_scan_zones_screen;	// ui_scanzones.c
 void ui_scan_set_title(uint8_t set, char *out, uint8_t len);	// a set's name, or its number
+#endif
+#if CONFIG_GPS_SKY
+int ui_isin(int deg);	// ui_gps.c: sine x 256 of whole degrees; an outline; a filled dot
+void ui_circle(int cx, int cy, int r, color_t c);
+void ui_disc(int cx, int cy, int r, color_t c);
+#endif
+#if CONFIG_SATELLITES
+extern const ui_scr_def_t ui_satellites_screen, ui_satellite_screen, ui_satellite_pick_screen;	// ui_satellites.c
+void ui_satellites_poll(const radio_view_t *v);	// at every tick
+bool ui_satellite_alert_text(sbuf_t *b);	// the pass told last; false: none
+void ui_satellite_alert_open(void);
+void ui_open_pass_reminder(void);		// its settings (ui_menus.c)
+#endif
+#if CONFIG_SSTV
+extern const ui_scr_def_t ui_sstv_screen, ui_sstv_list_screen, ui_sstv_picture_screen;	// ui_sstv.c
+void ui_sstv_poll(void);	// at every tick
 #endif
 #if CONFIG_ACARS
 extern const ui_scr_def_t ui_aircraft_screen, ui_aircraft_text_screen;	// ui_aircraft.c

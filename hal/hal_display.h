@@ -39,6 +39,9 @@ typedef struct {
 	void (*flush)(const void *fb, uint16_t y0, uint16_t y1);
 	// bpp 4 instead of flush: the same with the palette, 16 RGB565 colors the indexes stand for
 	void (*flush_indexed)(const void *fb, const uint16_t *palette, uint16_t y0, uint16_t y1);
+	// Optional, with flush_indexed (sm00Z, CONFIG_SSTV): show row y of the frame buffer's area as these RGB565 pixels, one
+	// for each of its columns. Rows of a picture in true color are sent this way (gfx_picture)
+	void (*flush_row)(uint16_t y, const uint16_t *px);
 	void (*set_backlight)(uint8_t percent);
 	// Optional, for the backlight tests (Settings > Advanced > Backlight tests, CONFIG_BACKLIGHT_TEST): the PWM compare value straight, 0
 	// (off) .. backlight_raw_max (on through the whole period), and the one in force. A board without them has the

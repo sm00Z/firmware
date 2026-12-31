@@ -22,7 +22,7 @@ msgctxt "STUB_HINT_POWER_CYCLE"
 msgid "Power-cycle to exit"
 msgstr "Riavvia per uscire"
 
-#: core/ui/fmt.c core/ui/ui_aprs.c core/ui/ui_calls.c core/ui/ui_learned.c core/ui/ui_menus.c core/ui/ui_screens.c core/ui/ui_trunk.c
+#: core/ui/fmt.c core/ui/ui_aprs.c core/ui/ui_calls.c core/ui/ui_learned.c core/ui/ui_menus.c core/ui/ui_satellites.c core/ui/ui_screens.c core/ui/ui_trunk.c
 msgctxt "VALUE_OFF"
 msgid "Off"
 msgstr "No"
@@ -118,6 +118,11 @@ msgid "OK  1 channel  # clear"
 msgstr ""
 
 #: core/ui/ui_alerted.c
+msgctxt "SAT_TITLE_ALERT"
+msgid "SATELLITE"
+msgstr ""
+
+#: core/ui/ui_alerted.c
 msgctxt "WEATHER_BANNER_TITLE"
 msgid "WEATHER ALERT"
 msgstr ""
@@ -140,6 +145,11 @@ msgstr ""
 #: core/ui/ui_alerted.c
 msgctxt "ALERTS_HINT_CLOSE_LIST"
 msgid "OK close  # Alerts"
+msgstr ""
+
+#: core/ui/ui_alerted.c
+msgctxt "SAT_HINT_ALERT"
+msgid "OK close  # open"
 msgstr ""
 
 #: core/ui/ui_app.c core/ui/ui_screens.c
@@ -297,7 +307,7 @@ msgctxt "HOTSPOT_BANNER_OK_STOPS"
 msgid "OK stops it"
 msgstr "OK lo ferma"
 
-#: core/ui/ui_app.c core/ui/ui_menus.c core/ui/ui_svc_zone.c
+#: core/ui/ui_app.c core/ui/ui_menus.c core/ui/ui_satellites.c core/ui/ui_svc_zone.c
 msgctxt "TOAST_SAVE_FAILED"
 msgid "Couldn't save: try again"
 msgstr "Salvataggio non riuscito: riprova"
@@ -925,7 +935,7 @@ msgstr "Attendi un canale digitale libero"
 #: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "SET_LABEL_TG_NAME_FIRST"
 msgid "{Talkgroup name first|TG name first}"
-msgstr "Prima il nome del gruppo"
+msgstr "{Prima il nome del gruppo}"
 
 #: core/ui/ui_app.c
 msgctxt "HOME_TOAST_TG_NUMBER_FIRST"
@@ -1159,8 +1169,8 @@ msgstr "Beacon automatici"
 
 #: core/ui/ui_aprs.c core/ui/ui_calls.c core/ui/ui_menus.c
 msgctxt "APRS_LABEL_FREQUENCY"
-msgid "Frequency"
-msgstr "Frequenza"
+msgid "{Frequency|Freq.}"
+msgstr "{Frequenza}"
 
 #: core/ui/ui_aprs.c core/ui/ui_menus.c
 msgctxt "LABEL_POWER"
@@ -1207,7 +1217,7 @@ msgctxt "APRS_LABEL_NMEA_ON_USB"
 msgid "NMEA on USB"
 msgstr "NMEA su USB"
 
-#: core/ui/ui_aprs.c core/ui/ui_calls.c core/ui/ui_learned.c core/ui/ui_menus.c core/ui/ui_pin.c core/ui/ui_screens.c core/ui/ui_trunk.c
+#: core/ui/ui_aprs.c core/ui/ui_calls.c core/ui/ui_learned.c core/ui/ui_menus.c core/ui/ui_pin.c core/ui/ui_satellites.c core/ui/ui_screens.c core/ui/ui_trunk.c
 msgctxt "VALUE_ON"
 msgid "On"
 msgstr "Sì"
@@ -1282,7 +1292,7 @@ msgctxt "APRS_DIAG_LAST_FRAME"
 msgid "Last AX.25 frame"
 msgstr "Ultima trama AX.25"
 
-#: core/ui/ui_aprs.c core/ui/ui_menus.c core/ui/ui_screens.c core/ui/ui_ships.c
+#: core/ui/ui_aprs.c core/ui/ui_menus.c core/ui/ui_satellites.c core/ui/ui_screens.c core/ui/ui_ships.c
 msgctxt "HINT_BACK"
 msgid "Back"
 msgstr "Indietro"
@@ -1540,7 +1550,7 @@ msgstr "Elimina"
 #: core/ui/ui_calls.c
 msgctxt "CALLS_ROW_TO"
 msgid "{Talk group|TG}"
-msgstr "Gruppo"
+msgstr "{Gruppo}"
 
 #: core/ui/ui_calls.c
 msgctxt "CALLS_ROW_FROM"
@@ -1985,6 +1995,16 @@ msgstr "Canali"
 #: core/ui/ui_find.c core/ui/ui_menus.c core/ui/ui_ships.c
 msgctxt "SHIPS_TITLE_LIST"
 msgid "Boats"
+msgstr ""
+
+#: core/ui/ui_find.c core/ui/ui_menus.c core/ui/ui_satellites.c
+msgctxt "SAT_TITLE"
+msgid "Satellites"
+msgstr ""
+
+#: core/ui/ui_find.c core/ui/ui_menus.c core/ui/ui_sstv.c
+msgctxt "SSTV_TITLE"
+msgid "SSTV pictures"
 msgstr ""
 
 #: core/ui/ui_find.c core/ui/ui_menus.c core/ui/ui_spectrum.c
@@ -2509,13 +2529,13 @@ msgstr "Leggi stato"
 
 #: core/ui/ui_menus.c
 msgctxt "ACT_ROW_SET_PRIORITY"
-msgid "Priority / lock out"
-msgstr "Priorità / escludi"
+msgid "{Priority / lock out|Priority/lock out}"
+msgstr "{Priorità / escludi}"
 
 #: core/ui/ui_menus.c
 msgctxt "ACT_ROW_RECORD"
-msgid "Record its calls"
-msgstr "Registra le sue chiamate"
+msgid "{Record its calls|Record calls}"
+msgstr "{Registra le sue chiamate}"
 
 #: core/ui/ui_menus.c
 msgctxt "ACT_ROW_SAVE_TO_CHANNEL"
@@ -3209,7 +3229,7 @@ msgstr "Decodifica ID"
 
 #: core/ui/ui_menus.c
 msgctxt "CHAN_LABEL_RECORD"
-msgid "Record its calls"
+msgid "{Record its calls|Record calls}"
 msgstr ""
 
 #: core/ui/ui_menus.c
@@ -4349,8 +4369,8 @@ msgstr "Roaming: non in questa build"
 
 #: core/ui/ui_menus.c
 msgctxt "ROAM_LABEL_IN_THIS_ZONE"
-msgid "Roam in this zone"
-msgstr "Roaming in questa zona"
+msgid "{Roam in this zone|Roam this zone}"
+msgstr "{Roaming in questa zona}"
 
 #: core/ui/ui_menus.c
 msgctxt "ROAM_ROW_ROAM_NOW"
@@ -4359,18 +4379,18 @@ msgstr "Roaming ora"
 
 #: core/ui/ui_menus.c
 msgctxt "ROAM_LABEL_LOCK_TO_SITE"
-msgid "Lock to this site"
-msgstr "Blocca su questo sito"
+msgid "{Lock to this site|Lock to site}"
+msgstr "{Blocca su questo sito}"
 
 #: core/ui/ui_menus.c
 msgctxt "ROAM_LABEL_SITE_SURVEY"
-msgid "Site survey"
-msgstr "Rilievo siti"
+msgid "{Site survey|Survey}"
+msgstr "{Rilievo siti}"
 
 #: core/ui/ui_menus.c
 msgctxt "ROAM_LABEL_BEACON_INTERVAL"
-msgid "Beacon interval"
-msgstr "Intervallo beacon"
+msgid "{Beacon interval|Beacon time}"
+msgstr "{Intervallo beacon}"
 
 #: core/ui/ui_menus.c
 msgctxt "ROAM_LABEL_BEACON_LENGTH"
@@ -4794,13 +4814,13 @@ msgstr "Banda"
 
 #: core/ui/ui_menus.c
 msgctxt "MSCAN_STEP"
-msgid "Frequency step"
-msgstr "Passo di frequenza"
+msgid "{Frequency step|Freq. step}"
+msgstr "{Passo di frequenza}"
 
 #: core/ui/ui_menus.c
 msgctxt "MSCAN_THRESHOLD"
-msgid "RSSI threshold"
-msgstr "Soglia RSSI"
+msgid "{RSSI threshold|Threshold}"
+msgstr "{Soglia RSSI}"
 
 #: core/ui/ui_menus.c
 msgctxt "MSCAN_CONTINUE"
@@ -5169,8 +5189,8 @@ msgstr "15 min"
 
 #: core/ui/ui_menus.c
 msgctxt "KEYFN_VALUE_PICK_TALK_GROUP"
-msgid "Pick talk group"
-msgstr "Scegli gruppo"
+msgid "{Pick talk group|Pick TG}"
+msgstr "{Scegli gruppo}"
 
 #: core/ui/ui_menus.c
 msgctxt "KEYFN_VALUE_TALK_TARGET"
@@ -5229,8 +5249,8 @@ msgstr "Richiama"
 
 #: core/ui/ui_menus.c
 msgctxt "KEYFN_VALUE_TG_NAME_NUMBER"
-msgid "TG name / number"
-msgstr "Nome / numero TG"
+msgid "{TG name / number|TG name}"
+msgstr "{Nome / numero TG}"
 
 #: core/ui/ui_menus.c
 msgctxt "KEYFN_VALUE_DMR_REPLAY"
@@ -5244,13 +5264,13 @@ msgstr "Modo notte"
 
 #: core/ui/ui_menus.c
 msgctxt "KEYFN_VALUE_SCAN_MODE"
-msgid "Scan: list / zone"
-msgstr "Scansione: lista / zona"
+msgid "{Scan: list / zone|Scan mode}"
+msgstr "{Scansione: lista / zona}"
 
 #: core/ui/ui_menus.c
 msgctxt "KEYFN_VALUE_BRIGHT_DARK"
-msgid "Bright / Dark mode"
-msgstr "Modo chiaro / scuro"
+msgid "{Bright / Dark mode|Bright/Dark}"
+msgstr "{Modo chiaro / scuro}"
 
 #: core/ui/ui_menus.c
 msgctxt "KEYFN_VALUE_APRS_MAP"
@@ -5259,13 +5279,13 @@ msgstr "Mappa APRS"
 
 #: core/ui/ui_menus.c
 msgctxt "KEYFN_VALUE_ZONE_FOLLOW"
-msgid "Resume zone follow"
-msgstr "Riprendi segui zone"
+msgid "{Resume zone follow|Zone follow}"
+msgstr "{Riprendi segui zone}"
 
 #: core/ui/ui_menus.c
 msgctxt "KEYFN_VALUE_HOLD_TG"
-msgid "Hold talk group"
-msgstr "Blocca gruppo"
+msgid "{Hold talk group|Hold TG}"
+msgstr "{Blocca gruppo}"
 
 #: core/ui/ui_menus.c
 msgctxt "KEYFN_VALUE_SCAN_SKIP"
@@ -5274,7 +5294,7 @@ msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "KEYFN_VALUE_MONITOR_TOGGLE"
-msgid "Monitor toggle"
+msgid "{Monitor toggle|Mon. toggle}"
 msgstr ""
 
 #: core/ui/ui_menus.c core/ui/ui_screens.c
@@ -5334,27 +5354,27 @@ msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_EMPTY_CHANNEL_DWELL"
-msgid "Empty-channel dwell"
-msgstr "Sosta su canale vuoto"
+msgid "{Empty-channel dwell|Empty dwell}"
+msgstr "{Sosta su canale vuoto}"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_SCAN_RESUME_DELAY"
-msgid "Resume after call"
-msgstr "Riprendi dopo la chiamata"
+msgid "{Resume after call|Resume after}"
+msgstr "{Riprendi dopo la chiamata}"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_SCAN_P25T"
-msgid "P25 trunked in scan"
+msgid "{P25 trunked in scan|P25T in scan}"
 msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_SCAN_THOROUGH"
-msgid "Frequency scan"
+msgid "{Frequency scan|Freq. scan}"
 msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_MONITOR_DMR"
-msgid "Monitor finds DMR sys"
+msgid "{Monitor finds DMR sys|Find DMR sys}"
 msgstr ""
 
 #: core/ui/ui_menus.c
@@ -5414,17 +5434,17 @@ msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "ALERTS_SOUND_RING"
-msgid "Double ring"
+msgid "{Double ring|Double}"
 msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "ALERTS_SOUND_BEEPS"
-msgid "Three beeps"
+msgid "{Three beeps|3 beeps}"
 msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "ALERTS_SOUND_LONG"
-msgid "Long tone"
+msgid "{Long tone|Long}"
 msgstr ""
 
 #: core/ui/ui_menus.c
@@ -5434,17 +5454,17 @@ msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "ALERTS_SOUND_OWN1"
-msgid "My sound 1"
+msgid "{My sound 1|Own 1}"
 msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "ALERTS_SOUND_OWN2"
-msgid "My sound 2"
+msgid "{My sound 2|Own 2}"
 msgstr ""
 
 #: core/ui/ui_menus.c
 msgctxt "ALERTS_SOUND_OWN3"
-msgid "My sound 3"
+msgid "{My sound 3|Own 3}"
 msgstr ""
 
 #: core/ui/ui_menus.c
@@ -5555,7 +5575,7 @@ msgstr "Voce guida"
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_MESSAGE_TONE"
 msgid "{Message / alert tones|Message tones}"
-msgstr "Toni messaggi e avvisi"
+msgstr "{Toni messaggi e avvisi}"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_VIBRATE"
@@ -5594,8 +5614,8 @@ msgstr "Roger Motorola DMR"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_DIGITAL_RX_LEVEL"
-msgid "Digital RX level"
-msgstr "Livello RX digitale"
+msgid "{Digital RX level|Digital level}"
+msgstr "{Livello RX digitale}"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_SCAN_AMBER"
@@ -5610,7 +5630,7 @@ msgstr "Luminosità"
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_BACKLIGHT_DIM_OFF"
 msgid "{Backlight Dim/Off|Backlight}"
-msgstr "Retroill. Dim/Off"
+msgstr "{Retroill. Dim/Off}"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_THEME"
@@ -5620,7 +5640,7 @@ msgstr "Tema"
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_HIGHLIGHT_COLOR"
 msgid "{Highlight color|Highlight}"
-msgstr "Colore evidenz."
+msgstr "{Colore evidenz.}"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_FILLED_STATUS_BAR"
@@ -5639,8 +5659,8 @@ msgstr "Riga suggerim."
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_STATUS_LEDS"
-msgid "Status LEDs"
-msgstr "LED di stato"
+msgid "{Status LEDs|LEDs}"
+msgstr "{LED di stato}"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_HOME_ZONE"
@@ -5650,17 +5670,17 @@ msgstr "Zona nella schermata Home"
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_HOME_TEXT_COLOR"
 msgid "{Home text color|Home color}"
-msgstr "Colore testo Home"
+msgstr "{Colore testo Home}"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_HOME_COMPACT_DUAL"
 msgid "{Hide second watch pane|Hide 2nd pane}"
-msgstr "Nascondi il secondo canale"
+msgstr "{Nascondi il secondo canale}"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_SCAN_CHANNEL_NUMBER"
 msgid "{Scan channel number|Scan number}"
-msgstr "N. canale in scan"
+msgstr "{N. canale in scan}"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_UNITS"
@@ -5675,7 +5695,7 @@ msgstr "Stile schermo"
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_LANGUAGE"
 msgid "{Language|Lang.}"
-msgstr "Lingua/Language"
+msgstr "{Lingua/Language}"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_SHOW_PAGE"
@@ -5753,8 +5773,53 @@ msgid "Pager color"
 msgstr ""
 
 #: core/ui/ui_menus.c
+msgctxt "SAT_TITLE_REMINDER"
+msgid "Pass reminder"
+msgstr ""
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_ALERT_REMIND"
 msgid "Repeat sound"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SAT_VALUE_20_MIN"
+msgid "20 min"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SAT_LABEL_REMINDER"
+msgid "Reminder"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SAT_LABEL_BEFORE"
+msgid "Before the pass"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SAT_LABEL_HIGHER"
+msgid "Passes above"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SAT_LABEL_WHICH"
+msgid "Which satellites"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SAT_LABEL_SHOW"
+msgid "Show passes"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SAT_LABEL_SOUND"
+msgid "Pass sound"
+msgstr ""
+
+#: core/ui/ui_menus.c
+msgctxt "SAT_LABEL_COLOR"
+msgid "Pass color"
 msgstr ""
 
 #: core/ui/ui_menus.c
@@ -5785,7 +5850,7 @@ msgstr "Passo FM broadc."
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_MONITOR_BY_DEFAULT"
 msgid "{Monitor by default|Monitor}"
-msgstr "Monitor predef."
+msgstr "{Monitor predef.}"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_SHOW_TALKER_ALIAS"
@@ -5800,7 +5865,7 @@ msgstr "Risp. doppio asc."
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_DUAL_DELAY"
 msgid "{Dual watch delay|Dual delay}"
-msgstr "Ritardo dop. asc."
+msgstr "{Ritardo dop. asc.}"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_SFR_RECEIVE"
@@ -5814,8 +5879,8 @@ msgstr "ID CW SFR"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_DMR_RECORDING"
-msgid "Record calls"
-msgstr "Registra chiamate"
+msgid "{Record calls|Record}"
+msgstr "{Registra chiamate}"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_FM_RECORD"
@@ -5909,13 +5974,13 @@ msgstr "EQ microfono"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_LABEL_SPEAKER_EQ"
-msgid "Speaker EQ"
-msgstr "EQ altoparlante"
+msgid "{Speaker EQ|EQ}"
+msgstr "{EQ altoparlante}"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_LABEL_RX_SENSITIVITY"
 msgid "{Receive sensitivity|Sensitivity}"
-msgstr "Sensibilità ricezione"
+msgstr "{Sensibilità ricezione}"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_FIRE_QUIET"
@@ -5955,7 +6020,7 @@ msgstr "Manopola da bloccata"
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_POSITION_FORMAT"
 msgid "{Position format|Format}"
-msgstr "Formato posiz."
+msgstr "{Formato posiz.}"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_SEND_POSITION"
@@ -5969,8 +6034,8 @@ msgstr "Rispondi a GPS"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_POSITION_SOURCE"
-msgid "Position source"
-msgstr "Origine posizione"
+msgid "{Position source|Source}"
+msgstr "{Origine posizione}"
 
 #: core/ui/ui_menus.c core/ui/ui_position.c
 msgctxt "SET_LABEL_FIXED_POSITION"
@@ -6040,7 +6105,7 @@ msgstr "Spegnim. auto"
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_LOW_BATTERY_WARNING"
 msgid "{Low battery warning|Low battery}"
-msgstr "Avviso batt. scarica"
+msgstr "{Avviso batt. scarica}"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_KEY_N"
@@ -6055,7 +6120,7 @@ msgstr " lungo"
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_LONG_PRESS_TIME"
 msgid "{Long press time|Long press}"
-msgstr "Durata pressione"
+msgstr "{Durata pressione}"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_KEY_REPEAT"
@@ -6065,7 +6130,7 @@ msgstr "Ripetiz. tasto"
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_UP_DOWN_ON_HOME"
 msgid "{Up/Down on Home|Up/Down keys}"
-msgstr "Su/Giù in Home"
+msgstr "{Su/Giù in Home}"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_ROW_DMR_ID_NAME_SPLASH"
@@ -6589,7 +6654,7 @@ msgstr "Blocco CPS disattivato"
 
 #: core/ui/ui_pin.c
 msgctxt "CPLOCK_NEW"
-msgid "New codeplug password"
+msgid "New password"
 msgstr ""
 
 #: core/ui/ui_pin.c
@@ -6689,13 +6754,13 @@ msgstr ""
 
 #: core/ui/ui_position.c
 msgctxt "POS_LABEL_LATITUDE"
-msgid "Latitude"
-msgstr "Latitudine"
+msgid "{Latitude|Lat.}"
+msgstr "{Latitudine}"
 
 #: core/ui/ui_position.c
 msgctxt "POS_LABEL_LONGITUDE"
-msgid "Longitude"
-msgstr "Longitudine"
+msgid "{Longitude|Long.}"
+msgstr "{Longitudine}"
 
 #: core/ui/ui_position.c
 msgctxt "POS_TOAST_RANGE"
@@ -6706,6 +6771,191 @@ msgstr "Fino a 90 N/S, 180 E/O"
 msgctxt "RSSI_GRAPH_HINT"
 msgid "Up/Down Time  OK Scale"
 msgstr "Su/Giù Tempo  OK Scala"
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_VALUE_NOW"
+msgid "now"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_BODY_NONE"
+msgid "No satellites yet. The sm00Z editor's Satellites page puts them on the radio"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_BODY_NO_TIME"
+msgid "Waiting for the time from GPS"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_BODY_NO_PLACE"
+msgid "Waiting for GPS. A fixed position works too: Settings > Location"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_BODY_OLD"
+msgid "The orbit data is too old. The sm00Z editor's Satellites page gets it new"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_BODY_WORKING"
+msgid "Working out the passes"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_BODY_AGE"
+msgid "Orbit data"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_BODY_DAY_OLD"
+msgid "day old"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_BODY_DAYS_OLD"
+msgid "days old"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_BODY_RENEW"
+msgid "Get it new with the sm00Z editor"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_BODY_NO_PASSES"
+msgid "No passes in the next 24 hours"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_HINT_LIST"
+msgid "OK open  # reminder"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_USE_PICTURES"
+msgid "pictures"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_USE_DATA"
+msgid "data"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_USE_VOICE"
+msgid "voice"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_VALUE_RISING"
+msgid "rising"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_VALUE_SINKING"
+msgid "sinking"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_LABEL_HEIGHT"
+msgid "Height"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_LABEL_SETS_IN"
+msgid "Sets in"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_LABEL_ROSE"
+msgid "Rose"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_LABEL_RISES_IN"
+msgid "Rises in"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_LABEL_HIGHEST"
+msgid "Highest"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_LABEL_FREQUENCY"
+msgid "Frequency"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_LABEL_SHIFT"
+msgid "Shift"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_LABEL_SET"
+msgid "Set"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_LABEL_SETS"
+msgid "Sets"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_HINT_STOP_NEXT"
+msgid "OK stop  # frequency"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_HINT_STOP"
+msgid "OK stop  Back"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_HINT_FOLLOW_NEXT"
+msgid "OK follow  # frequency"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_HINT_FOLLOW"
+msgid "OK follow  Back"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_TOAST_NO_FREQUENCY"
+msgid "No frequency in the list"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_TOAST_ARMED"
+msgid "Followed when it rises"
+msgstr ""
+
+#: core/ui/ui_satellites.c core/ui/ui_trunk.c
+msgctxt "TRUNK_HINT_SYSTEM"
+msgid "OK change  Back"
+msgstr "OK cambia  Indietro"
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_EMPTY"
+msgid "No satellites yet"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_ALERT_RISES_IN"
+msgid "Rises in"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_ALERT_UP"
+msgid "It is up"
+msgstr ""
+
+#: core/ui/ui_satellites.c
+msgctxt "SAT_TOAST_OVER"
+msgid "It has set"
+msgstr ""
 
 #: core/ui/ui_scanzones.c
 msgctxt "SCANSETS_VALUE_THIS_ZONE"
@@ -7882,6 +8132,116 @@ msgctxt "SPECTRUM_HINT"
 msgid "OK listen  1-5 width"
 msgstr ""
 
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_TITLE_ONE"
+msgid "Picture"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_LABEL_MODE"
+msgid "Mode"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_LABEL_FREQUENCY"
+msgid "Frequency"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_VALUE_LEFT"
+msgid " s left"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_LABEL_RECEIVED"
+msgid "Received"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_BODY_REFUSED"
+msgid "Not possible now. OK tries again"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_BODY_EXPERIMENTAL"
+msgid "experimental"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_BODY_LISTENING"
+msgid "Listening for a picture"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_BODY_STOPPED"
+msgid "Stopped. OK listens again"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_BODY_SAVED"
+msgid "Saved pictures:"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_HINT_LISTEN"
+msgid "OK listen  1 pictures"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_HINT_AWAY"
+msgid "OK  1 pictures  # MHz"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_HINT_STOP"
+msgid "OK stop  1 pictures"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_TOAST_SURE"
+msgid "# again: delete it"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_TOAST_DELETED"
+msgid "Picture deleted"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_TOAST_BUSY"
+msgid "Busy: try again"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_TITLE_LIST"
+msgid "Pictures"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_HINT_LIST"
+msgid "OK open  # delete"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_EMPTY"
+msgid "No pictures yet"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_HINT_PICTURE"
+msgid "Up/Dn next  # delete"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_HINT_ONLY"
+msgid "# delete  Back"
+msgstr ""
+
+#: core/ui/ui_sstv.c
+msgctxt "SSTV_TOAST_SAVED"
+msgid "Picture saved"
+msgstr ""
+
 #: core/ui/ui_svc_storage.c
 msgctxt "STORE_ERR_CODEPLUG_WRITE"
 msgid "Couldn't write the codeplug: not saved"
@@ -8661,11 +9021,6 @@ msgstr "Sistema eliminato"
 msgctxt "TRUNK_TITLE_SYSTEM"
 msgid "System"
 msgstr "Sistema"
-
-#: core/ui/ui_trunk.c
-msgctxt "TRUNK_HINT_SYSTEM"
-msgid "OK change  Back"
-msgstr "OK cambia  Indietro"
 
 #: core/ui/ui_trunk.c
 msgctxt "TRUNK_EMPTY_GONE"

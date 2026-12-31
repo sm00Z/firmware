@@ -2,7 +2,7 @@
 // Copyright (c) 2026 The sm00Z Authors
 // The screen an alert takes (docs/spec/alerts.md 5): a department's page, an emergency, a weather alert, a message for one
 // of the owner's pagers. Each kind has one, over whatever is open, for the time the owner chose or until it is dismissed,
-// in its color. An emergency's has a drawing and keys of its own (ui_app.c); the rest is the same for all four
+// in its color. An emergency's has a drawing and keys of its own (ui_app.c); the rest is the same for all of them
 #include "config.h"
 #include "ui_app.h"
 #include "ui_nav.h"
@@ -20,6 +20,9 @@
 #endif
 #if CONFIG_PAGERS
 #include "pager/pocsag.h"
+#endif
+#if CONFIG_SATELLITES
+#include "satellite/satellites.h"
 #endif
 
 #define ENTRIES		6u	// departments paged one after the other: one large, the others under it
@@ -150,6 +153,10 @@ static const char *entry_name(uint8_t i, char *buf, size_t size)
 		return buf;
 	}
 #endif
+#if CONFIG_SATELLITES
+	if (entry[i].kind == ALERT_SND_SATELLITE)
+		return satellites_name((uint8_t)(entry[i].name[0] - 1));
+#endif
 	return entry[i].name;
 }
 
@@ -162,7 +169,11 @@ static void alerted_draw(void)
 		return;		// closed at the next look
 	color_t bg, fg;
 	ui_alert_colors(kind, &bg, &fg);
-	const char *title = kind == ALERT_SND_WEATHER ? TR(WEATHER_BANNER_TITLE, "WEATHER ALERT") :
+	const char *title =
+#if CONFIG_SATELLITES
+		kind == ALERT_SND_SATELLITE ? TR(SAT_TITLE_ALERT, "SATELLITE") :
+#endif
+			    kind == ALERT_SND_WEATHER ? TR(WEATHER_BANNER_TITLE, "WEATHER ALERT") :
 			    kind == ALERT_SND_PAGER ? TR(PAGERS_TITLE_ALERT, "PAGER MESSAGE") : TR(FIRE_BANNER_TITLE, "Fire/EMS PAGE");
 	int y = ui_draw_alert(ui_view(), &ui_st, title, entry_name((uint8_t)i, who, sizeof who), bg, fg);
 	line[0] = '\0';
@@ -179,6 +190,13 @@ static void alerted_draw(void)
 	if (kind == ALERT_SND_PAGER)
 		text = ui_pager_text((uint8_t)entry[i].name[0]);
 #endif
+#if CONFIG_SATELLITES
+	if (kind == ALERT_SND_SATELLITE) {
+		sbuf_t b;
+		sb_init(&b, line, sizeof line);
+		(void)ui_satellite_alert_text(&b);
+	}
+#endif
 	y = ui_draw_alert_text(ui_layout.small, y, text, fg);
 	// How long ago, then the others
 	for (bool more = false; i >= 0; i = first_of(kind, (uint8_t)(i + 1)), more = true) {
@@ -193,8 +211,12 @@ static void alerted_draw(void)
 	}
 	const char *hint = TR(ALERTS_HINT_CLOSE, "OK close");
 #if CONFIG_ALERTS
-	if (kind != ALERT_SND_PAGER)
+	if (kind < ALERT_SND_PAGER)
 		hint = TR(ALERTS_HINT_CLOSE_LIST, "OK close  # Alerts");
+#endif
+#if CONFIG_SATELLITES
+	if (kind == ALERT_SND_SATELLITE)
+		hint = TR(SAT_HINT_ALERT, "OK close  # open");
 #endif
 	ui_draw_hint(ui_st.toast != NULL ? ui_st.toast : hint, ui_st.toast != NULL);
 	ui_draw_banner(&ui_st);
@@ -203,11 +225,17 @@ static void alerted_draw(void)
 static bool alerted_key(const input_event_t *ev)
 {
 	uint8_t kind = (uint8_t)ui_frame()->arg;
-	bool list = CONFIG_ALERTS && kind != ALERT_SND_PAGER && ev->action == ACT_CONTEXT;
+	bool list = (kind == ALERT_SND_SATELLITE || (CONFIG_ALERTS && kind < ALERT_SND_PAGER)) && ev->action == ACT_CONTEXT;
 	if (ev->gesture != GESTURE_PRESS || (ev->action != ACT_SELECT && ev->action != ACT_BACK && !list))
 		return false;
 	drop(kind);
 	ui_alerted_close();
+#if CONFIG_SATELLITES
+	if (list && kind == ALERT_SND_SATELLITE) {
+		ui_satellite_alert_open();
+		return true;
+	}
+#endif
 #if CONFIG_ALERTS
 	if (list)
 		ui_push(SCR_ALERTS, 0);

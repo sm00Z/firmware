@@ -424,6 +424,27 @@ static void d_flush_indexed(const void *fb, const uint16_t *pal, uint16_t y0, ui
 {
 	(void)fb; (void)pal; (void)y0; (void)y1;
 }
+#if CONFIG_SSTV
+// The rows of a picture in true color as the panel gets them; sim_shown puts them over the frame
+static color_t sim_rows[GFX_MAX_ROWS][512];
+uint32_t sim_rows_sent;
+static hal_display_t disp;
+static void d_flush_row(uint16_t y, const uint16_t *px)
+{
+	if (y < GFX_MAX_ROWS && disp.width <= 512)
+		memcpy(sim_rows[y], px, disp.width * sizeof px[0]);
+	sim_rows_sent++;
+}
+#endif
+color_t sim_shown(int x, int y)
+{
+	color_t c = gfx_get_pixel(x, y);
+#if CONFIG_SSTV
+	if (gfx_bpp() == 4 && c == GFX_PICTURE_KEY)
+		return sim_rows[y + (disp.fb_safe_area ? 0 : disp.inset_top)][x + (disp.fb_safe_area ? 0 : disp.inset_left)];
+#endif
+	return gfx_shown(c);
+}
 static void d_backlight(uint8_t p) { (void)p; }
 static void d_fill_insets(uint16_t c) { (void)c; }
 // The backlight tests' raw hooks (CONFIG_BACKLIGHT_TEST): a 4096-count period at 7324 Hz, three rates
@@ -433,6 +454,9 @@ static uint16_t d_backlight_raw_get(void) { return bl_raw; }
 static uint32_t d_backlight_rate(uint8_t i) { return 29296u >> (i < 3 ? i * 2 : 2); }
 static hal_display_t disp = { .width = 160, .height = 120, .bpp = 16, .init = d_init, .flush = d_flush,
 			      .flush_indexed = d_flush_indexed,
+#if CONFIG_SSTV
+			      .flush_row = d_flush_row,
+#endif
 			      .set_backlight = d_backlight,
 			      .backlight_raw_max = 4096, .set_backlight_raw = d_backlight_raw,
 			      .backlight_raw = d_backlight_raw_get, .backlight_rates = 3, .backlight_rate_std = 1,
@@ -1514,8 +1538,15 @@ static int sim_set_at(uint16_t key)
 	return key == CODEPLUG_KEY_SCAN_SET_USED ? 0 : key >= CODEPLUG_KEY_SCAN_SET && key < CODEPLUG_KEY_SCAN_SET + SCAN_SETS ?
 		(int)(key - CODEPLUG_KEY_SCAN_SET) + 1 : -1;
 }
+#if CONFIG_SATELLITES
+static bool sim_sat_put(uint16_t key, const void *value, uint16_t len);
+#endif
 bool codeplug_kv_set(uint16_t key, const void *value, uint16_t len)
 {
+#if CONFIG_SATELLITES
+	if (key == CODEPLUG_KEY_SATELLITES_QUIET)
+		return sim_sat_put(key, value, len);
+#endif
 #if CONFIG_TONE_LEARN
 	if (key == CODEPLUG_KEY_LEARNED_TONES) {
 		memcpy(sim_tones.v, value, len);
@@ -1532,6 +1563,10 @@ bool codeplug_kv_set(uint16_t key, const void *value, uint16_t len)
 }
 bool codeplug_kv_remove(uint16_t key)
 {
+#if CONFIG_SATELLITES
+	if (key == CODEPLUG_KEY_SATELLITES_QUIET)
+		return sim_sat_put(key, NULL, 0);
+#endif
 #if CONFIG_TONE_LEARN
 	if (key == CODEPLUG_KEY_LEARNED_TONES)
 		sim_tones.n = 0;
@@ -1542,8 +1577,16 @@ bool codeplug_kv_remove(uint16_t key)
 	return set >= 0;
 }
 #endif
+#if CONFIG_SATELLITES
+static int sim_sat_get(uint16_t key, void *buf, uint16_t off, uint16_t max);
+static bool sim_sat_put(uint16_t key, const void *value, uint16_t len);
+#endif
 int codeplug_kv_get(uint16_t key, void *buf, uint16_t max)
 {
+#if CONFIG_SATELLITES
+	if (key == CODEPLUG_KEY_SATELLITES || key == CODEPLUG_KEY_SATELLITES_QUIET)
+		return sim_sat_get(key, buf, 0, max);
+#endif
 #if CONFIG_TONE_LEARN
 	if (key == CODEPLUG_KEY_LEARNED_TONES) {
 		if (sim_tones.n != 0 && max != 0)
@@ -1625,6 +1668,10 @@ bool ui_svc_choose_contacts(const uint16_t *n, uint8_t count, bool on)
 
 int codeplug_kv_get_at(uint16_t key, uint16_t off, void *buf, uint16_t max)
 {
+#if CONFIG_SATELLITES
+	if (key == CODEPLUG_KEY_SATELLITES)
+		return sim_sat_get(key, buf, off, max);
+#endif
 	static uint8_t all[512];
 	int n = codeplug_kv_get(key, all, sizeof all);
 	if (n < 0)
@@ -2228,6 +2275,182 @@ static void sim_page(int n)
 			view.pager_called++;
 	}
 	changed();
+}
+#endif
+
+#if CONFIG_SSTV
+// sm00Z: pictures received: made up, the space station's view of the Earth with a color bar below
+#include "sstv/sstv_store.h"
+static sstv_pic_t sim_pics[SSTV_KEPT + 1u];	// the newest first
+static uint8_t sim_pics_n;
+static uint32_t sim_pic_no;
+static sstv_pic_t sim_pic_live;
+static bool sim_pic_on, sim_sstv_no, sim_sstv_busy;
+static channel_t sim_sstv_back;
+static uint8_t sim_sstv_n;	// of the frequencies, kept as the radio does
+uint8_t sstv_store_count(void) { return sim_pics_n; }
+bool sstv_store_get(uint8_t nth, sstv_pic_t *p)
+{
+	if (nth >= sim_pics_n)
+		return false;
+	*p = sim_pics[nth];
+	return true;
+}
+bool sstv_store_live(sstv_pic_t *p)
+{
+	if (sim_pic_on)
+		*p = sim_pic_live;
+	return sim_pic_on;
+}
+bool sstv_store_row(uint32_t number, uint16_t r, uint8_t *y, uint8_t *c)
+{
+	uint32_t late = 0;
+	bool there = sim_pic_on && number == sim_pic_live.number;
+	for (uint8_t i = 0; i < sim_pics_n; i++)
+		if (sim_pics[i].number == number) {
+			there = true;
+			late = sim_pics[i].flags & SSTV_LATE ? (uint32_t)(sstv_mode_rows(sim_pics[i].mode) - sim_pics[i].rows) : 0;
+		}
+	for (int x = 0; there && x < 320; x++) {
+		int row = (int)(r + late), dx = x - 160, dy = row - 420, d = dx * dx + dy * dy, R = 80, G = 80, B = 80;
+		if (row >= 224) {
+			static const uint8_t bars[8][3] = { { 255, 255, 255 }, { 255, 255, 0 }, { 0, 255, 255 }, { 0, 255, 0 }, { 255, 0, 255 }, { 255, 0, 0 }, { 0, 0, 255 }, { 0, 0, 0 } };
+			R = bars[x / 40][0], G = bars[x / 40][1], B = bars[x / 40][2];
+		} else if (d > 330 * 330) {
+			R = G = B = (x * 7919 + row * 104729) % 397 == 0 ? 230 : 4;
+			if (x > 40 && x < 120 && row > 40 && row < 60)
+				R = 250, G = 190, B = 30;
+		} else if (d > 318 * 318) {
+			R = 60, G = 140, B = 250;
+		} else {
+			bool cloud = (x / 9 + row / 5) % 7 < 2 && (x * row / 300) % 5 != 0, land = (x / 37 + row / 23) % 3 == 0;
+			R = cloud ? 235 : land ? 60 : 20, G = cloud ? 240 : land ? 130 : 80, B = cloud ? 245 : land ? 50 : 170;
+		}
+		y[x] = (uint8_t)(16 + (66 * R + 129 * G + 25 * B) / 256);
+		c[x / 2] = (uint8_t)(128 + (-38 * R - 74 * G + 112 * B) / 256);
+		c[160 + x / 2] = (uint8_t)(128 + (112 * R - 94 * G - 18 * B) / 256);
+	}
+	return there;
+}
+bool sstv_store_delete(uint32_t number)
+{
+	for (uint8_t i = 0; i < sim_pics_n && !sim_sstv_busy; i++)
+		if (sim_pics[i].number == number) {
+			memmove(&sim_pics[i], &sim_pics[i + 1u], (size_t)(sim_pics_n - i - 1u) * sizeof sim_pics[0]);
+			sim_pics_n--;
+			return true;
+		}
+	return false;
+}
+static void sim_pic_new(sstv_pic_t *p, uint8_t mode)
+{
+	*p = (sstv_pic_t){ .number = ++sim_pic_no, .time = 1798578000u + sim_pic_no * 5820u, .hz = 437550000u, .mode = mode,
+			   .rows = sstv_mode_rows(mode), .quality = 100, .tz = -20 };
+	strcpy(p->from, "ISS");
+}
+static void sim_pic_keep(const sstv_pic_t *p)
+{
+	memmove(&sim_pics[1], &sim_pics[0], SSTV_KEPT * sizeof sim_pics[0]);
+	sim_pics[0] = *p;
+	sim_pics_n = (uint8_t)(sim_pics_n < SSTV_KEPT ? sim_pics_n + 1u : SSTV_KEPT);
+}
+static void sim_pic_end(void)
+{
+	if (sim_pic_on && sim_pic_live.rows * 4u >= sstv_mode_rows(sim_pic_live.mode)) {
+		if (sim_pic_live.rows < sstv_mode_rows(sim_pic_live.mode))
+			sim_pic_live.flags |= SSTV_CUT;
+		sim_pic_keep(&sim_pic_live);
+	}
+	sim_pic_on = false;
+}
+void radio_req_sstv(uint8_t what)
+{
+	static const uint32_t hz[] = { 437550000u, 437545000u, 437540000u, 145800000u, 437560000u, 437555000u };
+	bool was = view.sstv == RADIO_LIST_ON, on = what != RADIO_SSTV_END;
+	if (what == RADIO_SSTV_NEXT) {
+		if (view.sstv_away)
+			view.ch.rx_hz = hz[sim_sstv_n = (uint8_t)((sim_sstv_n + 1u) % 6u)];
+		changed();
+		return;
+	}
+	if (on && !was) {
+		view.sstv = sim_sstv_no ? RADIO_LIST_REFUSED : RADIO_LIST_ON;
+		view.sstv_away = !sim_sstv_no && view.ch.mode != RADIO_MODE_FM;
+		if (view.sstv_away) {
+			sim_sstv_back = view.ch;
+			view.ch.mode = RADIO_MODE_FM;
+			view.ch.rx_hz = hz[sim_sstv_n];
+			strcpy(view.ch.name, "SSTV");
+		}
+	} else if (!on) {
+		sim_pic_end();
+		view.sstv = RADIO_LIST_OFF;
+		if (view.sstv_away)
+			view.ch = sim_sstv_back;
+		view.sstv_away = false;
+	}
+	changed();
+}
+#endif
+
+#if CONFIG_SATELLITES
+// sm00Z: the real passes of made-up orbits (the names are only names); the time by the satskip token
+#include "satellite/satellites.h"
+#define SIM_SAT_UTC	1798800000u	// a day and a half after the orbit data
+static uint32_t sim_sat_skip, sim_sat_ms;	// ... since this hal_millis
+static int32_t sim_lat, sim_lon;	// (below)
+static bool sim_nofix;
+static bool sim_sat_no_time;
+static int16_t sim_sat_age;		// days: the data is so much older
+static channel_t sim_sat_back;
+int16_t ui_svc_tz_min(void) { return -300; }
+uint32_t ui_svc_satellites(bool wanted)
+{
+	satellite_place_t place = { sim_lat, sim_lon, 43 };
+	uint32_t utc = sim_sat_no_time ? 0 : SIM_SAT_UTC + sim_sat_skip + (now_ms - sim_sat_ms) / 1000u;
+	satellites_poll(wanted, utc, sim_nofix ? NULL : &place);
+	return utc;
+}
+void radio_req_satellite(uint32_t hz)
+{
+	if (hz != 0 && view.satellite_hz == 0)
+		sim_sat_back = view.ch;
+	else if (hz == 0 && view.satellite_hz != 0)
+		view.ch = sim_sat_back;
+	view.satellite_hz = hz;
+	if (hz != 0) {
+		view.ch.mode = RADIO_MODE_FM;
+		view.ch.rx_hz = satellites_hz() != 0 ? satellites_hz() : hz;
+	}
+	changed();
+}
+static void sim_sat_tick(void)		// as sat_service
+{
+	if (view.satellite_hz != 0 && satellites_hz() != 0 && view.ch.rx_hz != satellites_hz()) {
+		view.ch.rx_hz = satellites_hz();
+		changed();
+	}
+}
+static uint8_t sim_sats_n;
+static struct { uint16_t n; uint8_t v[40]; } sim_sat_quiet;
+static int sim_sat_kv(uint8_t *b)	// ISS with three frequencies, others with one, the seventh with none
+{
+	static const char *const names[] = { "ISS", "SO-50", "AO-123", "RS95S", "PO-101", "TWELVELETTER", "NO FREQ", "SAT 8", "SAT 9", "SAT 10" };
+	static const uint32_t real_hz[] = { 437800000, 436795000, 435400000, 436950000, 145900000 };	// the CPS's (satellites.js): the manual's pictures show them
+	memset(b, 0, sim_sats_n * SATELLITES_RECORD);
+	for (uint8_t i = 0; i < sim_sats_n; i++, b += SATELLITES_RECORD) {
+		const uint32_t v[] = { i < 5u ? real_hz[i] : 436795000u + i * 25000u, i == 0 ? 145800000u : 0, i == 0 ? 145825000u : 0, 0, i == 0 ? 0x020100u : 0u,
+			90001u + i, (uint32_t)(1798600000 - sim_sat_age * 86400), i == 0 ? 51600000u : 97600000u, 54304200u + i * 47000000u, 234329900u, 26076300u + i * 31000000u, 6215u,
+			i == 0 ? 1548656889u : 1475000000u + i * 3000000u, 6000u, 0 };
+		memcpy(b, names[i], strlen(names[i]));
+		for (uint8_t k = 0; k < 15; k++) {
+			for (uint8_t j = 0; j < 4; j++)
+				b[12 + 4 * k + j] = (uint8_t)(v[k] >> (8 * j));
+		}
+		if (i == 6)
+			memset(b + 12, 0, 16);
+	}
+	return sim_sats_n * (int)SATELLITES_RECORD;
 }
 #endif
 
@@ -3072,8 +3295,8 @@ void ui_svc_beep(uint8_t beep)
 	if (beep_hook != NULL)
 		beep_hook(beep, now_ms);
 }
-uint8_t sim_again[5];		// the reminders heard, by kind, and all of them
-void ui_svc_alert_again(uint8_t kind) { sim_again[kind & 3u]++; sim_again[4]++; }
+uint8_t sim_again[6];		// the reminders heard, by kind, and all of them
+void ui_svc_alert_again(uint8_t kind) { sim_again[kind < 5u ? kind : 0u]++; sim_again[5]++; }
 void ui_svc_vibrate(uint8_t vibe) { sim_rec.vibes++; sim_rec.last_vibe = vibe; }
 static bool ptt_blocked;	// ui_svc_ptt_block: the input layer keeps PTT presses from the radio
 void ui_svc_ptt_block(bool blocked) { ptt_blocked = blocked; }
@@ -3330,6 +3553,26 @@ bool ui_svc_gps_sat(uint8_t i, ui_gps_sat_t *out)
 	*out = sim_sats[i];
 	return true;
 }
+#if CONFIG_SATELLITES
+static int sim_sat_get(uint16_t key, void *buf, uint16_t off, uint16_t max)
+{
+	static uint8_t all[SATELLITES_MAX * SATELLITES_RECORD];
+	int n = key == CODEPLUG_KEY_SATELLITES ? sim_sat_kv(all) : sim_sat_quiet.n;
+	if (n == 0 || off >= n)
+		return n == 0 ? -1 : 0;
+	memcpy(buf, (key == CODEPLUG_KEY_SATELLITES ? all : sim_sat_quiet.v) + off, (size_t)(n - off < max ? n - off : max));
+	return n - off;
+}
+static bool sim_sat_put(uint16_t key, const void *value, uint16_t len)
+{
+	(void)key;
+	sim_sat_quiet.n = len;
+	if (len != 0)
+		memcpy(sim_sat_quiet.v, value, len);
+	sim_cp_serial++;
+	return true;
+}
+#endif
 static bool emergency_on;
 bool ui_svc_emergency(bool on) { emergency_on = on; return true; }
 bool ui_svc_emergency_active(void) { return emergency_on; }
@@ -3411,6 +3654,9 @@ void sim_set_tick_hook(void (*hook)(uint32_t now_ms)) { tick_hook = hook; }
 
 static void step(void)
 {
+#if CONFIG_SATELLITES
+	sim_sat_tick();
+#endif
 	now_ms += TICK_MS;
 	if (view.state == RS_TX)
 		view.tx_elapsed_ms += TICK_MS;
@@ -3451,8 +3697,11 @@ static void step(void)
 	view.rssi_sample_ms = now_ms;
 	view.rssi_sample_dbm = view.rssi_dbm;
 #endif
-	if (ui_app_tick(&view, now_ms))
+	if (ui_app_tick(&view, now_ms)) {
+		gfx_frame_begin();
 		ui_app_draw();
+		gfx_flush();
+	}
 	if (tick_hook != NULL)
 		tick_hook(now_ms);
 }
@@ -3476,6 +3725,20 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	memset(sim_late, 0, sizeof sim_late);	// the settings kept here, as every other one
 	sim_late[UI_SET_KEY_VOLUME - UI_SET_RAM_COUNT] = 5;
 	sim_late[UI_SET_KEY_IN_CALL - UI_SET_RAM_COUNT] = 1;
+#if CONFIG_SSTV
+	sim_pics_n = 0;
+	sim_pic_no = 0;
+	sim_pic_on = sim_sstv_no = sim_sstv_busy = false;
+	sim_sstv_n = 0;
+#endif
+#if CONFIG_SATELLITES
+	sim_late[UI_SET_SAT_BEFORE - UI_SET_RAM_COUNT] = 5;
+	sim_late[UI_SET_SAT_HEIGHT - UI_SET_RAM_COUNT] = 20;
+	sim_sats_n = 0;
+	sim_sat_skip = 0;
+	sim_sat_no_time = false;
+	sim_sat_quiet.n = 0;
+#endif
 	sim_lat = 423601000;	// N2UGS: the APRS Map's tests start from the same place, with nothing heard
 	sim_lon = -710589000;
 	sim_st_n = 0;
@@ -3869,7 +4132,7 @@ static bool check(const char *kv, char *err, size_t len)
 	else if (strcmp(key, "volhold") == 0) snprintf(got, sizeof got, "%u", vol_held);
 	else if (strcmp(key, "query") == 0) snprintf(got, sizeof got, "%s", s.query);
 	else if (strcmp(key, "banner") == 0) { snprintf(got, sizeof got, "%s", s.banner[0] ? s.banner : "none"); prefix = true; }
-	else if (strcmp(key, "again") == 0) { snprintf(got, sizeof got, "%u", sim_again[4]); }	// sm00Z: reminders heard
+	else if (strcmp(key, "again") == 0) { snprintf(got, sizeof got, "%u", sim_again[5]); }	// sm00Z: reminders heard
 	else if (strcmp(key, "toast") == 0) { snprintf(got, sizeof got, "%s", s.toast[0] ? s.toast : "none"); prefix = true; }
 	else if (strcmp(key, "power") == 0) snprintf(got, sizeof got, "%u", view.power);
 	else if (strcmp(key, "sq") == 0) snprintf(got, sizeof got, "%u", view.squelch);
@@ -4373,7 +4636,10 @@ static bool run_token(char *t, char *err, size_t len)
 			if (*u == '_')
 				*u = ' ';
 		for (int i = 0; i < 80; i++) {
-			if (strncmp(ui_app_focus_label(), want, strlen(want)) == 0)
+			char label[64];
+			bool more;
+			gfx_text_alt(ui_app_focus_label(), 0, label, sizeof label, &more);	// its whole name, not a shorter choice
+			if (strncmp(label, want, strlen(want)) == 0)
 				return true;
 			if (!press("down", false, err, len))
 				return false;
@@ -4938,6 +5204,96 @@ static bool run_token(char *t, char *err, size_t len)
 		return true;
 	}
 #endif
+#if CONFIG_SSTV
+	if (strcmp(t, "sstvpics") == 0) {	// sstvpics:<n>: so many saved; one of them cut short, one begun late, the oldest without a time
+		sim_pics_n = 0;
+		sim_pic_no = 0;
+		for (int i = arg != NULL ? atoi(arg) : 0; i > 0; i--) {
+			static const uint8_t modes[] = { SSTV_PD120, SSTV_PD180, SSTV_ROBOT36, SSTV_MARTIN1, SSTV_SCOTTIE1 };
+			sstv_pic_t p;
+			sim_pic_new(&p, modes[i % 5]);
+			if (i == 2 || i == 5) {
+				p.rows = (uint16_t)(p.rows * 5u / 16u * 2u);
+				p.flags = i == 2 ? SSTV_CUT : SSTV_LATE;
+			}
+			if (p.number == 1u && i > 3)
+				p.time = 0;
+			sim_pic_keep(&p);
+		}
+		return true;
+	}
+	if (strcmp(t, "sstvrx") == 0 && arg != NULL) {	// sstvrx:<rows>[,<mode>[,late]]: so much of a picture is there; 0 it ends
+		if (atoi(arg) == 0) {
+			sim_pic_end();
+		} else {
+			if (!sim_pic_on)
+				sim_pic_new(&sim_pic_live, strchr(arg, ',') != NULL ? (uint8_t)atoi(strchr(arg, ',') + 1) : SSTV_PD120);
+			sim_pic_on = true;
+			sim_pic_live.rows = (uint16_t)atoi(arg);
+			sim_pic_live.flags = strstr(arg, "late") != NULL ? SSTV_LATE : 0;
+		}
+		advance(300);
+		return true;
+	}
+	if (strcmp(t, "sstvpage") == 0) {
+		ui_push(SCR_SSTV, 0);
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "nosstv") == 0) {		// the radio can't listen to them now; nosstv:0 it can
+		sim_sstv_no = arg == NULL;
+		return true;
+	}
+	if (strcmp(t, "sstvbusy") == 0) {	// deleting fails
+		sim_sstv_busy = arg == NULL;
+		return true;
+	}
+	if (strcmp(t, "expect") == 0 && arg != NULL && strncmp(arg, "pixel=", 6) == 0) {	// expect:pixel=<x>,<y>,<rgb565 hex>
+		unsigned px, py, want;
+		if (sscanf(arg + 6, "%u,%u,%x", &px, &py, &want) != 3)
+			return false;
+		if (gfx_bpp() == 4 && sim_shown((int)px, (int)py) != want) {
+			snprintf(err, len, "pixel %u,%u is %04X, not %04X", px, py, sim_shown((int)px, (int)py), want);
+			return false;
+		}
+		return true;
+	}
+#endif
+#if CONFIG_SATELLITES
+	if (strcmp(t, "satpage") == 0) {	// sm00Z: opens the satellites, with the passes worked out
+		ui_push(SCR_SATELLITES, 0);
+		advance(9000);
+		return true;
+	}
+	if (strcmp(t, "sats") == 0) {	// sats:<n>[,<days>]: n satellites in the codeplug, their data so many days older
+		sim_sats_n = (uint8_t)(arg != NULL ? atoi(arg) : 0);
+		sim_sat_age = (int16_t)(arg != NULL && strchr(arg, ',') != NULL ? atoi(strchr(arg, ',') + 1) : 0);
+		sim_sat_skip = 0;
+		sim_sat_ms = now_ms;
+		sim_sat_quiet.n = 0;
+		sim_sat_no_time = false;
+		sim_cp_serial++;
+		return true;
+	}
+	if (strcmp(t, "satskip") == 0) {	// satskip:<s>: so much later
+		sim_sat_skip += (uint32_t)atoi(arg);
+		advance(1200);
+		return true;
+	}
+	if (strcmp(t, "satrise") == 0) {	// satrise:<i>,<s>: s seconds after pass i of the list rises
+		satellite_pass_t p;
+		if (arg == NULL || strchr(arg, ',') == NULL || !satellites_pass((uint8_t)atoi(arg), &p))
+			return false;
+		sim_sat_skip += p.rise + (uint32_t)atoi(strchr(arg, ',') + 1) - (SIM_SAT_UTC + sim_sat_skip + (now_ms - sim_sat_ms) / 1000u);
+		advance(1200);
+		return true;
+	}
+	if (strcmp(t, "satnotime") == 0) {
+		sim_sat_no_time = arg == NULL;
+		advance(200);
+		return true;
+	}
+#endif
 	// sm00Z: how an alert's screen is set: alshow:<kind>,<UI_SHOW_*>, alcolor:<kind>,<color>, remind:<UI_REMIND_*>
 	if ((strcmp(t, "alshow") == 0 || strcmp(t, "alcolor") == 0) && arg != NULL && strchr(arg, ',') != NULL)
 		return ui_svc_setting_set((uint8_t)((t[2] == 's' ? UI_SET_SHOW_PAGE : UI_SET_COLOR_PAGE) + atoi(arg)), atoi(strchr(arg, ',') + 1));
@@ -5399,7 +5755,9 @@ static bool run_token(char *t, char *err, size_t len)
 		if (shot_dir != NULL) {
 			char path[512];
 			advance(TICK_MS);
+			gfx_frame_begin();
 			ui_app_draw();
+			gfx_flush();
 			snprintf(path, sizeof path, "%s/%s%s.png", shot_dir, shot_prefix ? shot_prefix : "", arg);
 			if (!sim_save_png(path, 1)) {
 				snprintf(err, len, "can't write %s", path);

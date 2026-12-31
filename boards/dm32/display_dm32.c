@@ -160,6 +160,20 @@ static void fill_insets(uint16_t color)
 }
 #endif
 
+#if CONFIG_SSTV
+static void flush_row(uint16_t y, const uint16_t *px)
+{
+	if (!ready) {
+		return;
+	}
+#if GFX_FB_SAFE_AREA
+	st7789_write_row(&panel, CONFIG_DISPLAY_INSET_LEFT, (uint16_t)(CONFIG_DISPLAY_INSET_TOP + y), px, SAFE_W);
+#else
+	st7789_write_row(&panel, 0, y, px, PANEL_W);
+#endif
+}
+#endif
+
 const hal_display_t dm32_display = {
 	.inset_top = CONFIG_DISPLAY_INSET_TOP, .inset_bottom = CONFIG_DISPLAY_INSET_BOTTOM,
 	.inset_left = CONFIG_DISPLAY_INSET_LEFT, .inset_right = CONFIG_DISPLAY_INSET_RIGHT,
@@ -172,5 +186,8 @@ const hal_display_t dm32_display = {
 #endif
 	.init = init,
 	.flush_indexed = flush,
+#if CONFIG_SSTV
+	.flush_row = flush_row,
+#endif
 	.set_backlight = set_backlight,
 };

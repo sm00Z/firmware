@@ -11,11 +11,11 @@ A **talk group** is a group of users, such as a sheriff's office. You listen to 
 
 ## Finding a site
 
-1. The radio tries the sites it remembers, the last one first, then the control channels in the codeplug.
-2. At power-on it compares the first good one with up to 6 others and takes the strongest.
+1. The radio first tries the control channels of its system that it remembers, the last one first. Then it tries the system's others, and after them remembered sites that aren't in the codeplug.
+2. At power-on it compares the first good one with up to 6 others, and moves if one is clearly stronger (over 6 dB).
 3. Home shows **SITE** and its number.
 
-**It stays on the strongest.** Between calls it looks at one other site about every 25 seconds, or every 60 with a strong signal. It moves when the other is over 6 dB stronger, twice. Each look takes a quarter of a second, so a call that starts just then can begin a little late. After losing a site it checks 10 seconds later whether the site is back.
+**It stays on the strongest.** Between calls it looks at one other site about every 25 seconds, or every 60 with a strong signal. It moves when the other is over 6 dB stronger, twice. On a weak signal (under -95 dBm) it looks at up to 6 others at once, and once is enough. Each look takes a quarter of a second, so a call that starts just then can begin a little late. After losing a site it checks 10 seconds later whether the site is back.
 
 **Remember sites** (**OK**, **8** Systems) keeps up to 255 sites while the radio is off. Hold **OK** on **Forget** to erase them, for example after moving to another state.
 
@@ -25,7 +25,7 @@ The radio can go to the zone of the county whose site it hears. Set it in **OK**
 
 | Setting | What it does |
 |---|---|
-| Off | You choose the zone |
+| Off | You choose the zone. The radio uses only the sites of that zone's system |
 | Power-on (default) | Once, about 5 seconds after it finds the first site |
 | Driving | Also later, after 30 seconds on another county's site, at most once a minute |
 
@@ -51,7 +51,7 @@ Hold **#** on a trunked channel.
 | A talk group, **0** | Skips it, or follows it again |
 | **Every talk group** (last row) | Also hears talk groups that aren't in the channel's list. Lockouts still count |
 
-These choices last until you change the channel.
+Hearing only one talk group, and **Every talk group**, last until you change the channel. A talk group skipped with **0** stays skipped on all channels of its system, until you turn the radio off or go to another system. To skip one for good, set **Lock out** in [Priorities](#priorities).
 
 ## Priorities
 
@@ -59,7 +59,7 @@ Calls overlap. Priorities decide which one you hear.
 
 | Priority | What happens |
 |---|---|
-| **1** | Interrupts every lower call and is never interrupted. The light turns red |
+| **1** | Interrupts every lower call at the next look at the control channel (**Check every**, below), and is never interrupted. The light turns red |
 | **2**, **3** | Interrupt lower ones |
 | None | Plays when nothing better is on |
 | **Lock out** | Never played |
@@ -103,8 +103,8 @@ An emergency call on a P25 trunked or a DMR channel fills the screen with the ca
 | Row | Does |
 |---|---|
 | Name | Renames it |
-| Control channels | The frequencies. Type the digits without a point: 1509725 is 150.9725 MHz. **OK** on one: tried first. Hold **OK**: removes it |
-| Hold after call | 0 to 10 seconds. How long the radio waits for an answer on the same talk group |
+| Control channels | The frequencies. Type the digits without a point: 1509725 is 150.9725 MHz. **OK** on one: tried first, after the ones the radio remembers. Hold **OK**: removes it |
+| Hold after call | 0 (default) to 10 seconds. How long the radio waits for an answer on the same talk group. Meanwhile it follows no other call, not even a Priority 1 |
 | Priorities | Its talk groups with a priority or lockout |
 | Add channel here | Makes a trunked channel for the system |
 | Delete (hold **OK**) | Removes the system |
@@ -120,6 +120,8 @@ An emergency call on a P25 trunked or a DMR channel fills the screen with the ca
 | DMR Tier III, Motorola Connect Plus | Yes, listen only. Tested much less |
 | Motorola Capacity Plus | One site, experimental |
 | Linked Capacity Plus, Hytera XPT | No |
+
+**700 and 800 MHz are experimental.** Turn on **Settings > Advanced > RX past bands**, and the radio tunes 761 to 824 and 849 to 869 MHz. It isn't made for these bands, so reception may be weak. No real system has been confirmed yet.
 
 **Phase 1 or Phase 2?** Both use the same control channel. Phase 2 puts two calls on one voice frequency. The radio follows each call as it is announced, and Home says which it is. A system can use both. If a Phase 2 call is joined late, its first third of a second can be silent: the radio waits until it knows that the call isn't encrypted.
 

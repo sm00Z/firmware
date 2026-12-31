@@ -541,6 +541,7 @@ typedef enum {
 	UI_SET_ALERT_EMERGENCY,
 	UI_SET_ALERT_WEATHER,
 	UI_SET_ALERT_PAGER,	// ... a page for one of the owner's pagers (Tools > Pagers)
+	UI_SET_ALERT_SATELLITE,	// ... a satellite's pass soon (Tools > Satellites)
 	UI_SET_WEATHER,		// ... which weather alerts are told, WEATHER_* (weather/weather.h)
 	UI_SET_WEATHER_QUIET,	// ... a weather channel is silent but for an alert
 	UI_SET_ALERT_ALL_EMERG,	// ... emergencies of talk groups not followed are listed too
@@ -555,11 +556,14 @@ typedef enum {
 	UI_SET_KEY_IN_CALL,	// ... heard while a call is (1), or silent then (0)
 	UI_SET_TONE_LEARN,	// sm00Z: pager tones are learned (Settings > Audio)
 	UI_SET_SHOW_PAGE,	// sm00Z: how long an alert's screen is shown, UI_SHOW_*, in the order of ALERT_SND_* (Settings > Alerts)
-	UI_SET_SHOW_EMERGENCY, UI_SET_SHOW_WEATHER, UI_SET_SHOW_PAGER,
+	UI_SET_SHOW_EMERGENCY, UI_SET_SHOW_WEATHER, UI_SET_SHOW_PAGER, UI_SET_SHOW_SATELLITE,
 	UI_SET_COLOR_PAGE,	// ... its color: 0 its own, else UI_ALERT_* + 1
-	UI_SET_COLOR_EMERGENCY, UI_SET_COLOR_WEATHER, UI_SET_COLOR_PAGER,
+	UI_SET_COLOR_EMERGENCY, UI_SET_COLOR_WEATHER, UI_SET_COLOR_PAGER, UI_SET_COLOR_SATELLITE,
 	UI_SET_ALERT_REMIND,	// ... how often one on the screen sounds again, UI_REMIND_*
 	UI_SET_REPLY_WAIT,	// sm00Z: how long a P25 trunked call's channel is kept for a reply, RADIO_P25_REPLY_*
+	UI_SET_SAT_REMIND,	// sm00Z: a satellite's pass is told before it (Tools > Satellites)
+	UI_SET_SAT_BEFORE,	// ... minutes before
+	UI_SET_SAT_HEIGHT,	// ... passes at least so high, degrees; lower ones are dim in the list too
 	UI_SET_FM_REC,		// sm00Z: percent of the recordings' space that FM and AM channels have
 	UI_SET_COUNT
 } ui_setting_t;
@@ -582,6 +586,12 @@ enum {
 	UI_ALERT_WHITE, UI_ALERT_BLACK, UI_ALERT_COLORS
 };
 int32_t ui_svc_setting_get(uint8_t id);
+#if CONFIG_SATELLITES
+// sm00Z: the satellites' passes worked out a little further (satellite/satellites.h), with the clock and the place. Returns the
+// time, seconds since 1970, 0 unknown. How far the local time is from it, minutes
+uint32_t ui_svc_satellites(bool wanted);
+int16_t ui_svc_tz_min(void);
+#endif
 // W2WFP FM radio (airband-and-broadcast.md 4.6): its presets and last station, kept on the radio in the
 // codeplug's settings area (keys 0x804C, 0x804D), never written by the CPS. Hz; the presets in order, at most UI_FMR_PRESETS_MAX; 0: none saved
 #define UI_FMR_PRESETS_MAX	20

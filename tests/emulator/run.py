@@ -40,7 +40,7 @@ def programs(out):
     import glob
     cc = ["gcc", "-O2", "-Wall", "-Wextra", "-I" + ROOT + "/core", "-I" + ROOT + "/hal"]
     more = ["-DCONFIG_P25=1", "-DCONFIG_P25_TRUNK=1", *(f for p in SITE for f in glob.glob(ROOT + "/" + p))]
-    jobs = [("emu", []), ("signal", ["-lm"]), ("site", more), ("air", [*more, *AIR_RX, "-lm"]),
+    jobs = [("emu", []), ("picture", [ROOT + "/core/sstv/sstv_rx.c", "-lm"]), ("signal", ["-lm"]), ("site", more), ("air", [*more, *AIR_RX, "-lm"]),
             ("fusion", [*YSF_ON, *(f for p in YSF for f in glob.glob(ROOT + "/" + p))])]
     for name, extra in jobs:
         subprocess.run([*cc, "-o", f"{out}/{name}", f"{HERE}/{name}.c", *extra], check=True)

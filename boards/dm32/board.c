@@ -14,6 +14,9 @@
 #if CONFIG_BCAST_FM
 #include "bcast/rda5807m/rda5807m_hal.h"
 #endif
+#if CONFIG_SSTV
+#include "sstv/sstv_store.h"
+#endif
 #include "FreeRTOS.h"
 #include "semphr.h"
 #if CONFIG_NET_PPP
@@ -284,6 +287,11 @@ static const hal_flash_map_t flash_map = {
 #if CONFIG_TRACE_LOG
 	.trace_addr = 0xFDB000u,	// the debugging log, 128 KB from the end of what was the recordings'
 	.trace_size = 0x020000u,
+#endif
+#if CONFIG_SSTV
+	// SSTV pictures: 11 places of 124 KB from the end of the recordings' room (record_end stays: what a factory reset erases)
+	.sstv_addr = (CONFIG_TRACE_LOG ? 0xFDB000u : 0xFFB000u) - SSTV_AREA_BYTES,
+	.sstv_size = SSTV_AREA_BYTES,
 #endif
 	.old_settings_addr = 0x711000u,
 	.old_settings_size = 0x008000u,

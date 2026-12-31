@@ -11,8 +11,8 @@ body:
     id: version
     attributes:
       label: Version
-      description: On the radio: OK, 7 Settings, 8 My radio, About.
-      placeholder: v3.7.0
+      description: "On the radio: OK, 7 Settings, 8 My radio, About."
+      placeholder: v3.8.0
     validations:
       required: true
   - type: textarea

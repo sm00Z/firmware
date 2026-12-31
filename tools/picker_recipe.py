@@ -15,11 +15,13 @@ texts it can have: the first one whose rule holds. Give the version (RFOUNDRY_VE
 import json
 import os
 import random
+import re
 import shlex
 import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from itertools import combinations
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import picker  # noqa: E402
@@ -75,6 +77,37 @@ def learn(what, present, sets, names, needed=True):
     sys.exit(f"no simple rule for {what}: always with {must}, enough alone {enough}")
 
 
+def deciding(texts, sets, names):
+    """The fewest switches that decide the text: any two sets with other texts differ in one of them. None: more than six"""
+    names, first = set(names), {}
+    for t, s in zip(texts, sets):
+        first.setdefault((t, frozenset(s & names)), None)
+    apart = sorted((a ^ b for (t, a), (u, b) in combinations(first, 2) if t != u), key=len)
+    best = None
+
+    def look(chosen):
+        nonlocal best
+        if best is not None and len(chosen) >= len(best) or len(chosen) > 6:
+            return
+        open_one = next((d for d in apart if not d & chosen), None)
+        if open_one is None:
+            best = chosen
+            return
+        for n in sorted(open_one):
+            look(chosen | {n})
+    look(frozenset())
+    return best
+
+
+def by_switches(what, texts, sets, names):
+    """The texts of something that several switches decide together, the one for the most of them first"""
+    which = deciding(texts, sets, names) or sys.exit(f"no simple rules for the texts of {what}")
+    seen = {frozenset(s & which): t for t, s in zip(texts, sets)}
+    if len(seen) != 1 << len(which):
+        sys.exit(f"{what}: {len(seen)} of the {1 << len(which)} mixes of {sorted(which)} seen: more sets are needed (--mixes)")
+    return [[t, [[n] for n in sorted(on)]] for on, t in sorted(seen.items(), key=lambda x: (-len(x[0]), sorted(x[0])))]
+
+
 def one_of(what, texts, sets, names):
     """[text, rule] for each text something can have, to be tried in this order"""
     out, left = [], list(range(len(sets)))
@@ -84,7 +117,7 @@ def one_of(what, texts, sets, names):
             if rule is not None:
                 break
         else:
-            sys.exit(f"no simple rules for the texts of {what}")
+            return by_switches(what, texts, sets, names)
         out.append([x, rule])
         left = [i for i in left if texts[i] != x]
     return out
@@ -145,6 +178,9 @@ def main():
 
     known = [set(), t.closed(t.placed)] + [t.closed([s]) for s in t.placed] + [t.trimmed(set(t.placed) - {s}) for s in t.placed] + [mix() for _ in range(mixes)]
     known += [t.closed(need) for need in t.follows.values() if len(need) > 1]		# what comes with two choices, with nothing else on
+    with open(os.path.join(picker.ROOT, "Makefile"), encoding="utf-8") as f:	# the features whose texts can be left out: every mix of them
+        texts = re.findall(r"\$\(filter y,\$\(CONFIG_(\w+)\)\),,--without-", f.read())
+    known += [t.trimmed(set(t.placed) - set(off)) for n in range(2, len(texts) + 1) for off in combinations(texts, n)]
     fresh = [mix() for _ in range(mixes)]
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         said = list(ex.map(lambda on: commands(t, on, more), known + fresh))

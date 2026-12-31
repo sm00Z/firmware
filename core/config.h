@@ -343,6 +343,12 @@
 #ifndef CONFIG_ACARS
 #define CONFIG_ACARS		0	// sm00Z: aircraft's messages, in Tools (docs/spec/acars.md)
 #endif
+#ifndef CONFIG_SSTV
+#define CONFIG_SSTV		0	// sm00Z: SSTV pictures received, in Tools (docs/spec/sstv.md)
+#endif
+#ifndef CONFIG_SATELLITES
+#define CONFIG_SATELLITES	0	// sm00Z: satellite passes, in Tools (docs/spec/satellites.md)
+#endif
 #ifndef CONFIG_FM_RECORD
 #define CONFIG_FM_RECORD	0	// sm00Z: FM and AM channels recorded, through P25's voice encoder (docs/spec/call-recording.md)
 #endif
@@ -841,6 +847,12 @@
 #if CONFIG_APRS && !CONFIG_APRS_AFSK && !CONFIG_APRS_DMR
 #error "CONFIG_APRS needs a backend: CONFIG_APRS_AFSK or CONFIG_APRS_DMR"
 #endif
+#if CONFIG_SSTV && !(CONFIG_MDC1200 && CONFIG_APRS_RX && CONFIG_CPSTORE)
+#error "CONFIG_SSTV needs CONFIG_MDC1200, CONFIG_APRS_RX and CONFIG_CPSTORE"
+#endif
+#if CONFIG_SATELLITES && !CONFIG_GPS_SKY
+#error "CONFIG_SATELLITES needs CONFIG_GPS_SKY"
+#endif
 #if CONFIG_GPS_SKY && !CONFIG_GPS
 #error "CONFIG_GPS_SKY needs CONFIG_GPS"
 #endif
@@ -888,6 +900,6 @@
 #endif
 
 // sm00Z: the screens of alerts (docs/spec/alerts.md 5), with any feature that has some
-#define UI_ALERT_SCREENS	(CONFIG_FIRE_TONES || CONFIG_DMR_EMERGENCY || CONFIG_WEATHER || CONFIG_PAGERS)
+#define UI_ALERT_SCREENS	(CONFIG_FIRE_TONES || CONFIG_DMR_EMERGENCY || CONFIG_WEATHER || CONFIG_PAGERS || CONFIG_SATELLITES)
 
 #endif

@@ -56,7 +56,7 @@ This is a copy of the whole radio, not only its codeplug. If the radio works whe
 The same as on the computer ([chapter 20](20-recovery.md)), with these differences:
 
 - The backup goes to **Downloads/sm00Z**. **Share the file** sends it to a computer or a drive.
-- The phone powers the cable. Charge the phone first. Under a low charge the app doesn't start a restore.
+- The phone powers the cable. Charge the phone first. Unless it is charging, the app doesn't start a restore under 30 %, or an installation or update under 20 %.
 - Before a restore, Android itself asks once more, in a window of its own.
 - It runs on with the screen off, and shows its progress as a notification.
 
@@ -65,6 +65,8 @@ Backups made on the phone work on the computer, and the other way round.
 ## Recordings
 
 **Calls** gets the list from the radio. Play, save, share, lock or delete calls, and save the call log.
+
+With a radio whose firmware has them, the editor also has the pages **Satellites** and **SSTV pictures** ([chapter 17](17-cps-calls-map.md#satellites)). Pictures are saved in **Downloads/sm00Z**.
 
 ## Practice
 
@@ -94,10 +96,16 @@ The first time you open the app, and after each update, a page shows what sm00Z 
 | Not in the app | Use |
 |---|---|
 | Build your own firmware | sm00Z CPS. The app can install the file |
+| Put back only Baofeng's firmware (the flasher's **Restore**) | sm00Z CPS. Or **Recovery** in the app, with a full backup |
 | Search every page at once | The **Filter** of each table |
 | Build or write an APRS map, or add or write DMR ID names and MDC-1200 unit names (a file keeps the ones it has) | sm00Z CPS |
 | Write a codeplug to firmware older than v2.0 | Update the radio first |
 
 ## Privacy
 
-The app uses the internet for one thing: to look for its own updates on sm00Z's website, and only if you allow it. It sends nothing about you, your radio or your codeplug. Like any website, that one sees the address the question comes from. Your codeplugs, backups and recordings stay on the phone.
+The app uses the internet for two things:
+
+- to look for its own updates on sm00Z's website, only if you allow it;
+- to get orbit data for satellites from celestrak.org, only when you tap **Update the orbit data** ([chapter 17](17-cps-calls-map.md#satellites)).
+
+It sends nothing about you, your radio or your codeplug. Like any website, these two see the internet address the request comes from. Your codeplugs, backups, recordings and pictures stay on the phone.

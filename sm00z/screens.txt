@@ -1,4 +1,4 @@
-# The radio pictures of the manual and the releases: sm00z/make-screens.py. <manual's picture>|<name in a release>|<simulator script>
+# The radio pictures of the manual and the releases: sm00z/make-screens.py. <manual's picture>|<name in a release>|<simulator script>[|<features that aren't in the ready-made firmware>]
 home-idle|Home - trunked, listening|style:wavex chname:Cedar_All zonename:Cedar gpson p25 p25t:2,0,1,1 wait:300
 home-call|Home - trunked call, Priority 1|style:wavex chname:Cedar_All zonename:Cedar gpson p25 p25t:3,1001,1,1,1,1234567 wait:300
 home-finding|Home - finding the system|style:wavex chname:Cedar_All zonename:Cedar p25 p25t:1,0,1,1 wait:300
@@ -58,3 +58,10 @@ boats-radar|Boats - radar|style:wavex gpson pos:390050000,-939850000 boatspage b
 planes|Aircraft|style:wavex planespage planes:4 wait:500
 pagers|Pagers|style:wavex vfokey dlmode:fm pagers pages:4 wait:500
 scan-settings|Scan settings|style:wavex ok 6 up up up up up up ok
+satellites|Satellites|style:wavex gpson sats:4 satpage down down down wait:300|SATELLITES SSTV
+satellite|Satellite - before a pass|style:wavex gpson sats:4 satpage down down down ok wait:1500|SATELLITES SSTV
+satellite-now|Satellite - during a pass|style:wavex gpson sats:4 satpage down down down satrise:3,240 ok wait:300 ok wait:1500|SATELLITES SSTV
+pass-reminder|Pass reminder|style:wavex gpson sats:4 satpage ctx wait:300|SATELLITES SSTV
+sstv|SSTV pictures - receiving|style:wavex sstvpage sstvrx:150 wait:300|SATELLITES SSTV
+sstv-list|SSTV pictures - saved|style:wavex sstvpics:10 sstvpage 1 wait:300|SATELLITES SSTV
+sstv-picture|SSTV pictures - one of them|style:wavex sstvpics:10 sstvpage 1 down down ok wait:300|SATELLITES SSTV

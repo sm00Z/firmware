@@ -359,6 +359,12 @@ static const char features[] =
 #if CONFIG_ACARS
 	"ACARS,"
 #endif
+#if CONFIG_SATELLITES
+	"SATELLITES,"
+#endif
+#if CONFIG_SSTV
+	"SSTV,"
+#endif
 #if CONFIG_FM_RECORD
 	"FM_RECORD,"
 #endif

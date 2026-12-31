@@ -35,6 +35,9 @@ typedef struct {
 	void (*set_mode)(radio_mode_t mode);
 	// Tune and receive. Out-of-band frequencies are refused (false)
 	bool (*rx)(uint32_t hz, radio_bw_t bw, const subtone_t *rx_tone);
+	// Optional: the FM channel being received moves by up to some kHz (a satellite's Doppler shift): the frequency alone,
+	// everything else as rx() set it up, so the sound goes on. False: nothing done (not receiving FM now)
+	bool (*rx_move)(uint32_t hz);
 	// Transmit FM (or key up for DMR) on hz at a board power level index. False: not allowed here
 	bool (*tx)(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tx_tone);
 	// Back to receive with the last rx() settings

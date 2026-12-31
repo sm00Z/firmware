@@ -274,8 +274,8 @@ bool radio_p25_ysf_mem(radio_p25_ysf_mem_t *out);
 // The voice path's memory for a VW call. The DMR vocoder may lend it: its voice path is stopped first. NULL while P25 runs
 p25_voice_mem_t *radio_p25_vw_mem(void);
 #endif
-#ifndef HAL_VOCODER_LEND_BYTES
-// The memory P25 runs in while it doesn't (another air mode runs in it, one at a time): NULL while P25 runs
+#if CONFIG_CALL_RECORD || !defined(HAL_VOCODER_LEND_BYTES)
+// The memory P25 runs in while it doesn't (another air mode runs in it, or SSTV, one at a time): NULL while P25 runs
 void *radio_p25_idle_mem(size_t *len);
 #endif
 #endif

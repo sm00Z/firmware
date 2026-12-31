@@ -57,6 +57,9 @@
 #if CONFIG_CALL_RECORD
 #include "radio/radio_rec.h"
 #endif
+#if CONFIG_SSTV
+#include "radio/radio_sstv.h"
+#endif
 #include "FreeRTOS.h"
 #include "task.h"
 
@@ -87,6 +90,9 @@ static void power_off(bool knob)
 #endif
 #if CONFIG_CALL_RECORD
 	radio_rec_flush();		// sm00Z: the call just heard
+#endif
+#if CONFIG_SSTV
+	radio_sstv_flush();		// sm00Z: the picture being received, as it is
 #endif
 	board.display->set_backlight(0);
 	board.power->latch(false);
@@ -178,6 +184,9 @@ static void startup_task(void *arg)
 #endif
 #if CONFIG_CALL_RECORD
 		radio_rec_poll(hal_millis());	// sm00Z: the calls recorded, and the one played
+#endif
+#if CONFIG_SSTV
+		radio_sstv_poll(hal_millis());	// sm00Z: the picture received, onto the flash
 #endif
 #if CONFIG_CPSTORE
 		cpstore_old_poll();		// sm00Z: what earlier firmware kept elsewhere, erased once it isn't needed

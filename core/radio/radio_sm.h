@@ -247,6 +247,8 @@ typedef enum {
 	RREQ_NXDN_SET,		// radio_task.c: the pending NXDN settings were copied (radio_nxdn_set_settings); applied here
 	RREQ_TONE_SCAN,		// arg: radio_tscan_cmd_t
 	RREQ_PAGERS,		// sm00Z: listen to pagers (arg RADIO_PAGERS_*) or stop
+	RREQ_SATELLITE,		// sm00Z: follow a satellite (arg: what it sends on, Hz) or stop (0)
+	RREQ_SSTV,		// sm00Z: SSTV pictures: RADIO_SSTV_*
 	RREQ_HEARD,		// sm00Z: listen to boats or aircraft (arg HEARD_* << 8 | RADIO_HEARD_*) or stop
 #if CONFIG_CW
 	RREQ_CW_TOOL,		// action, WPM and pitch packed in arg
@@ -366,12 +368,16 @@ typedef struct {
 #if CONFIG_AM_RX
 	uint8_t vfo_am_mask;		// manual AM selection, one bit per VFO, for this power-on session
 #endif
-#if CONFIG_BCAST_FM || CONFIG_HEARD_LISTS
+#if CONFIG_BCAST_FM || CONFIG_HEARD_LISTS || CONFIG_SATELLITES || CONFIG_SSTV
 	// W2WFP FM radio (airband-and-broadcast.md 4.6): what view.ch was before the station, put back when it ends.
 	// sm00Z: the boats' and aircraft's channels the same way
 	channel_t away_ch;
 	bool away_vfo;
 	uint8_t away_base_mode;
+#endif
+#if CONFIG_SSTV
+	uint32_t sstv_ms, sstv_hz;	// when it was asked for; the channel or the satellite it listens to
+	uint8_t sstv_n;			// of the frequencies away from it
 #endif
 #if CONFIG_HEARD_LISTS
 	uint32_t heard_ms;		// when they were asked for

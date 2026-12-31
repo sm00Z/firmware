@@ -98,6 +98,9 @@ have a shorter form for narrow rows (`TEXT_ALT_*`). The CPS has the same rows, i
 
 They are in the settings store: `alert_screen[4]`, a byte a kind (time in bits 0-3, color in 4-7), and `pager_sound` bits 4-5.
 
+A fifth kind is the reminder of a satellite's pass, with `CONFIG_SATELLITES`: its settings are on a page of their own
+([satellites.md](satellites.md) 5).
+
 ## 6. Tests
 
 `alertlogTest`, `alertSoundTest`, `callhistTest`; `p25TrunkTest` (emergencies not followed); `radioCoreTestP25Page` (the sounds

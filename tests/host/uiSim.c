@@ -14,6 +14,7 @@
 //                            and one labeled contact sheet DIR/sheet.png (preview sets; GEOM default 240x320i10x5)
 //   uiSim --sheets DIR [GEOM] contact sheets only: DIR/<geom>.png, every gallery screen at 2x under its name in one
 //                            palette PNG, at one display class or all of them (a quick layout audit)
+//   uiSim --ellipsis-list FILE GEOM  the same for a list of pages, name|title|script (sm00z/screens.txt)
 //   uiSim --ellipsis [GEOM]  every text shortened with an ellipsis on the gallery screens and the settings pages
 //                            (lists scrolled to their end), at one display class or all of them
 //   uiSim --layout [GEOM]    the layout check (sim_layout_issues) on the gallery screens, the settings pages and
@@ -475,6 +476,36 @@ static void audit_flush(void)
 	audit_run_n = 0;
 }
 
+// The same for the pages of a list (sm00z/screens.txt's form: name|title|script) on one geometry
+static int run_audit_list(const char *file, const char *geom)
+{
+	char line[512], err[256];
+	FILE *f = fopen(file, "r");
+	const sim_geom_t *g = sim_geom_find(geom);
+	if (f == NULL || g == NULL)
+		return 1;
+	sim_set_fit_hook(audit_hook);
+	audit_geom = geom;
+	while (fgets(line, sizeof line, f) != NULL) {
+		line[strcspn(line, "\r\n")] = 0;
+		char *script = strrchr(line, '|');
+		if (line[0] == '#' || script == NULL)
+			continue;
+		*script++ = 0;
+		line[strcspn(line, "|")] = 0;
+		audit_screen = line;
+		sim_reset(g, SIM_MAP_K);
+		audit_run_n = 0;
+		if (!sim_run(script, err, sizeof err))
+			printf("FAIL %s: %s\n", line, err);
+		audit_flush();
+	}
+	fclose(f);
+	sim_set_fit_hook(NULL);
+	printf("# %d texts shortened with an ellipsis\n", audit_total);
+	return 0;
+}
+
 static int run_audit(const char *only)
 {
 	char err[256];
@@ -716,6 +747,8 @@ int main(int argc, char **argv)
 			return run_gallery(v);
 		if (strcmp(a, "--sheets") == 0 && v != NULL)
 			return run_sheets(v, i + 2 < argc ? argv[i + 2] : NULL);
+		if (strcmp(a, "--ellipsis-list") == 0 && v != NULL && i + 2 < argc)
+			return run_audit_list(v, argv[i + 2]);
 		if (strcmp(a, "--ellipsis") == 0)
 			return run_audit(v);
 		if (strcmp(a, "--layout") == 0)

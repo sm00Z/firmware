@@ -104,6 +104,12 @@ void sb_freq(sbuf_t *b, uint32_t hz)
 	}
 }
 
+void sb_freq_mhz(sbuf_t *b, uint32_t hz)
+{
+	sb_freq(b, hz);
+	sb_str(b, " MHz");
+}
+
 void sb_tone(sbuf_t *b, const subtone_t *t)
 {
 	switch (t->type) {
@@ -146,6 +152,24 @@ void sb_split(sbuf_t *b, uint32_t rx_hz, uint32_t tx_hz)
 		}
 	}
 	sb_chr(b, mhz ? 'M' : 'k');
+}
+
+void sb_time(sbuf_t *b, uint32_t t)
+{
+	sb_u32(b, t / 3600u % 24u, 2);
+	sb_chr(b, ':');
+	sb_u32(b, t / 60u % 60u, 2);
+}
+
+void sb_date(sbuf_t *b, uint32_t t)
+{
+	// Days since 1970 to month and day (the civil calendar, counted from March 0000)
+	uint32_t z = t / 86400u + 719468u, e = z % 146097u;
+	uint32_t y = (e - e / 1460u + e / 36524u - e / 146096u) / 365u;
+	uint32_t d = e - (365u * y + y / 4u - y / 100u), m = (5u * d + 2u) / 153u;
+	sb_u32(b, m < 10u ? m + 3u : m - 9u, 2);
+	sb_chr(b, '/');
+	sb_u32(b, d - (153u * m + 2u) / 5u + 1u, 2);
 }
 
 void sb_mmss(sbuf_t *b, uint32_t seconds)

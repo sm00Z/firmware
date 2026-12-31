@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 The sm00Z Authors
-"""The radio's screens as pictures, drawn by the firmware's own code with the scanner build's switches (sm00z/screens.txt).
+"""The radio's screens as pictures, drawn by the firmware's own code with the scanner build's switches (sm00z/screens.txt; a line's fourth part names features only a firmware of one's own has).
 
   sm00z/make-screens.py                 the manual's: docs/sm00z/manual/img/radio-*.webp
   sm00z/make-screens.py --folder <dir>  a release's, as PNG with readable names
@@ -29,19 +29,19 @@ def sh(cmd, **kw):
 	return r.stdout
 
 
-def defines(tmp):
-	out = sh(['make', '-n', '-B', 'BOARD=dm32', 'VARIANT=scanner', f'BUILD={tmp}/build'], cwd=ROOT)
+def defines(tmp, more):
+	out = sh(['make', '-n', '-B', 'BOARD=dm32', 'VARIANT=scanner', *(f'CONFIG_{m}=y' for m in more), f'BUILD={tmp}/build'], cwd=ROOT)
 	line = next(l for l in out.replace('\\\n', ' ').split('\n') if 'core/ui/ui_app.c' in l and ' -c ' in l)
 	return sorted({w for w in shlex.split(line) if w.startswith('-D') and not OWN.match(w)})
 
 
-def build(tmp):
-	defs = defines(tmp)
+def build(tmp, more):
+	defs = defines(tmp, more)
 	version = re.search(r'^## (v[\d.]+)', open(os.path.join(ROOT, 'CHANGELOG.md'), encoding='utf-8').read(), re.M)[1]
 	sh(['make', '-s', 'uiFlowTest'], cwd=HOST)	# makes out/gen, the texts' keys
 	script = open(os.path.join(ROOT, 'sm00z/sim-build.sh'), encoding='utf-8').read()
 	src = sorted(set(re.findall(r'(?:\.\./\.\./core/|sim/|uiSim)[\w/]*\.c', script)) | EXTRA)
-	exe = os.path.join(tmp, 'sim')
+	exe = os.path.join(tmp, '-'.join(['sim', *more]))
 	sh(['cc', *defs, '-DRFOUNDRY_HWOPTS=1', f'-DRFOUNDRY_RELEASE="sm00Z-{version}"', '-DRFOUNDRY_GIT=""', '-std=gnu99', '-w',
 		'-I../../core', '-I../../hal', '-I.', '-Iout/gen', '-DGFX_FB_BYTES=(320u*320u*2u)', '-DGFX_MAX_ROWS=320', '-DFONT_BOTH',
 		'-DGFX_INDEXED=1', '-DGFX_FIT_TRACE', '-o', exe, *src, '-lz', '-lm'], cwd=HOST)
@@ -54,8 +54,10 @@ def main():
 		sys.exit(__doc__)
 	rows = [l.rstrip('\n').split('|') for l in open(os.path.join(ROOT, 'sm00z/screens.txt'), encoding='utf-8') if l.strip() and l[0] != '#']
 	with tempfile.TemporaryDirectory(prefix='sm00z-screens-') as tmp:
-		exe, shot = build(tmp), os.path.join(tmp, 'shot.png')
-		for key, name, script in rows:
+		exes, shot = {}, os.path.join(tmp, 'shot.png')
+		for key, name, script, *more in rows:
+			more = tuple(more[0].split()) if more else ()	# features the ready-made firmware hasn't
+			exe = exes[more] = exes.get(more) or build(tmp, more)
 			sh([exe, '--geom', '240x320i10x5', '--script', script, '--out', shot, '--scale', '3'])	# as large as on the radio, inside its frame
 			im = Image.open(shot).convert('RGB')
 			if folder:

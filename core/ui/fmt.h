@@ -32,12 +32,16 @@ void sb_nac(sbuf_t *b, uint16_t nac);
 void sb_ran(sbuf_t *b, uint8_t ran, bool rate9600);
 // MHz with 3 decimals, more (up to 5) when the frequency needs them: 146.520, 446.00625
 void sb_freq(sbuf_t *b, uint32_t hz);
+// The same with " MHz" after it
+void sb_freq_mhz(sbuf_t *b, uint32_t hz);
 // CTCSS 100.0, DCS D023N / D023I, empty for none
 void sb_tone(sbuf_t *b, const subtone_t *t);
 // TX against RX: "Off" when they are the same, else the signed offset, "+600k", "-5M", "+7.6M"
 void sb_split(sbuf_t *b, uint32_t rx_hz, uint32_t tx_hz);
 // m:ss
 void sb_mmss(sbuf_t *b, uint32_t seconds);
+void sb_time(sbuf_t *b, uint32_t t);	// "14:05" of seconds since 1970, local time already in them
+void sb_date(sbuf_t *b, uint32_t t);	// "12/22"
 // Elapsed time as a short age: 45s, 14m, 3h, 2d
 void sb_age(sbuf_t *b, uint32_t ms);		// text alternates, longest first (font.h)
 void sb_age_long(sbuf_t *b, uint32_t ms);	// "14m ago", no alternates (for wrapped text)

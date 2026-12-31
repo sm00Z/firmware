@@ -39,7 +39,7 @@ for base, _, files in os.walk(os.path.join(ROOT, 'core/ui')):
     for f in files:
         if f.endswith('.c'):
             for k, v in re.findall(r'\bTR[NX]?\(\s*([A-Z0-9_]+),\s*((?:TEXT_ALT_\w+\s*|"(?:[^"\\]|\\.)*"\s*)+)\)', open(os.path.join(base, f), encoding='utf-8').read()):
-                english[k] = ''.join(re.findall(r'"((?:[^"\\]|\\.)*)"', v))
+                english[k] = ''.join(re.findall(r'"((?:[^"\\]|\\.)*)"', v.split('TEXT_ALT_NEXT')[0]))	# (the whole name, not its shorter choices)
 
 # Enums, from the preprocessed text: name -> value
 enums = {}

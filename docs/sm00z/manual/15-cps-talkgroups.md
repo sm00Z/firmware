@@ -5,7 +5,7 @@
 
 ## Talkgroups and Contacts
 
-Both pages show the same entries. **Talkgroups** shows them in folders by network. **Contacts** shows them as one table.
+**Contacts** shows every entry as one table. **Talkgroups** shows the talk groups only, in folders by network.
 
 ![Talkgroups](img/cps-talkgroups.webp)
 ![Contacts](img/cps-contacts.webp)
@@ -14,7 +14,7 @@ Both pages show the same entries. **Talkgroups** shows them in folders by networ
 |---|---|
 | Name | What Home shows during a call |
 | DMR ID or Talkgroup | The number |
-| Call Type | **Group** for a talk group, **Private** for one radio or person |
+| Call Type | **Group** for a talk group, **Private** for one radio or person, **All Call** for a DMR call to everybody |
 | Timeslot Override | DMR only |
 
 - **Give radios names.** Add a private contact with a unit's ID, and calls show its name.
@@ -31,7 +31,7 @@ For trunked channels, **Talk groups followed** is easier ([chapter 16](16-cps-tr
 
 ## ID Ranges
 
-A name for a block of unit IDs, such as 111500 to 111599 as "APD Portable". A call from an ID in the range shows that name. A contact with the exact ID comes first, then the narrowest range.
+A name for a block of unit IDs, such as 111500 to 111599 as "Cedar Portable". A call from an ID in the range shows that name. A contact with the exact ID comes first, then the narrowest range.
 
 ## MDC units
 
@@ -44,6 +44,8 @@ Names for DMR callers who aren't in your contacts, such as ham operators.
 1. Click **Download user.csv from RadioID.net**, then **Open user.csv**.
 2. Choose the countries or states you hear. A smaller list leaves more room for recordings.
 3. Click **Write ID Database**. That puts the names into the open codeplug. Then **Write to Radio**.
+
+The names already on the radio stay there. The editor doesn't read them, and a write without a new database leaves them.
 
 A contact's name comes first, then an ID range's, then the database's. **Fetch from RadioID.net** gets a few regions without the file. Those requests go through a public relay service, as the page says; the file doesn't.
 
@@ -59,9 +61,9 @@ One row for each department that is paged with tones.
 | Dispatch | A heading to group them |
 | Type | Two-tone, Long tone, or Touch tones |
 | Tone A, Tone B | In Hz, 250 to 3200. Leave B empty for one long tone |
-| Digits | For touch tones: 1 to 8 of them |
+| Touch tones | 1 to 8 digits |
 | A length, B length | In seconds |
-| Channels | The channels that listen for it: FM and P25 for tones, FM, DMR and NXDN for touch tones |
+| Channels | How many channels listen for it. Choose the departments in a channel's form, on **Channels**: FM and P25 for tones; FM, DMR, NXDN and P25 Phase 2 for touch tones |
 
 **Tone chart** fills in tones from Motorola's standard groups. **Play** lets you hear them. A channel listens for up to 32 departments. The radio holds 255.
 

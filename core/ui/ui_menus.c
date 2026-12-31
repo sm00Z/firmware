@@ -10,6 +10,9 @@
 #include "radio/alert_sound.h"
 #include "weather/weather.h"
 #include "ui_nav.h"
+#if CONFIG_SATELLITES
+#include "satellite/satellites.h"
+#endif
 #include "codeplug/codeplug_kv.h"
 #include "ui_svc.h"
 #include "ui_svc_aprs.h"
@@ -380,12 +383,12 @@ static void act_item(uint16_t i, ui_item_t *it)
 		break;
 #if CONFIG_P25_TRUNK
 	case A_PRIORITY:
-		sb_str(&b, TR(ACT_ROW_SET_PRIORITY, "Priority / lock out"));
+		sb_str(&b, TR(ACT_ROW_SET_PRIORITY, TEXT_ALT_OPEN "Priority / lock out" TEXT_ALT_NEXT "Priority/lock out" TEXT_ALT_CLOSE));
 		break;
 #endif
 #if CONFIG_CALL_RECORD
 	case A_RECORD:			// sm00Z: one of the talk groups Record calls: Manual records
-		sb_str(&b, TR(ACT_ROW_RECORD, "Record its calls"));
+		sb_str(&b, TR(ACT_ROW_RECORD, TEXT_ALT_OPEN "Record its calls" TEXT_ALT_NEXT "Record calls" TEXT_ALT_CLOSE));
 		sb_init(&b, it->value, sizeof it->value);
 		sb_str(&b, ui_calls_chosen(&ui_target) ? TR(VALUE_ON, "On") : TR(VALUE_OFF, "Off"));
 		if (!ui_target.saved)
@@ -3735,7 +3738,7 @@ static void chinfo_item(uint16_t i, ui_item_t *it)
 		TRN(CHAN_LABEL_RX_TONE, "RX CTCSS/DCS"), TRN(CHAN_LABEL_TX_TONE, "TX CTCSS/DCS"), TRX(WORD_VOX, "VOX"),
 		TRN(WORD_TONE_BURST, "Tone burst"),
 		TRN(CHAN_LABEL_ID_TYPE, "ID type"), TRN(CHAN_LABEL_SEND_ID, "Send ID"), TRN(CHAN_LABEL_OWN_ID, "Own ID"),
-		TRN(CHAN_LABEL_DECODE_IDS, "Decode IDs"), TRN(CHAN_LABEL_RECORD, "Record its calls"),
+		TRN(CHAN_LABEL_DECODE_IDS, "Decode IDs"), TRN(CHAN_LABEL_RECORD, TEXT_ALT_OPEN "Record its calls" TEXT_ALT_NEXT "Record calls" TEXT_ALT_CLOSE),
 		TRN(CHAN_LABEL_COLOR_CODE, "Color code"),
 		TRN(LABEL_TIMESLOT, "Timeslot"), TRN(CHAN_LABEL_TX_CONTACT, "TX contact"),
 		TRN(CHAN_LABEL_RX_GROUP_LIST, "RX group list"), TRN(CHAN_LABEL_HEAR_ALL, "Hear everything"),
@@ -6505,7 +6508,12 @@ static uint16_t about_max;	// the largest first line (from the last draw)
 // About's text is the longest a page builds; a list's body fits in the same buffer
 char *ui_page_text(sbuf_t *b)
 {
+#if CONFIG_SSTV
+	// A picture's rows are made in it as they are sent, after the page is drawn (ui_sstv.c)
+	static char t[ABOUT_TEXT_MAX > GFX_PICTURE_BUF ? ABOUT_TEXT_MAX : GFX_PICTURE_BUF] __attribute__((aligned(4)));
+#else
 	static char t[ABOUT_TEXT_MAX];
+#endif
 	sb_init(b, t, sizeof t);
 	return t;
 }
@@ -6972,9 +6980,9 @@ static uint16_t roam_count(void) { return CONFIG_RX_ONLY ? RM_PROBE : RM_COUNT; 
 
 static void roam_item(uint16_t i, ui_item_t *it)
 {
-	static const tr_id_t names[] = { TRN(ROAM_LABEL_IN_THIS_ZONE, "Roam in this zone"),
-		TRN(ROAM_ROW_ROAM_NOW, "Roam now"), TRN(ROAM_LABEL_LOCK_TO_SITE, "Lock to this site"),
-		TRN(ROAM_LABEL_SITE_SURVEY, "Site survey"), TRN(ROAM_LABEL_BEACON_INTERVAL, "Beacon interval"),
+	static const tr_id_t names[] = { TRN(ROAM_LABEL_IN_THIS_ZONE, TEXT_ALT_OPEN "Roam in this zone" TEXT_ALT_NEXT "Roam this zone" TEXT_ALT_CLOSE),
+		TRN(ROAM_ROW_ROAM_NOW, "Roam now"), TRN(ROAM_LABEL_LOCK_TO_SITE, TEXT_ALT_OPEN "Lock to this site" TEXT_ALT_NEXT "Lock to site" TEXT_ALT_CLOSE),
+		TRN(ROAM_LABEL_SITE_SURVEY, TEXT_ALT_OPEN "Site survey" TEXT_ALT_NEXT "Survey" TEXT_ALT_CLOSE), TRN(ROAM_LABEL_BEACON_INTERVAL, TEXT_ALT_OPEN "Beacon interval" TEXT_ALT_NEXT "Beacon time" TEXT_ALT_CLOSE),
 		TRN(ROAM_LABEL_BEACON_LENGTH, "Beacon length"), TRN(ROAM_LABEL_WAKE_PROBE, "Wake probe") };
 	str_copy(it->label, sizeof it->label, tr(names[i]));
 	item_num(it, (uint16_t)(i + 1u));
@@ -7614,7 +7622,7 @@ static bool mixed_rx_start(void)
 // user guide) is the same everywhere. Numbers 3 (else Recordings), 4 (else Alerts) and 5 (else 10-codes) are reserved in this firmware.
 enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_BATTERY, T_ZONE_OFFER,
        T_ZONE_SCAN, T_RX_EXT, T_VFO_SCAN_LOW, T_VFO_SCAN_HIGH, T_TONE_SCAN, T_RSSI_GRAPH, T_MONITOR_SCAN, T_CW,
-       T_APRS_MAP, T_LOCAL_CODES, T_PAGERS, T_BOATS, T_AIRCRAFT, T_LEARNED, T_SPECTRUM, T_COUNT };	// the newest last: every other tool keeps its number
+       T_APRS_MAP, T_LOCAL_CODES, T_PAGERS, T_BOATS, T_AIRCRAFT, T_LEARNED, T_SPECTRUM, T_SATELLITES, T_SSTV, T_COUNT };	// the newest last: every other tool keeps its number
 #define T_RECORDINGS	T_HOTSPOT	// sm00Z: number 3 with CONFIG_CALL_RECORD, so nothing else moves
 #define T_ALERTS	T_USB_NET	// sm00Z: number 4 with CONFIG_ALERTS, after it
 #define T_TEN_CODES	T_SFR		// sm00Z: number 5 with CONFIG_TEN_CODES
@@ -7663,6 +7671,10 @@ static bool tool_shown(uint16_t i)
 		return CONFIG_TONE_LEARN;
 	if (i == T_SPECTRUM)
 		return CONFIG_SPECTRUM;
+	if (i == T_SATELLITES)
+		return CONFIG_SATELLITES;
+	if (i == T_SSTV)
+		return CONFIG_SSTV;
 	if (i == T_BOATS)
 		return CONFIG_AIS;
 	if (i == T_AIRCRAFT)
@@ -7710,15 +7722,15 @@ static const char *tools_hint(void)
 	return hint;
 }
 
-// The k-th tool in the list's order: the local codes, the pagers, the learned tones, the boats and the aircraft right after the 10-codes, the spectrum
+// The k-th tool in the list's order: the local codes, the pagers, the learned tones, the boats, the aircraft, the satellites and the pictures right after the 10-codes, the spectrum
 // before Monitor Scan, the rest by number
 static uint16_t tool_order(uint16_t k)
 {
-	if (k >= T_MONITOR_SCAN + 5)
-		return k == T_MONITOR_SCAN + 5 ? T_SPECTRUM : (uint16_t)(k - 6u);
+	if (k >= T_MONITOR_SCAN + 7)
+		return k == T_MONITOR_SCAN + 7 ? T_SPECTRUM : (uint16_t)(k - 8u);
 	return k <= T_TEN_CODES ? k : k == T_TEN_CODES + 1 ? T_LOCAL_CODES : k == T_TEN_CODES + 2 ? T_PAGERS :
 	       k == T_TEN_CODES + 3 ? T_LEARNED : k == T_TEN_CODES + 4 ? T_BOATS :
-	       k == T_TEN_CODES + 5 ? T_AIRCRAFT : (uint16_t)(k - 5u);
+	       k == T_TEN_CODES + 5 ? T_AIRCRAFT : k == T_TEN_CODES + 6 ? T_SATELLITES : k == T_TEN_CODES + 7 ? T_SSTV : (uint16_t)(k - 7u);
 }
 
 // The tool on list row `row`
@@ -7768,6 +7780,12 @@ static void tools_item(uint16_t row, ui_item_t *it)
 #endif
 #if CONFIG_TEN_CODES
 		[T_LOCAL_CODES] = TRN(TENCODES_TITLE_RESPONSE, "Response codes"),
+#endif
+#if CONFIG_SATELLITES
+		[T_SATELLITES] = TRN(SAT_TITLE, "Satellites"),
+#endif
+#if CONFIG_SSTV
+		[T_SSTV] = TRN(SSTV_TITLE, "SSTV pictures"),
 #endif
 #if CONFIG_PAGERS
 		[T_PAGERS] = TRN(PAGERS_TITLE_LIST, "Pagers"),
@@ -7961,6 +7979,12 @@ static void tools_select(uint16_t row, bool hold)
 #if CONFIG_ACARS
 	case T_AIRCRAFT: ui_push(SCR_AIRCRAFT, 0); break;
 #endif
+#if CONFIG_SATELLITES
+	case T_SATELLITES: ui_push(SCR_SATELLITES, 0); break;
+#endif
+#if CONFIG_SSTV
+	case T_SSTV: ui_push(SCR_SSTV, 0); break;
+#endif
 #if CONFIG_CW
 	case T_CW: ui_push(SCR_MORSE, 0); break;
 #endif
@@ -8120,7 +8144,7 @@ static void monitor_config_item(uint16_t i, ui_item_t *it)
 	static const tr_id_t names[] = {
 		TRN(MSCAN_START, "Start sweep"), TRN(MSCAN_BAND, "Band"),
 		TRN(TOOLS_ROW_SCAN_LOW, "Scan low"), TRN(TOOLS_ROW_SCAN_HIGH, "Scan high"),
-		TRN(MSCAN_STEP, "Frequency step"), TRN(MSCAN_THRESHOLD, "RSSI threshold"), TRN(LABEL_MODE, "Mode"),
+		TRN(MSCAN_STEP, TEXT_ALT_OPEN "Frequency step" TEXT_ALT_NEXT "Freq. step" TEXT_ALT_CLOSE), TRN(MSCAN_THRESHOLD, TEXT_ALT_OPEN "RSSI threshold" TEXT_ALT_NEXT "Threshold" TEXT_ALT_CLOSE), TRN(LABEL_MODE, "Mode"),
 	};
 	str_copy(it->label, sizeof it->label, tr(names[i]));
 	sbuf_t b;
@@ -8183,7 +8207,7 @@ static void monitor_item(uint16_t i, ui_item_t *it)
 		break;
 	case MS_STOP: label = TR(MSCAN_STOP, "Stop sweep"); break;
 	case MS_FREQ:
-		label = TR(APRS_LABEL_FREQUENCY, "Frequency");
+		label = TR(APRS_LABEL_FREQUENCY, TEXT_ALT_OPEN "Frequency" TEXT_ALT_NEXT "Freq." TEXT_ALT_CLOSE);
 		sb_freq(&b, m->hz);
 		break;
 	case MS_SIGNAL:
@@ -8741,7 +8765,7 @@ static const ui_scr_def_t tone_scan_screen = {
 
 typedef enum { ST_TOGGLE, ST_LIST, ST_NUMBER, ST_ACTION } set_type_t;
 enum { SA_DIAG, SA_FIRMWARE, SA_CODEPLUG, SA_RESET, SA_MY_RADIO, SA_CRASH, SA_LANGUAGE, SA_HARDWARE, SA_FIXED_POS, SA_DATA_SERVICES,
-       SA_BL_TEST, SA_PIN_CHANGE, SA_PIN_REMOVE, SA_PIN_CPS_SETUP, SA_PIN_CPS_ACCESS, SA_CPLOCK, SA_SCAN_ZONES };
+       SA_BL_TEST, SA_PIN_CHANGE, SA_PIN_REMOVE, SA_PIN_CPS_SETUP, SA_PIN_CPS_ACCESS, SA_CPLOCK, SA_SCAN_ZONES, SA_SATELLITES, SA_SATELLITE_PICK };
 
 typedef struct {
 	tr_id_t name;			// TRN; TR_NONE for a key's row (set_name)
@@ -8868,7 +8892,7 @@ static const tr_id_t n_possend[] = { TRN(VALUE_OFF, "Off"), TRN(VALUE_1_MIN, "1 
 	TRN(VALUE_15_MIN, "15 min") };
 #if CONFIG_KEY_ASSIGN
 #if CONFIG_RX_ONLY	// sm00Z: it picks the talk group heard. Power level and what else only a transmitter does aren't offered
-#define KEYFN_NAME_TALK_TARGET	TRN(KEYFN_VALUE_PICK_TALK_GROUP, "Pick talk group")	// (keyassign_allowed)
+#define KEYFN_NAME_TALK_TARGET	TRN(KEYFN_VALUE_PICK_TALK_GROUP, TEXT_ALT_OPEN "Pick talk group" TEXT_ALT_NEXT "Pick TG" TEXT_ALT_CLOSE)	// (keyassign_allowed)
 #else
 #define KEYFN_NAME_TALK_TARGET	TRN(KEYFN_VALUE_TALK_TARGET, "Talk target")
 #endif
@@ -8926,7 +8950,7 @@ static const tr_id_t n_keyfn_press[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYF
 #endif
 #if CONFIG_DMR
 					     TRN(KEYFN_VALUE_CALL_BACK, "Call back"),
-					TRN(KEYFN_VALUE_TG_NAME_NUMBER, "TG name / number"),
+					TRN(KEYFN_VALUE_TG_NAME_NUMBER, TEXT_ALT_OPEN "TG name / number" TEXT_ALT_NEXT "TG name" TEXT_ALT_CLOSE),
 #endif
 #if CONFIG_DUAL_WATCH
 					     TRX(KEYFN_VALUE_A_B, "A/B"), TRN(WORD_DUAL_WATCH, "Dual watch"),
@@ -8935,21 +8959,21 @@ static const tr_id_t n_keyfn_press[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYF
 					     TRN(KEYFN_VALUE_DMR_REPLAY, "Replay call"),
 #endif
 					     TRN(KEYFN_VALUE_NIGHT_MODE, "Night mode"),
-					     TRN(KEYFN_VALUE_SCAN_MODE, "Scan: list / zone"),
+					     TRN(KEYFN_VALUE_SCAN_MODE, TEXT_ALT_OPEN "Scan: list / zone" TEXT_ALT_NEXT "Scan mode" TEXT_ALT_CLOSE),
 #if CONFIG_W2_STYLES
-					     TRN(KEYFN_VALUE_BRIGHT_DARK, "Bright / Dark mode"),
+					     TRN(KEYFN_VALUE_BRIGHT_DARK, TEXT_ALT_OPEN "Bright / Dark mode" TEXT_ALT_NEXT "Bright/Dark" TEXT_ALT_CLOSE),
 #endif
 #if CONFIG_APRS_MAP
 					     TRN(KEYFN_VALUE_APRS_MAP, "APRS Map"),
 #endif
 #if CONFIG_P25_ZONE_FOLLOW
-					TRN(KEYFN_VALUE_ZONE_FOLLOW, "Resume zone follow"),
+					TRN(KEYFN_VALUE_ZONE_FOLLOW, TEXT_ALT_OPEN "Resume zone follow" TEXT_ALT_NEXT "Zone follow" TEXT_ALT_CLOSE),
 #endif
 #if CONFIG_P25_TRUNK || CONFIG_DMR_TRUNK
-					TRN(KEYFN_VALUE_HOLD_TG, "Hold talk group"),
+					TRN(KEYFN_VALUE_HOLD_TG, TEXT_ALT_OPEN "Hold talk group" TEXT_ALT_NEXT "Hold TG" TEXT_ALT_CLOSE),
 #endif
 #if CONFIG_LATCH_KEYS
-					TRN(KEYFN_VALUE_SCAN_SKIP, "Scan skip"), TRN(KEYFN_VALUE_MONITOR_TOGGLE, "Monitor toggle"),
+					TRN(KEYFN_VALUE_SCAN_SKIP, "Scan skip"), TRN(KEYFN_VALUE_MONITOR_TOGGLE, TEXT_ALT_OPEN "Monitor toggle" TEXT_ALT_NEXT "Mon. toggle" TEXT_ALT_CLOSE),
 #endif
 };
 static const int16_t v_keyfn_hold[] = { KEYFN_DEFAULT, KEYFN_NONE, KEYFN_TALK_TARGET, KEYFN_POWER, KEYFN_ZONE_UP,
@@ -9001,7 +9025,7 @@ static const tr_id_t n_keyfn_hold[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYFN
 #endif
 #if CONFIG_DMR
 					    TRN(KEYFN_VALUE_CALL_BACK, "Call back"),
-					TRN(KEYFN_VALUE_TG_NAME_NUMBER, "TG name / number"),
+					TRN(KEYFN_VALUE_TG_NAME_NUMBER, TEXT_ALT_OPEN "TG name / number" TEXT_ALT_NEXT "TG name" TEXT_ALT_CLOSE),
 #endif
 #if CONFIG_DUAL_WATCH
 					    TRX(KEYFN_VALUE_A_B, "A/B"), TRN(WORD_DUAL_WATCH, "Dual watch"),
@@ -9010,28 +9034,28 @@ static const tr_id_t n_keyfn_hold[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYFN
 					    TRN(KEYFN_VALUE_DMR_REPLAY, "Replay call"),
 #endif
 					    TRN(KEYFN_VALUE_NIGHT_MODE, "Night mode"),
-					    TRN(KEYFN_VALUE_SCAN_MODE, "Scan: list / zone"),
+					    TRN(KEYFN_VALUE_SCAN_MODE, TEXT_ALT_OPEN "Scan: list / zone" TEXT_ALT_NEXT "Scan mode" TEXT_ALT_CLOSE),
 #if CONFIG_W2_STYLES
-					    TRN(KEYFN_VALUE_BRIGHT_DARK, "Bright / Dark mode"),
+					    TRN(KEYFN_VALUE_BRIGHT_DARK, TEXT_ALT_OPEN "Bright / Dark mode" TEXT_ALT_NEXT "Bright/Dark" TEXT_ALT_CLOSE),
 #endif
 #if CONFIG_APRS_MAP
 					    TRN(KEYFN_VALUE_APRS_MAP, "APRS Map"),
 #endif
 #if CONFIG_P25_ZONE_FOLLOW
-					TRN(KEYFN_VALUE_ZONE_FOLLOW, "Resume zone follow"),
+					TRN(KEYFN_VALUE_ZONE_FOLLOW, TEXT_ALT_OPEN "Resume zone follow" TEXT_ALT_NEXT "Zone follow" TEXT_ALT_CLOSE),
 #endif
 #if CONFIG_P25_TRUNK || CONFIG_DMR_TRUNK
-					TRN(KEYFN_VALUE_HOLD_TG, "Hold talk group"),
+					TRN(KEYFN_VALUE_HOLD_TG, TEXT_ALT_OPEN "Hold talk group" TEXT_ALT_NEXT "Hold TG" TEXT_ALT_CLOSE),
 #endif
 #if CONFIG_LATCH_KEYS
-					TRN(KEYFN_VALUE_SCAN_SKIP, "Scan skip"), TRN(KEYFN_VALUE_MONITOR_TOGGLE, "Monitor toggle"),
+					TRN(KEYFN_VALUE_SCAN_SKIP, "Scan skip"), TRN(KEYFN_VALUE_MONITOR_TOGGLE, TEXT_ALT_OPEN "Monitor toggle" TEXT_ALT_NEXT "Mon. toggle" TEXT_ALT_CLOSE),
 #endif
 };
 #endif
 static const int16_t v_updown[] = { 0, 1, 2 };
 static const tr_id_t n_updown[] = { TRN(SET_VALUE_UPDOWN_CHANNEL, "Channel"), TRN(WORD_ZONE, "Zone"),
 #if CONFIG_RX_ONLY
-	TRN(KEYFN_VALUE_PICK_TALK_GROUP, "Pick talk group") };
+	TRN(KEYFN_VALUE_PICK_TALK_GROUP, TEXT_ALT_OPEN "Pick talk group" TEXT_ALT_NEXT "Pick TG" TEXT_ALT_CLOSE) };
 #else
 	TRN(KEYFN_VALUE_TALK_TARGET, "Talk target") };
 #endif
@@ -9119,19 +9143,19 @@ static const set_item_t s_zone_scan[] = {
 #if CONFIG_SCAN_ZONES
 	ACTION(TRN(SCANSETS_TITLE, "Zones to Scan"), "scan several zones sets groups all", SA_SCAN_ZONES),
 #endif
-	LIST(TRN(SET_LABEL_EMPTY_CHANNEL_DWELL, "Empty-channel dwell"), "zone scan speed delay channel time",
+	LIST(TRN(SET_LABEL_EMPTY_CHANNEL_DWELL, TEXT_ALT_OPEN "Empty-channel dwell" TEXT_ALT_NEXT "Empty dwell" TEXT_ALT_CLOSE), "zone scan speed delay channel time",
 	     UI_SET_ZONE_SCAN_DWELL, v_zone_scan_dwell, n_zone_scan_dwell),
-	LIST(TRN(SET_LABEL_SCAN_RESUME_DELAY, "Resume after call"), "scan delay hang resume hold DMR",
+	LIST(TRN(SET_LABEL_SCAN_RESUME_DELAY, TEXT_ALT_OPEN "Resume after call" TEXT_ALT_NEXT "Resume after" TEXT_ALT_CLOSE), "scan delay hang resume hold DMR",
 	     UI_SET_SCAN_DELAY_MS, v_scan_delay, n_scan_delay),
 	// sm00Z: off at first, so scanning is as before until the owner wants more
 #if CONFIG_SCAN_P25T
-	TOGGLE(TRN(SET_LABEL_SCAN_P25T, "P25 trunked in scan"), "zone scan trunking system control channel", UI_SET_SCAN_P25T),
+	TOGGLE(TRN(SET_LABEL_SCAN_P25T, TEXT_ALT_OPEN "P25 trunked in scan" TEXT_ALT_NEXT "P25T in scan" TEXT_ALT_CLOSE), "zone scan trunking system control channel", UI_SET_SCAN_P25T),
 #endif
 #if CONFIG_SCAN_THOROUGH
-	LIST(TRN(SET_LABEL_SCAN_THOROUGH, "Frequency scan"), "VFO scan speed slow weak", UI_SET_SCAN_THOROUGH, v_vfo_scan, n_vfo_scan),
+	LIST(TRN(SET_LABEL_SCAN_THOROUGH, TEXT_ALT_OPEN "Frequency scan" TEXT_ALT_NEXT "Freq. scan" TEXT_ALT_CLOSE), "VFO scan speed slow weak", UI_SET_SCAN_THOROUGH, v_vfo_scan, n_vfo_scan),
 #endif
 #if CONFIG_MONITOR_DMR
-	TOGGLE(TRN(SET_LABEL_MONITOR_DMR, "Monitor finds DMR sys"), "monitor scan DMR trunking control channel", UI_SET_MONITOR_DMR),
+	TOGGLE(TRN(SET_LABEL_MONITOR_DMR, TEXT_ALT_OPEN "Monitor finds DMR sys" TEXT_ALT_NEXT "Find DMR sys" TEXT_ALT_CLOSE), "monitor scan DMR trunking control channel", UI_SET_MONITOR_DMR),
 #endif
 };
 
@@ -9167,9 +9191,9 @@ static const tr_id_t n_weather[] = { TRN(WEATHER_VALUE_WATCHES, TEXT_ALT_OPEN "W
 static const int16_t v_alert[] = { ALERT_SND_STANDARD, ALERT_SND_OFF, ALERT_SND_CHIME, ALERT_SND_WARBLE, ALERT_SND_RING, ALERT_SND_BEEPS,
 	ALERT_SND_LONG, ALERT_SND_URGENT, ALERT_SND_OWN1, ALERT_SND_OWN2, ALERT_SND_OWN3 };
 static const tr_id_t n_alert[] = { TRN(ALERTS_SOUND_STANDARD, "Standard"), TRN(VALUE_OFF, "Off"), TRN(ALERTS_SOUND_CHIME, "Chime"),
-	TRN(ALERTS_SOUND_WARBLE, "Warble"), TRN(ALERTS_SOUND_RING, "Double ring"), TRN(ALERTS_SOUND_BEEPS, "Three beeps"),
-	TRN(ALERTS_SOUND_LONG, "Long tone"), TRN(ALERTS_SOUND_URGENT, "Urgent"), TRN(ALERTS_SOUND_OWN1, "My sound 1"),
-	TRN(ALERTS_SOUND_OWN2, "My sound 2"), TRN(ALERTS_SOUND_OWN3, "My sound 3") };
+	TRN(ALERTS_SOUND_WARBLE, "Warble"), TRN(ALERTS_SOUND_RING, TEXT_ALT_OPEN "Double ring" TEXT_ALT_NEXT "Double" TEXT_ALT_CLOSE), TRN(ALERTS_SOUND_BEEPS, TEXT_ALT_OPEN "Three beeps" TEXT_ALT_NEXT "3 beeps" TEXT_ALT_CLOSE),
+	TRN(ALERTS_SOUND_LONG, TEXT_ALT_OPEN "Long tone" TEXT_ALT_NEXT "Long" TEXT_ALT_CLOSE), TRN(ALERTS_SOUND_URGENT, "Urgent"), TRN(ALERTS_SOUND_OWN1, TEXT_ALT_OPEN "My sound 1" TEXT_ALT_NEXT "Own 1" TEXT_ALT_CLOSE),
+	TRN(ALERTS_SOUND_OWN2, TEXT_ALT_OPEN "My sound 2" TEXT_ALT_NEXT "Own 2" TEXT_ALT_CLOSE), TRN(ALERTS_SOUND_OWN3, TEXT_ALT_OPEN "My sound 3" TEXT_ALT_NEXT "Own 3" TEXT_ALT_CLOSE) };
 #endif
 #if CONFIG_KEY_SOUND
 static const int16_t v_key_sound[] = { RADIO_KEY_SOUND_CLICK, RADIO_KEY_SOUND_SOFT, RADIO_KEY_SOUND_BEEP };
@@ -9215,7 +9239,7 @@ static const set_item_t s_sound[] = {
 #endif
 	TOGGLE(TRN(SET_LABEL_DMR_ROGER, "DMR Motorola roger"), "local PTT release tone", UI_SET_DMR_ROGER),
 #if CONFIG_DIGITAL_RX_TRIM
-	LIST(TRN(SET_LABEL_DIGITAL_RX_LEVEL, "Digital RX level"), "speaker loudness attenuation", UI_SET_DIGITAL_RX_TRIM,
+	LIST(TRN(SET_LABEL_DIGITAL_RX_LEVEL, TEXT_ALT_OPEN "Digital RX level" TEXT_ALT_NEXT "Digital level" TEXT_ALT_CLOSE), "speaker loudness attenuation", UI_SET_DIGITAL_RX_TRIM,
 	     v_digital_rx_level, n_digital_rx_level),
 #endif
 };
@@ -9245,7 +9269,7 @@ static const set_item_t s_display[] = {
 	TOGGLE(TRN(SET_LABEL_TG_NAME_FIRST, TEXT_ALT_OPEN "Talkgroup name first" TEXT_ALT_NEXT "TG name first" TEXT_ALT_CLOSE), "talk line label TG number Home",
 		UI_SET_LABEL_FIRST),
 #endif
-	LIST(TRN(SET_LABEL_STATUS_LEDS, "Status LEDs"), "light amber blink scan", UI_SET_RADIO_LED_MODE, v_led_mode, n_led_mode),
+	LIST(TRN(SET_LABEL_STATUS_LEDS, TEXT_ALT_OPEN "Status LEDs" TEXT_ALT_NEXT "LEDs" TEXT_ALT_CLOSE), "light amber blink scan", UI_SET_RADIO_LED_MODE, v_led_mode, n_led_mode),
 	TOGGLE(TRN(SET_LABEL_HOME_ZONE, "Zone name on Home"), "display current zone name", UI_SET_HOME_ZONE),
 #if CONFIG_UI_COLOR
 	LIST(TRN(SET_LABEL_HOME_TEXT_COLOR, TEXT_ALT_OPEN "Home text color" TEXT_ALT_NEXT "Home color" TEXT_ALT_CLOSE), "home foreground", UI_SET_HOME_TEXT_COLOR, v_accent, n_accent),
@@ -9313,9 +9337,32 @@ static const set_item_t s_alerts[] = {
 	ALERT_SOUND(TRN(ALERTS_LABEL_PAGER_SOUND, "Pager sound"), UI_SET_ALERT_PAGER)
 	ALERT_COLOR(TRN(SET_LABEL_PAGER_COLOR, "Pager color"), UI_SET_COLOR_PAGER)
 #endif
+#if CONFIG_SATELLITES
+	ACTION(TRN(SAT_TITLE_REMINDER, "Pass reminder"), "satellite iss alert", SA_SATELLITES),
+#endif
 #if UI_ALERT_SCREENS
 	LIST(TRN(SET_LABEL_ALERT_REMIND, "Repeat sound"), "alert reminder repeat beep until dismissed", UI_SET_ALERT_REMIND, v_remind, n_remind),
 #endif
+};
+#endif
+#if CONFIG_SATELLITES
+// The reminder of satellite passes: from Tools > Satellites and from the alerts
+static const int16_t v_sat_before[] = { 1, 2, 3, 5, 10, 15, 20, 30 };
+static const tr_id_t n_sat_before[] = { TRN(VALUE_1_MIN, "1 min"), TRN(VALUE_2_MIN, "2 min"), TRN(VALUE_3_MIN, "3 min"),
+	TRN(VALUE_5_MIN, "5 min"), TRN(VALUE_10_MIN, "10 min"), TRN(VALUE_15_MIN, "15 min"), TRN(SAT_VALUE_20_MIN, "20 min"),
+	TRN(VALUE_30_MIN, "30 min") };
+static const int16_t v_sat_height[] = { 0, 10, 20, 30, 40, 50, 60, 70 };
+static const tr_id_t n_sat_height[] = { TRN(WEATHER_VALUE_ALL, "All"), TRX(SAT_VALUE_10_DEG, "10" GLYPH_DEGREE), TRX(SAT_VALUE_20_DEG, "20" GLYPH_DEGREE),
+	TRX(SAT_VALUE_30_DEG, "30" GLYPH_DEGREE), TRX(SAT_VALUE_40_DEG, "40" GLYPH_DEGREE), TRX(SAT_VALUE_50_DEG, "50" GLYPH_DEGREE), TRX(SAT_VALUE_60_DEG, "60" GLYPH_DEGREE),
+	TRX(SAT_VALUE_70_DEG, "70" GLYPH_DEGREE) };
+static const set_item_t s_satellites[] = {
+	TOGGLE(TRN(SAT_LABEL_REMINDER, "Reminder"), "satellite pass alert", UI_SET_SAT_REMIND),
+	LIST(TRN(SAT_LABEL_BEFORE, "Before the pass"), "satellite minutes", UI_SET_SAT_BEFORE, v_sat_before, n_sat_before),
+	LIST(TRN(SAT_LABEL_HIGHER, "Passes above"), "satellite elevation height", UI_SET_SAT_HEIGHT, v_sat_height, n_sat_height),
+	ACTION(TRN(SAT_LABEL_WHICH, "Which satellites"), "pass reminder", SA_SATELLITE_PICK),
+	LIST(TRN(SAT_LABEL_SHOW, "Show passes"), "satellite alert screen stay dismiss", UI_SET_SHOW_SATELLITE, v_show, n_show),
+	ALERT_SOUND(TRN(SAT_LABEL_SOUND, "Pass sound"), UI_SET_ALERT_SATELLITE)
+	ALERT_COLOR(TRN(SAT_LABEL_COLOR, "Pass color"), UI_SET_COLOR_SATELLITE)
 };
 #endif
 #if CONFIG_P25_TRUNK
@@ -9323,7 +9370,9 @@ static const int16_t v_reply_wait[] = { RADIO_P25_REPLY_OFF, RADIO_P25_REPLY_1_S
 static const tr_id_t n_reply_wait[] = { TRN(VALUE_OFF, "Off"), TRX(VALUE_1_S, "1 s"), TRX(VALUE_2_5_S, "2.5 s") };
 #endif
 static const set_item_t s_talk[] = {
+#if CONFIG_DMR
 	NUMBER(TRN(SET_LABEL_REPLY_WINDOW, "Reply window"), NULL, UI_SET_REPLY_S, 0, 30, 1, " s"),
+#endif
 	LIST(TRN(SET_LABEL_TX_TIMEOUT, "TX timeout"), "TOT", UI_SET_TOT_S, v_tot, n_tot),
 	NUMBER(TRN(SET_LABEL_DEFAULT_SQUELCH, "Default squelch"), NULL, UI_SET_SQUELCH, 0, 9, 1, NULL),
 #if CONFIG_VFO
@@ -9350,10 +9399,10 @@ static const set_item_t s_talk[] = {
 		UI_SET_SFR_CWID, v_sfrcwid, n_sfrcwid),
 #endif
 #if CONFIG_DMR_REPLAY
-	TOGGLE(TRN(SET_LABEL_DMR_RECORDING, "Record calls"), "record replay voice this session", UI_SET_DMR_REPLAY),
+	TOGGLE(TRN(SET_LABEL_DMR_RECORDING, TEXT_ALT_OPEN "Record calls" TEXT_ALT_NEXT "Record" TEXT_ALT_CLOSE), "record replay voice this session", UI_SET_DMR_REPLAY),
 #endif
 #if CONFIG_CALL_RECORD
-	LIST(TRN(SET_LABEL_DMR_RECORDING, "Record calls"), "record recordings replay voice priority manual", UI_SET_DMR_REPLAY, v_rec, n_rec),
+	LIST(TRN(SET_LABEL_DMR_RECORDING, TEXT_ALT_OPEN "Record calls" TEXT_ALT_NEXT "Record" TEXT_ALT_CLOSE), "record recordings replay voice priority manual", UI_SET_DMR_REPLAY, v_rec, n_rec),
 #endif
 #if CONFIG_FM_RECORD
 	NUMBER(TRN(SET_LABEL_FM_RECORD, "Space for FM/AM"), "record recordings analog share experimental", UI_SET_FM_REC, 0, 100, 5, "%"),
@@ -9386,7 +9435,7 @@ static const set_item_t s_audio[] = {
 		UI_SET_NOISE_REDUCTION),
 #if CONFIG_W2_AUDIO
 	LIST(TRN(AUDIO_LABEL_MIC_EQ, "Mic EQ"), "equalizer microphone tone style transmit", UI_SET_W2_EQ_TX, v_eq, n_eq),
-	LIST(TRN(AUDIO_LABEL_SPEAKER_EQ, "Speaker EQ"), "equalizer speaker tone style bass treble receive",
+	LIST(TRN(AUDIO_LABEL_SPEAKER_EQ, TEXT_ALT_OPEN "Speaker EQ" TEXT_ALT_NEXT "EQ" TEXT_ALT_CLOSE), "equalizer speaker tone style bass treble receive",
 		UI_SET_W2_EQ_RX, v_eq, n_eq),
 	LIST(TRN(AUDIO_LABEL_RX_SENSITIVITY, TEXT_ALT_OPEN "Receive sensitivity" TEXT_ALT_NEXT "Sensitivity" TEXT_ALT_CLOSE), "weak signals squelch RSSI local distant",
 		UI_SET_W2_RX_SENS, v_rx_sens, n_rx_sens),
@@ -9420,7 +9469,7 @@ static const set_item_t s_location[] = {
 #if CONFIG_POSITION
 	// What every position report sends (docs/spec/position.md): DMR GPS Info, LRRP, APRS. After the rows above, so
 	// they keep their places
-	LIST(TRN(SET_LABEL_POSITION_SOURCE, "Position source"), "GPS computer fixed auto", UI_SET_POS_SOURCE, v_possrc,
+	LIST(TRN(SET_LABEL_POSITION_SOURCE, TEXT_ALT_OPEN "Position source" TEXT_ALT_NEXT "Source" TEXT_ALT_CLOSE), "GPS computer fixed auto", UI_SET_POS_SOURCE, v_possrc,
 		n_possrc),
 	ACTION(TRN(SET_LABEL_FIXED_POSITION, "Fixed position"), "latitude longitude coordinates", SA_FIXED_POS),
 	TOGGLE(TRN(SET_LABEL_SEND_IN_DMR_CALLS, "Send in DMR calls"), "GPS info position location talker",
@@ -9583,9 +9632,17 @@ static const set_group_t groups[] = {
 	// W2WFP (w2wfp.md 36): before Advanced
 	GROUP(TRN(SET_ROW_AUDIO, "Audio"), s_audio),
 		GROUP(TRN(SET_ROW_ADVANCED, "Advanced"), s_advanced),
+#if CONFIG_SATELLITES
+	GROUP(TRN(SAT_TITLE_REMINDER, "Pass reminder"), s_satellites),	// opened from Tools > Satellites and Alerts
+#endif
 	GROUP(TRN(TOOLS_ROW_ZONE_SCAN_SPEED, "Scan settings"), s_zone_scan),
 };
 #define GROUPS	(sizeof groups / sizeof groups[0])
+#define GROUPS_LISTED	(GROUPS - 1u - CONFIG_SATELLITES)	// in Settings; the last ones are opened from elsewhere
+
+#if CONFIG_SATELLITES
+void ui_open_pass_reminder(void) { ui_push(SCR_GROUP, GROUPS - 2u); }
+#endif
 
 #if CONFIG_SCAN
 static void zone_scan_open(void)
@@ -9710,14 +9767,16 @@ const char *ui_set_item_name(uint8_t g, uint8_t i, bool english, const char **sy
 
 void ui_open_setting(uint8_t g, uint8_t i)
 {
-	ui_push(SCR_SETTINGS, 0);
-	ui_frame()->focus = g;
+	if (g < GROUPS_LISTED) {
+		ui_push(SCR_SETTINGS, 0);
+		ui_frame()->focus = g;
+	}
 	ui_push(SCR_GROUP, g);
 	ui_frame()->focus = i;
 }
 
 // The last group is opened from Tools > Scan settings, not duplicated at the end of Settings
-static uint16_t settings_count(void) { return GROUPS - 1u; }
+static uint16_t settings_count(void) { return GROUPS_LISTED; }
 
 static void settings_item(uint16_t i, ui_item_t *it)
 {
@@ -9950,6 +10009,19 @@ static void group_item(uint16_t i, ui_item_t *it)
 	bool edit = set_editing && i == ui_frame()->focus;
 	if (s->type != ST_ACTION)
 		set_value_text(s, edit ? set_value : ui_svc_setting_get(s->id), it->value, sizeof it->value);
+#if CONFIG_SATELLITES
+	else if (s->id == SA_SATELLITE_PICK) {
+		sbuf_t b;
+		uint8_t n = 0;
+		for (uint8_t k = 0; k < satellites_count(); k++)
+			n = (uint8_t)(n + satellites_told(k));
+		sb_init(&b, it->value, sizeof it->value);
+		sb_u32(&b, n, 1);
+		sb_chr(&b, '/');
+		sb_u32(&b, satellites_count(), 1);
+	} else if (s->id == SA_SATELLITES)
+		str_copy(it->value, sizeof it->value, ui_svc_setting_get(UI_SET_SAT_REMIND) ? TR(VALUE_ON, "On") : TR(VALUE_OFF, "Off"));
+#endif
 	else if (s->id == SA_LANGUAGE)
 		str_copy(it->value, sizeof it->value, lang_name(lang_current()));
 	if (s->id == UI_SET_PRIVACY_KEY && s->type == ST_NUMBER && !edit && ui_svc_setting_get(UI_SET_PRIVACY_TYPE) == 0)
@@ -9966,7 +10038,7 @@ static void set_store(const set_item_t *s, int32_t v)
 {
 	if (ui_svc_setting_set(s->id, v)) {
 #if CONFIG_ALERTS
-		if (s->id >= UI_SET_ALERT_PAGE && s->id <= UI_SET_ALERT_PAGER)
+		if (s->id >= UI_SET_ALERT_PAGE && s->id <= UI_SET_ALERT_SATELLITE)
 			ui_svc_alert_try((uint8_t)(s->id - UI_SET_ALERT_PAGE), (uint8_t)v);	// heard as it is chosen
 #endif
 		ui_apply_setting(s->id, v);	// the ones the UI acts on itself
@@ -10045,6 +10117,10 @@ static void group_select(uint16_t i, bool hold)
 #endif
 		case SA_RESET: ui_push(SCR_CONFIRM, 0); break;
 		case SA_LANGUAGE: ui_push(SCR_LANGUAGE, 0); break;
+#if CONFIG_SATELLITES
+		case SA_SATELLITES: ui_open_pass_reminder(); break;
+		case SA_SATELLITE_PICK: ui_push(SCR_SATELLITE_PICK, 0); break;
+#endif
 #if CONFIG_SCAN_ZONES
 		case SA_SCAN_ZONES: ui_push(SCR_SCAN_ZONES, 0); break;
 #endif
@@ -10857,6 +10933,12 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 #endif
 #if CONFIG_AIS
 	[SCR_SHIPS] = &ui_ships_screen, [SCR_SHIP] = &ui_ship_screen, [SCR_SHIPS_RADAR] = &ui_ships_radar_screen,
+#endif
+#if CONFIG_SATELLITES
+	[SCR_SATELLITES] = &ui_satellites_screen, [SCR_SATELLITE] = &ui_satellite_screen, [SCR_SATELLITE_PICK] = &ui_satellite_pick_screen,
+#endif
+#if CONFIG_SSTV
+	[SCR_SSTV] = &ui_sstv_screen, [SCR_SSTV_LIST] = &ui_sstv_list_screen, [SCR_SSTV_PICTURE] = &ui_sstv_picture_screen,
 #endif
 #if CONFIG_ACARS
 	[SCR_AIRCRAFT] = &ui_aircraft_screen, [SCR_AIRCRAFT_TEXT] = &ui_aircraft_text_screen,

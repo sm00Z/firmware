@@ -31,7 +31,7 @@ Everything becomes receive only. **Undo** takes back the last step.
 1. Choose a range and click **Use This Range**, then **Write to Radio**. Turn the radio off and on.
 2. On Home, type a frequency inside the range, such as **1 5 6 0 0 0** for 156.000. **OK** on **Tune VFO to**.
 3. Press **OK**, **6**, **1**. The radio searches and stops when it hears something. **Back** ends the search.
-4. To stay on a signal press **#**, **2**. The radio then finds out what kind of signal it is, as long as someone is sending.
+4. To stay on a signal press **#**, **2**. The radio then finds out what kind of signal it is, as long as someone is sending (**Use This Range** turned this on).
 5. Write down the frequency and the kind. The radio doesn't save it as a channel: enter it under **Type in frequencies**. Or use [Monitor Scan](09-scan-vfo.md#monitor-scan-find-signals-you-dont-know), which can save it.
 
 ## Put your codeplug on the radio

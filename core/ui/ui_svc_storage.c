@@ -181,6 +181,26 @@ static int32_t in_range(uint32_t v, uint32_t lo, uint32_t hi, int32_t other)
 
 // Each case reads just its field (SETTINGS_FIELD): a whole settings_t on this frame made it one of the deepest on the
 // tasks' paths (docs/dev/stack-check.md)
+#if CONFIG_SATELLITES
+// The satellite reminder's settings (settings_t.sat)
+static uint8_t sat_field(uint8_t i)
+{
+	uint8_t sat[4];
+	for (uint8_t k = 0; k < sizeof sat; k++)
+		sat[k] = SETTINGS_FIELD(sat[k]);
+	return settings_sat(sat, i);
+}
+static settings_t *sat_begin(void)	// settings_begin, the bytes the reminder's from now on
+{
+	settings_t *st = settings_begin();
+	uint8_t sat[4];
+	for (uint8_t k = 0; k < sizeof sat; k++)
+		sat[k] = settings_sat(st->sat, k);
+	memcpy(st->sat, sat, sizeof sat);
+	return st;
+}
+#endif
+
 int32_t ui_svc_setting_get(uint8_t id)
 {
 	radio_settings_t rs;
@@ -355,6 +375,10 @@ int32_t ui_svc_setting_get(uint8_t id)
 	}
 	case UI_SET_ALERT_PAGER:
 		return in_range(SETTINGS_FIELD(pager_sound) & 0x0F, 0, ALERT_SND_COUNT - 1, ALERT_SND_STANDARD);
+#if CONFIG_SATELLITES
+	case UI_SET_ALERT_SATELLITE:
+		return in_range(sat_field(SETTINGS_SAT_SOUND) & 0x0F, 0, ALERT_SND_COUNT - 1, ALERT_SND_STANDARD);
+#endif
 #if CONFIG_WEATHER
 	case UI_SET_WEATHER:
 		return SETTINGS_FIELD(alert[1]) >> SETTINGS_ALERT_WEATHER_SHIFT & 3u;
@@ -387,6 +411,14 @@ int32_t ui_svc_setting_get(uint8_t id)
 	case UI_SET_DMR_REPLAY:
 		return in_range(SETTINGS_FIELD(rec_mode), 0, RADIO_REC_MODES - 1, RADIO_REC_ALL);
 #endif
+#if CONFIG_SATELLITES
+	case UI_SET_SAT_REMIND:
+		return (sat_field(SETTINGS_SAT_SOUND) & SETTINGS_SAT_REMIND) != 0;
+	case UI_SET_SAT_BEFORE:
+		return in_range(sat_field(SETTINGS_SAT_BEFORE), 1, 60, 5);
+	case UI_SET_SAT_HEIGHT:
+		return in_range(sat_field(SETTINGS_SAT_HEIGHT) & 0x7F, 0, 90, 20);
+#endif
 #if CONFIG_FM_RECORD
 	case UI_SET_FM_REC:
 		return in_range(SETTINGS_FIELD(fm_rec), 0, 100u, 0);
@@ -396,6 +428,12 @@ int32_t ui_svc_setting_get(uint8_t id)
 		return in_range(SETTINGS_FIELD(alert_screen[id - UI_SET_SHOW_PAGE]) & 0x0F, 0, UI_SHOW_COUNT - 1, UI_SHOW_KEEP);
 	case UI_SET_COLOR_PAGE: case UI_SET_COLOR_EMERGENCY: case UI_SET_COLOR_WEATHER: case UI_SET_COLOR_PAGER:
 		return in_range(SETTINGS_FIELD(alert_screen[id - UI_SET_COLOR_PAGE]) >> 4, 0, UI_ALERT_COLORS, 0);
+#if CONFIG_SATELLITES
+	case UI_SET_SHOW_SATELLITE:
+		return in_range(sat_field(SETTINGS_SAT_SCREEN) & 0x0F, 0, UI_SHOW_COUNT - 1, UI_SHOW_KEEP);
+	case UI_SET_COLOR_SATELLITE:
+		return in_range(sat_field(SETTINGS_SAT_SCREEN) >> 4, 0, UI_ALERT_COLORS, 0);
+#endif
 	case UI_SET_ALERT_REMIND:
 		return SETTINGS_FIELD(pager_sound) >> 4 & 3u;
 #endif
@@ -695,6 +733,14 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		return true;
 #endif
 #if CONFIG_ALERTS
+#if CONFIG_SATELLITES
+	case UI_SET_ALERT_SATELLITE:
+		st = sat_begin();
+		st->sat[SETTINGS_SAT_SOUND] = (uint8_t)((st->sat[SETTINGS_SAT_SOUND] & 0xF0u) | (uint8_t)clamp16(value, 0, ALERT_SND_COUNT - 1));
+		radio_satellite_sound(st->sat[SETTINGS_SAT_SOUND] & 0x0Fu);
+		settings_end(hal_millis());
+		return true;
+#endif
 	case UI_SET_ALERT_PAGER:
 		st = settings_begin();
 		st->pager_sound = (uint8_t)((st->pager_sound & 0xF0u) | (uint8_t)clamp16(value, 0, ALERT_SND_COUNT - 1));
@@ -787,16 +833,36 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		return true;
 #endif
 #if UI_ALERT_SCREENS
-	case UI_SET_SHOW_PAGE: case UI_SET_SHOW_EMERGENCY: case UI_SET_SHOW_WEATHER: case UI_SET_SHOW_PAGER:
-	case UI_SET_COLOR_PAGE: case UI_SET_COLOR_EMERGENCY: case UI_SET_COLOR_WEATHER: case UI_SET_COLOR_PAGER: {
+	case UI_SET_SHOW_PAGE: case UI_SET_SHOW_EMERGENCY: case UI_SET_SHOW_WEATHER: case UI_SET_SHOW_PAGER: case UI_SET_SHOW_SATELLITE:
+	case UI_SET_COLOR_PAGE: case UI_SET_COLOR_EMERGENCY: case UI_SET_COLOR_WEATHER: case UI_SET_COLOR_PAGER: case UI_SET_COLOR_SATELLITE: {
 		bool color = id >= UI_SET_COLOR_PAGE;
+		uint8_t kind = (uint8_t)(id - (color ? UI_SET_COLOR_PAGE : UI_SET_SHOW_PAGE)), *b;
+#if CONFIG_SATELLITES
+		st = kind == ALERT_SND_SATELLITE ? sat_begin() : settings_begin();
+		b = kind == ALERT_SND_SATELLITE ? &st->sat[SETTINGS_SAT_SCREEN] : &st->alert_screen[kind];
+#else
+		if (kind >= sizeof st->alert_screen)
+			return false;
 		st = settings_begin();
-		uint8_t *b = &st->alert_screen[id - (color ? UI_SET_COLOR_PAGE : UI_SET_SHOW_PAGE)];
+		b = &st->alert_screen[kind];
+#endif
 		*b = (uint8_t)(color ? (*b & 0x0Fu) | (uint8_t)clamp16(value, 0, UI_ALERT_COLORS) << 4 :
 			       (*b & 0xF0u) | (uint8_t)clamp16(value, 0, UI_SHOW_COUNT - 1));
 		settings_end(hal_millis());
 		return true;
 	}
+#if CONFIG_SATELLITES
+	case UI_SET_SAT_REMIND: case UI_SET_SAT_BEFORE: case UI_SET_SAT_HEIGHT:
+		st = sat_begin();
+		if (id == UI_SET_SAT_REMIND)
+			st->sat[SETTINGS_SAT_SOUND] = (uint8_t)((st->sat[SETTINGS_SAT_SOUND] & 0x0Fu) | (value != 0 ? SETTINGS_SAT_REMIND : 0u));
+		else if (id == UI_SET_SAT_BEFORE)
+			st->sat[SETTINGS_SAT_BEFORE] = (uint8_t)clamp16(value, 1, 60);
+		else
+			st->sat[SETTINGS_SAT_HEIGHT] = (uint8_t)(clamp16(value, 0, 90) | (int16_t)SETTINGS_SAT_SET);
+		settings_end(hal_millis());
+		return true;
+#endif
 	case UI_SET_ALERT_REMIND:
 		st = settings_begin();
 		st->pager_sound = (uint8_t)((st->pager_sound & 0xCFu) | (uint8_t)clamp16(value, 0, UI_REMIND_COUNT - 1) << 4);
@@ -2343,6 +2409,13 @@ static const struct { uint8_t code, id; } cp_settings[] = {
 #endif
 #if CONFIG_PAGERS
 	{ 67, UI_SET_SHOW_PAGER }, { 68, UI_SET_COLOR_PAGER },
+#endif
+#if CONFIG_SATELLITES
+	{ 100, UI_SET_SAT_REMIND }, { 101, UI_SET_SAT_BEFORE }, { 102, UI_SET_SAT_HEIGHT }, { 103, UI_SET_SHOW_SATELLITE },
+	{ 104, UI_SET_COLOR_SATELLITE },
+#if CONFIG_ALERTS
+	{ 105, UI_SET_ALERT_SATELLITE },
+#endif
 #endif
 #if UI_ALERT_SCREENS
 	{ 69, UI_SET_ALERT_REMIND },

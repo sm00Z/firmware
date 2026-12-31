@@ -628,8 +628,16 @@ def alt_groups(text):
     return groups
 
 
-def check_translation(en, tr, where, wide=False):
-    """Problems of one translation (a list of strings)"""
+# Names of rows and the main menu whose translation may have a shorter choice though the English has none ({Herramientas|Herram.}).
+# Only for texts that are always fitted to their space (gfx_text_fit), never wrapped
+FITTED = ("TITLE_CONTACTS", "TITLE_RECENT", "TITLE_TOOLS", "HUB_ROW_PRIORITY", "TRUNK_ROW_NAME", "MYID_LABEL_BOOT_1", "MYID_LABEL_BOOT_2",
+	  "MYID_LABEL_RADIO_NAME", "SET_LABEL_AUTO_POWER_OFF", "TRUNK_ROW_HOLD", "ROAM_LABEL_BEACON_LENGTH", "SET_LABEL_FM_RECORD",
+	  "SET_LABEL_REPLY_WAIT", "ALERTS_SOUND_CHIME", "ALERTS_LABEL_PAGE_SOUND", "KEYFN_VALUE_NEXT_ZONE", "KEYFN_VALUE_PREV_ZONE",
+	  "KEYFN_VALUE_HOME_ZONE", "KEYFN_VALUE_DMR_REPLAY", "APRS_LABEL_MUTE", "SET_LABEL_KEY_REPEAT", "MSCAN_ALL", "TRUNK_ROW_WAIT")
+
+
+def check_translation(en, tr, where, wide=False, key=None):
+    """Problems of one translation (a list of strings); its key where known (FITTED)"""
     errs = []
     try:
         b = text_to_bytes_wide(tr, where) if wide else text_to_bytes(tr, where)
@@ -638,7 +646,8 @@ def check_translation(en, tr, where, wide=False):
     except I18nError as e:
         errs.append(str(e))
     try:
-        if alt_groups(tr) != alt_groups(en):
+        fitted = key in FITTED and alt_groups(tr) == 1 and tr[0] == "{" and tr[-1] == "}"
+        if alt_groups(tr) != alt_groups(en) and not fitted:
             errs.append("%s: %r has %d text alternate groups {...}, the English %d"
                     % (where, tr, alt_groups(tr), alt_groups(en)))
     except ValueError as e:
@@ -774,7 +783,7 @@ def tables(found=None, omit=()):
                 continue
             if english[key] != msgid:
                 continue    # the catalog is not synced with this English (--check fails); the build shows the English
-            if check_translation(msgid, msgstr, where, wide):
+            if check_translation(msgid, msgstr, where, wide, key):
                 continue    # --check reports it; the build shows the English
             tr = text_to_bytes_wide(msgstr, where) if wide else text_to_bytes(msgstr, where)
             if tr == en_bytes[ids[key]]:
@@ -910,11 +919,19 @@ def main():
     args = sys.argv[1:]
     try:
         if args[:1] == ["--gen"] and len(args) >= 2:
-            optional = {"--without-monitor-scan": "MSCAN_", "--without-cw": "MORSE_TOOL_"}
-            if set(args[2:]) - optional.keys():
-                raise I18nError("unknown generator option: %s" % " ".join(args[2:]))
-            omit = [optional[flag] for flag in args[2:]]
-            if len(set(omit)) == len(optional):
+            optional = {"--without-monitor-scan": "MSCAN_", "--without-cw": "MORSE_TOOL_", "--without-satellites": "SAT_", "--without-sstv": "SSTV_"}
+            # A listen-only radio's build: nothing of sharing zones by radio, the single-frequency repeater, the hotspot and
+            # the USB network but the few texts their switched-off code still names (one too many here doesn't compile)
+            flags = [a for a in args[2:] if a != "--rx-only"]
+            if set(flags) - optional.keys():
+                raise I18nError("unknown generator option: %s" % " ".join(flags))
+            omit = [optional[flag] for flag in flags]
+            if "--rx-only" in args:
+                omit += ["SHARE_" + s for s in ("BODY_", "CHIP_", "EMPTY_", "ERR_", "HINT_", "TITLE_", "TOAST_", "UNIT_", "VALUE_")]
+                omit += ["SFR_" + s for s in ("BODY_", "LABEL_", "STATE_", "TOAST_", "VALUE_")]
+                omit += ["HOTSPOT_" + s for s in ("BODY_", "EMPTY_", "STATE_", "TOAST_")]
+                omit += ["USBNET_" + s for s in ("BODY_", "ROW_", "TOAST_", "WHY_")]
+            if {"MSCAN_", "MORSE_TOOL_"} <= set(omit):
                 omit.append("SIGNAL_TOOLS_")
             generate(args[1], omit=tuple(omit))
             return 0
@@ -993,9 +1010,9 @@ def main():
                     _, old = read_po(path)
                     if old != entries:
                         errs.append("%s: out of date with the source: run tools/i18n.py --sync" % rel)
-                    for _, msgid, msgstr, fz in entries:
+                    for key, msgid, msgstr, fz in entries:
                         if msgstr and not fz:
-                            errs += check_translation(msgid, msgstr, "%s: %r" % (rel, msgid), wide)
+                            errs += check_translation(msgid, msgstr, "%s: %r" % (rel, msgid), wide, key)
                     errs += check_switches(code)
                     if "--allow-pending" not in sys.argv:
                         errs += pending(rel, entries)

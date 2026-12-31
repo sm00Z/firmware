@@ -7,6 +7,9 @@
 #include <stddef.h>
 #include <string.h>
 #include "board.h"
+#if CONFIG_SSTV
+#include "radio/radio_sstv.h"
+#endif
 #include "radio/radio_p25.h"
 #include "p25/p25_codeplug.h"
 #include "codeplug/codeplug_modes.h"
@@ -439,8 +442,15 @@ bool radio_p25_take(channel_t *ch)
 	return true;
 }
 
+#if CONFIG_SSTV
+#define TAKEN()	radio_sstv_give()	// sm00Z: SSTV pictures are received in it meanwhile
+#else
+#define TAKEN()	((void)0)
+#endif
+
 static p25_mem_t *mem_get(void)
 {
+	TAKEN();
 #if defined(HAL_VOCODER_LEND_BYTES) && !CONFIG_CALL_RECORD
 	size_t len = 0;
 	void *m = board.vocoder != NULL && board.vocoder->lend != NULL ? board.vocoder->lend(&len) : NULL;
@@ -1391,6 +1401,7 @@ static void rec_end(void *ctx)
 
 p25_voice_mem_t *radio_p25_voice_mem(void)
 {
+	TAKEN();
 	return mem == NULL ? &own_mem.voice : NULL;
 }
 #endif
@@ -1398,6 +1409,7 @@ p25_voice_mem_t *radio_p25_voice_mem(void)
 #if CONFIG_YSF
 bool radio_p25_ysf_mem(radio_p25_ysf_mem_t *out)
 {
+	TAKEN();
 #if YSF_IN_P25
 	*out = (radio_p25_ysf_mem_t){ &own_mem.ysf_work, &own_mem.ysf_adapt };
 #else
@@ -2045,9 +2057,10 @@ const radio_air_ops_t radio_p25_air = {
 	radio_p25_tx_state, radio_p25_tx_clear, NULL,
 };
 
-#ifndef HAL_VOCODER_LEND_BYTES
+#if CONFIG_CALL_RECORD || !defined(HAL_VOCODER_LEND_BYTES)
 void *radio_p25_idle_mem(size_t *len)
 {
+	TAKEN();
 	*len = sizeof(own_mem);
 	return mem == NULL ? &own_mem : NULL;
 }

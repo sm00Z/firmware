@@ -264,6 +264,10 @@ CONFIG_TEN_CODES ?= n
 CONFIG_AIS ?= n
 # sm00Z: aircraft's messages (ACARS) in Tools, from the APRS receive path on an AM channel (docs/spec/acars.md)
 CONFIG_ACARS ?= n
+# sm00Z: satellite passes in Tools, followed with their shift in frequency; the orbit data from the editor (docs/spec/satellites.md)
+CONFIG_SATELLITES ?= n
+# sm00Z: SSTV pictures in Tools, from the APRS receive path, the latest ten kept on the data flash (docs/spec/sstv.md)
+CONFIG_SSTV ?= n
 # sm00Z: FM and AM channels recorded as the calls are, through P25's voice encoder (docs/spec/call-recording.md)
 CONFIG_FM_RECORD ?= n
 # sm00Z: pager messages (POCSAG) in Tools, from the APRS receive path (docs/spec/pagers.md)
@@ -461,7 +465,7 @@ FEATURES := USB_SERIAL_REQUEST FM SUBTONE TONE_SCAN DMR DMR_PRIVACY DMR_TALKER_A
 # The panel's width in pixels: the display class the board's board.toml names (hardware.gallery = "160x128", the width
 # first). Empty when it names none, which counts as a narrow panel
 PANEL_W := $(shell sed -n 's/^gallery = "\([0-9][0-9]*\)x.*/\1/p' boards/$(BOARD)/board.toml 2>/dev/null)
-FEATURES += SIG_TONES UNITS DMR_CAPPLUS FIRE_VOICE ALERTS WEATHER TEN_CODES PAGERS DTMF_PAGES TONE_LEARN RDS_EXTRA CALLER_FULL GPS_MGRS THEME_RED APRS_OWN SPECTRUM TRACE_LOG DTMF_VOICE AIS ACARS FM_RECORD
+FEATURES += SIG_TONES UNITS DMR_CAPPLUS FIRE_VOICE ALERTS WEATHER TEN_CODES PAGERS DTMF_PAGES TONE_LEARN RDS_EXTRA CALLER_FULL GPS_MGRS THEME_RED APRS_OWN SPECTRUM TRACE_LOG DTMF_VOICE AIS ACARS FM_RECORD SATELLITES SSTV
 
 # The 9x18 font is drawn only in the 220 px and wider display class (core/ui/ui_screens.c), so a narrower panel can't
 # use FONT_BIG: ci's maximal configuration leaves it off and the feature matrix shows it unsupported, with no line in
@@ -547,6 +551,8 @@ $(if $(and $(call feature_on,FIRE_TONES),$(if $(call feature_on,APRS_RX),,x)),$(
 $(if $(and $(call feature_on,TONE_LEARN),$(if $(call feature_on,FIRE_TONES),,x)),$(error CONFIG_TONE_LEARN=y needs FIRE_TONES))
 $(if $(and $(call feature_on,AIS),$(if $(call feature_on,APRS_RX),,x)),$(error CONFIG_AIS=y needs APRS_RX))
 $(if $(and $(call feature_on,ACARS),$(if $(and $(call feature_on,APRS_RX),$(call feature_on,AM_RX)),,x)),$(error CONFIG_ACARS=y needs APRS_RX and AM_RX))
+$(if $(and $(call feature_on,SATELLITES),$(if $(call feature_on,GPS_SKY),,x)),$(error CONFIG_SATELLITES=y needs GPS_SKY))
+$(if $(and $(call feature_on,SSTV),$(if $(call feature_on,APRS_RX),,x)),$(error CONFIG_SSTV=y needs APRS_RX))
 $(if $(and $(call feature_on,FM_RECORD),$(if $(and $(call feature_on,APRS_RX),$(call feature_on,CALL_RECORD),$(call feature_on,P25)),,x)),$(error CONFIG_FM_RECORD=y needs APRS_RX, CALL_RECORD and P25))
 $(if $(and $(call feature_on,TRACE_LOG),$(if $(and $(call feature_on,P25_TRUNK),$(call feature_on,CALL_RECORD),$(call feature_on,CPS_FAST)),,x)),$(error CONFIG_TRACE_LOG=y needs P25_TRUNK, CALL_RECORD and CPS_FAST))
 $(if $(and $(call feature_on,PAGERS),$(if $(and $(call feature_on,APRS_RX),$(call feature_on,VFO)),,x)),$(error CONFIG_PAGERS=y needs APRS_RX and VFO))
